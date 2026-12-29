@@ -1,0 +1,101 @@
+namespace Orchestrator.Core.Providers;
+
+public enum Access { ReadOnly, Write }
+public enum Failure { None, Quota, Auth, Other }
+
+/// <param name="Kind">text, tool, edit, output, model. "output" goes to the log only; "model" reports the model in use.</param>
+public record Activity(string Kind, string Text, string? Path = null);
+
+/// <param name="Efforts">Empty when the model takes no effort setting.</param>
+public record ModelInfo(string Id, string Label, string Description, List<string> Efforts);
+
+/// <param name="Tiers">light, standard and strong, each mapped to a model id.</param>
+public record ModelCatalog(List<ModelInfo> Models, Dictionary<string, string> Tiers)
+{
+    public static readonly ModelCatalog Empty = new([], []);
+}
+
+/// <summary>Passes user messages to an agent while it works.</summary>
+public class Steering
+{
+    readonly TaskCompletionSource<Func<string, Task<bool>>?> _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    volatile bool _closed;
+    public void Open(Func<string, Task<bool>> send) => _ready.TrySetResult(send);
+    public void Close() { _closed = true; _ready.TrySetResult(null); }
+    /// <summary>False when the agent cannot take the message any more, or never could.</summary>
+    public async Task<bool> SendAsync(string text) => await _ready.Task is { } send && !_closed && await send(text);
+}
+
+public record AgentRequest(Account Account, string Cwd, string Prompt, string Schema, Access Access, Settings Settings)
+{
+    public string? Model { get; init; }
+    public string? Effort { get; init; }
+    public string? ResumeId { get; init; }
+    public Action<Activity>? OnActivity { get; init; }
+    public Action<Quota>? OnQuota { get; init; }
+    public Steering? Steering { get; init; }
+    /// <summary>The app's own tool server. Null when the agent gets no tools beyond the CLI's.</summary>
+    public Tools.ToolAccess? Tools { get; init; }
+}
+
+public record AgentResult(Failure Failure, string Text, System.Text.Json.JsonElement? Data = null, string? SessionId = null)
+{
+    public bool Ok => Failure == Failure.None;
+    /// <summary>For quota failures: when the provider says the limit resets.</summary>
+    public DateTimeOffset? ResetsAt { get; init; }
+    public TokenUsage? Usage { get; init; }
+
+    /// <summary>Accepts a reply only when it is a JSON object, also when the model wrapped it in a code fence.</summary>
+    public static AgentResult FromText(string text, string? session)
+    {
+        int a = text.IndexOf('{'), b = text.LastIndexOf('}');
+        if (a >= 0 && b > a)
+            try { return new(Failure.None, text, System.Text.Json.JsonDocument.Parse(text[a..(b + 1)]).RootElement.Clone(), session); }
+            catch (System.Text.Json.JsonException) { }
+        return new(Failure.Other, "Ajan beklenen biçimde yanıt vermedi: " + ActivityFeed.Trim(text, 300), null, session);
+    }
+}
+
+public record Identity(bool SignedIn, string? Email = null, string? Plan = null);
+
+/// <summary>One agent CLI. Sign-in always happens in the CLI's own login command; the app never reads its credentials.</summary>
+public interface IProvider
+{
+    string Id { get; }
+    string Name { get; }
+    /// <summary>False when the CLI has no way to keep two logins apart.</summary>
+    bool MultipleAccounts { get; }
+    string InstallUrl { get; }
+    string? FindExecutable(Settings settings);
+    IReadOnlyList<string> LoginArgs { get; }
+    IReadOnlyList<string> LogoutArgs { get; }
+    /// <summary>True when the login asks for input in a terminal, so its window must be shown.</summary>
+    bool LoginNeedsConsole => false;
+    Dictionary<string, string> Env(Account account);
+    /// <summary>Settings a new account folder needs before its first use.</summary>
+    void PrepareHome(string home) { }
+    Task<Identity> IdentifyAsync(Account account, Settings settings, CancellationToken ct);
+    /// <summary>Reads the quota without spending any, or returns null when the CLI does not expose it.</summary>
+    Task<Quota?> ReadQuotaAsync(Account account, Settings settings, CancellationToken ct);
+    Task<ModelCatalog> ModelsAsync(Account account, Settings settings, CancellationToken ct) => Task.FromResult(ModelCatalog.Empty);
+    Task<AgentResult> RunAsync(AgentRequest request, CancellationToken ct);
+}
+
+public static class Cli
+{
+    public static string? Find(Settings s, string provider, string exe, params string?[] candidates)
+    {
+        if (s.CliPath.TryGetValue(provider, out var custom) && !string.IsNullOrWhiteSpace(custom)) return File.Exists(custom) ? custom : null;
+        // Only real executables: npm's .cmd shims pass through cmd.exe, which mangles quoted JSON arguments.
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!Path.IsPathFullyQualified(dir)) continue;
+            var p = Path.Combine(dir, exe);
+            if (File.Exists(p)) return p;
+        }
+        return candidates.FirstOrDefault(c => c != null && File.Exists(c));
+    }
+
+    public static string Require(this IProvider p, Settings s) =>
+        p.FindExecutable(s) ?? throw new FileNotFoundException($"{p.Name} bu bilgisayarda bulunamadı. Kurulum: {p.InstallUrl}");
+}

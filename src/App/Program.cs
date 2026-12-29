@@ -1,0 +1,508 @@
+using System.Diagnostics;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Extensions.FileProviders;
+using Orchestrator.Core;
+using Orchestrator.Core.Providers;
+using Orchestrator.Core.Tools;
+
+namespace Orchestrator.App;
+
+static class Program
+{
+    record AddAccount(string Provider, string? Label, bool Existing);
+    record PatchAccount(string? Label, bool? Active);
+    record AddProject(string Path);
+    record NewConversation(string ProjectId);
+    record NewMessage(string Text, string? Mode);
+    record NewAnswer(string MessageId, string? Text);
+    record EditTask(string Provider, string Tier, string? Model, string Effort);
+    record Apply(string MessageId, List<string>? Paths, bool Undo);
+    record Owner(IntPtr Handle) : IWin32Window;
+    record Decision(bool Ok, string? Feedback);
+    record AddConnection(string? Name, string Target, string? Key);
+    record PatchConnection(bool? Enabled, bool? Trusted);
+    record PatchProject(string? Instructions, List<string>? Pinned);
+    record AddView(string Path, string? Title);
+
+    [STAThread]
+    static void Main(string[] args)
+    {
+        var demo = args.Contains("--demo");
+        var headless = args.Contains("--no-window");
+        var dataArg = args.FirstOrDefault(a => a.StartsWith("--data="))?["--data=".Length..];
+        var data = dataArg ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), demo ? ".multi-agent-orchestrator-demo" : ".multi-agent-orchestrator");
+        data = Path.GetFullPath(data);
+        Directory.CreateDirectory(data);
+
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(data.ToLowerInvariant())))[..16];
+        using var mutex = new Mutex(true, "Local\\MultiAgentOrchestrator-" + key, out var first);
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\MultiAgentOrchestrator-show-" + key);
+        if (!first) { show.Set(); return; }
+
+        ApplicationConfiguration.Initialize();
+        try { Run(data, demo, headless, show); }
+        catch (Exception e) when (!headless)
+        {
+            MessageBox.Show(e.Message, "Multi-Agent Orchestrator", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    static void Run(string data, bool demo, bool headless, EventWaitHandle show)
+    {
+        var store = new Store(data);
+        var ui = new Hub();
+        var feed = new ActivityFeed();
+        var scratch = Path.Combine(data, "scratch");
+        Directory.CreateDirectory(scratch);
+        IProvider[] providers = demo
+            ? [new DemoProvider("claude", "Claude Code", TimeSpan.FromSeconds(1.2)), new DemoProvider("codex", "Codex", TimeSpan.FromSeconds(1.5))]
+            : [new ClaudeProvider(scratch), new CodexProvider(scratch), new AntigravityProvider(scratch)];
+        var accounts = new AccountService(store, ui, providers) { WatchBrowser = Windows.WatchBrowser };
+        var projects = store.Load<List<Project>>("projects");
+        var connections = new Connections(store, ui, demo ? _ => Task.FromResult(new List<Connection>()) : ct => FindServersAsync(accounts, ct));
+        var browser = new Core.Tools.WebBrowser(Path.Combine(data, "browser"), Windows.RaiseProcess);
+        var tools = new TeamTools(connections, browser);
+        Action projectsChanged = () => { };
+        Schedules? schedules = null;
+        var engine = new Engine(store, accounts, feed, ui) { Tools = tools, ProjectChanged = _ => projectsChanged(), ScheduleAdded = s => schedules!.Put(s) };
+        var conversations = store.LoadConversations().ToDictionary(c => c.Id);
+        foreach (var c in conversations.Values.Where(c => c.Busy))
+        {
+            // The app closed in the middle of this run.
+            foreach (var t in c.Messages.Where(m => m.Plan is { Approved: true }).SelectMany(m => m.Plan!.Tasks).Where(t => t.Status is "running" or "waiting" or "asking")) t.Status = "pending";
+            foreach (var m in c.Messages.Where(m => m.Question is { State: "open" })) m.Question!.State = "closed";
+            c.Status = c.Messages.FindLast(m => m.Plan != null)?.Plan is { Approved: true } p && p.Tasks.Any(t => !t.Finished) ? "interrupted" : "idle";
+            store.Save(c);
+        }
+        var gate = new object();
+        var session = Token();
+        var nonces = new HashSet<string>();
+        var viewKeys = new System.Collections.Concurrent.ConcurrentDictionary<string, Project>();
+
+        var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory, WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot") });
+        builder.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, 0));
+        builder.Logging.ClearProviders();
+        builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Encoder = Json.Options.Encoder);
+        builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(1));
+        var app = builder.Build();
+        var origin = "";
+
+        // This server can start agents that edit files, so only the app's own window may talk to it.
+        app.Use(async (ctx, next) =>
+        {
+            var host = ctx.Request.Host.Value ?? "";
+            var cookie = "mao" + ctx.Connection.LocalPort;
+            if ("http://" + host != origin) { ctx.Response.StatusCode = 403; return; }
+            // The agents' tools. They need the key of a running agent instead of the window's cookie.
+            if (ctx.Request.Path == "/mcp") { await ToolsAsync(ctx, tools, origin); return; }
+            if (ctx.Request.Path.StartsWithSegments("/view", out var rest)) { await ViewAsync(ctx, rest, viewKeys, origin); return; }
+            if (ctx.Request.Path == "/open" && ctx.Request.Query["k"].ToString() is { Length: > 0 } k)
+            {
+                bool ok;
+                lock (nonces) ok = nonces.Remove(k);
+                if (!ok) { ctx.Response.StatusCode = 403; return; }
+                ctx.Response.Cookies.Append(cookie, session, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict });
+                ctx.Response.Redirect("/");
+                return;
+            }
+            var given = Encoding.UTF8.GetBytes(ctx.Request.Cookies[cookie] ?? "");
+            if (!CryptographicOperations.FixedTimeEquals(given, Encoding.UTF8.GetBytes(session)) ||
+                (ctx.Request.Method != "GET" && ctx.Request.Headers.Origin.ToString() != origin)) { ctx.Response.StatusCode = 403; return; }
+            ctx.Response.Headers.ContentSecurityPolicy =
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; frame-ancestors 'self'; form-action 'none'; base-uri 'none'";
+            ctx.Response.Headers.CacheControl = "no-store";
+            ctx.Response.Headers.XContentTypeOptions = "nosniff";
+            try { await next(); }
+            catch (UserError e) when (!ctx.Response.HasStarted) { await Fail(ctx, 400, e.Message); }
+            catch (Exception e) when (!ctx.Response.HasStarted && e is not OperationCanceledException) { await Fail(ctx, 500, e.Message); }
+        });
+        static Task Fail(HttpContext ctx, int code, string message) { ctx.Response.StatusCode = code; return ctx.Response.WriteAsJsonAsync(new { error = message }, Json.Options); }
+
+        app.UseDefaultFiles();
+        app.UseStaticFiles();
+        var office = Path.Combine(AppContext.BaseDirectory, "office-sim");
+        var hasOffice = File.Exists(Path.Combine(office, "index.html"));
+        if (hasOffice)
+        {
+            var files = new PhysicalFileProvider(office);
+            app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files, RequestPath = "/office" });
+            app.UseStaticFiles(new StaticFileOptions { FileProvider = files, RequestPath = "/office" });
+        }
+
+        // ---- API ----
+
+        Conversation Conv(string id) { lock (gate) return conversations.GetValueOrDefault(id) ?? throw new UserError("Sohbet bulunamadı."); }
+        Project Proj(string id) { lock (gate) return projects.Find(p => p.Id == id) ?? throw new UserError("Proje bulunamadı."); }
+        void ProjectsChanged() { lock (gate) { store.Save("projects", projects); ui.Publish(new { type = "projects", projects }); } }
+        projectsChanged = ProjectsChanged;
+        Conversation NewChat(string projectId, string? title = null)
+        {
+            var c = new Conversation { ProjectId = Proj(projectId).Id };
+            if (title != null) c.Title = title;
+            lock (gate) conversations[c.Id] = c;
+            store.Save(c);
+            ui.Publish(new { type = "conversation", conversation = Summary(c) });
+            return c;
+        }
+        schedules = new Schedules(store, ui, s =>
+        {
+            lock (gate) if (projects.All(p => p.Id != s.ProjectId) || conversations.Values.Any(c => c.ProjectId == s.ProjectId && c.Busy)) return null;
+            if (accounts.ActiveReady().Count == 0) return null;
+            var c = NewChat(s.ProjectId, s.Title);
+            try { engine.Send(c, Proj(s.ProjectId), s.Request, "team", s.Auto); return c.Id; }
+            catch (UserError)
+            {
+                lock (gate) conversations.Remove(c.Id);
+                store.DeleteConversation(c);
+                ui.Publish(new { type = "conversation.removed", id = c.Id });
+                return null;
+            }
+        });
+        Project AddFolder(string path)
+        {
+            path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            if (!Directory.Exists(path)) throw new UserError("Klasör bulunamadı: " + path);
+            if (Path.GetPathRoot(path) == path || path.Equals(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), StringComparison.OrdinalIgnoreCase))
+                throw new UserError("Bir sürücünün kökü ya da kullanıcı klasörünün tamamı proje olamaz. Bir alt klasör seçin.");
+            Project p;
+            lock (gate)
+            {
+                if (projects.Find(x => x.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } old) return old;
+                projects.Add(p = new Project { Name = Path.GetFileName(path), Path = path });
+            }
+            ProjectsChanged();
+            return p;
+        }
+        object Summary(Conversation c)
+        {
+            lock (c.Gate)
+            {
+                var last = c.Messages.FindLast(m => m.Kind is not ("notice" or "changes") && m.Author != "user" && m.Text != "");
+                return new { c.Id, c.ProjectId, c.Title, c.Status, c.UpdatedAt, run = c.Runs.LastOrDefault(), last = ActivityFeed.Trim(last?.Text.Replace("**", ""), 160) };
+            }
+        }
+
+        app.MapGet("/api/state", () =>
+        {
+            lock (gate)
+                return Results.Text(Json.Write(new
+                {
+                    demo, hasOffice, accounts = accounts.All, projects, settings = accounts.Settings, models = accounts.CatalogsCopy(),
+                    providers = accounts.Providers.Values.Select(p => new { p.Id, p.Name, p.MultipleAccounts, p.InstallUrl, console = p.LoginNeedsConsole, installed = p.FindExecutable(accounts.Settings) != null }),
+                    conversations = conversations.Values.Select(Summary).ToList(), connections = connections.View(), schedules = schedules.All,
+                }), "application/json");
+        });
+        app.MapGet("/api/stream", ctx => Stream(ctx, (ui.Subscribe(() => [new { type = "hello" }]), ui, ""), (feed.SubscribeWithSnapshot(), feed, "event: activity\n")));
+        app.MapGet("/events", ctx => Stream(ctx, (feed.SubscribeWithSnapshot(), feed, "")));
+
+        app.MapPost("/api/accounts", (AddAccount b) =>
+        {
+            var a = accounts.Add(b.Provider, b.Label, b.Existing);
+            _ = b.Existing || demo ? accounts.RefreshAsync(a.Id) : accounts.LoginAsync(a.Id);
+            return a.Id;
+        });
+        app.MapPost("/api/accounts/{id}/login", (string id) => { accounts.Get(id); _ = accounts.LoginAsync(id); });
+        app.MapPost("/api/accounts/{id}/restart-login", (string id) => accounts.RestartLogin(id));
+        app.MapPost("/api/accounts/{id}/cancel-login", (string id) => accounts.CancelLogin(id));
+        app.MapPost("/api/accounts/{id}/refresh", (string id) => accounts.RefreshAsync(id));
+        app.MapPatch("/api/accounts/{id}", (string id, PatchAccount b) =>
+        {
+            if (b.Label != null) accounts.Rename(id, b.Label);
+            if (b.Active is { } on) accounts.SetActive(id, on);
+        });
+        app.MapDelete("/api/accounts/{id}", (string id) => engine.AnyRunning ? throw new UserError("Çalışma sürerken hesap kaldırılamaz.") : accounts.RemoveAsync(id));
+
+        app.MapPost("/api/projects/pick", () => PickFolder() is { } path ? Results.Text(Json.Write(AddFolder(path)), "application/json") : Results.NoContent());
+        app.MapPost("/api/projects", (AddProject b) => Results.Text(Json.Write(AddFolder(b.Path)), "application/json"));
+        app.MapPost("/api/projects/{id}/open", (string id) => { var opened = Windows.WatchExplorer(); Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { Proj(id).Path } })?.Dispose(); opened(); });
+        app.MapDelete("/api/projects/{id}", (string id) =>
+        {
+            var p = Proj(id);
+            lock (gate)
+            {
+                if (conversations.Values.Any(c => c.ProjectId == id && c.Busy)) throw new UserError("Bu projede çalışma sürüyor.");
+                foreach (var c in conversations.Values.Where(c => c.ProjectId == id).ToList()) { conversations.Remove(c.Id); store.DeleteConversation(c); }
+                projects.Remove(p);
+            }
+            schedules.Remove(s => s.ProjectId == id);
+            ProjectsChanged();
+            engine.Snapshots.Delete(p);
+        });
+
+        app.MapPost("/api/conversations", (NewConversation b) =>
+        {
+            return NewChat(b.ProjectId).Id;
+        });
+        app.MapGet("/api/conversations/{id}", (string id) => { var c = Conv(id); lock (c.Gate) return Results.Text(Json.Write(c), "application/json"); });
+        app.MapDelete("/api/conversations/{id}", (string id) =>
+        {
+            var c = Conv(id);
+            if (c.Busy) throw new UserError("Çalışan bir sohbet silinemez. Önce durdurun.");
+            lock (gate) conversations.Remove(id);
+            store.DeleteConversation(c);
+            ui.Publish(new { type = "conversation.removed", id });
+        });
+        app.MapPost("/api/conversations/{id}/messages", (string id, NewMessage b) => { var c = Conv(id); engine.Send(c, Proj(c.ProjectId), b.Text, b.Mode ?? "team"); });
+        app.MapPost("/api/conversations/{id}/resume", (string id) => { var c = Conv(id); engine.Resume(c, Proj(c.ProjectId)); });
+        app.MapPost("/api/conversations/{id}/stop", (string id) => engine.Stop(id));
+        app.MapPost("/api/conversations/{id}/decide", (string id, Decision b) => engine.Decide(id, b.Ok, b.Feedback ?? ""));
+        app.MapPost("/api/conversations/{id}/answer", (string id, NewAnswer b) => engine.Answer(id, b.MessageId, b.Text ?? ""));
+        app.MapPatch("/api/conversations/{id}/tasks/{taskId}", (string id, string taskId, EditTask b) => engine.EditTask(id, taskId, b.Provider, b.Tier, b.Model, b.Effort));
+        app.MapGet("/api/conversations/{id}/diff", async (string id, string message, string path) => { var c = Conv(id); return Results.Text(Json.Write(new { diff = await engine.DiffAsync(c, Proj(c.ProjectId), message, path) }), "application/json"); });
+        app.MapPost("/api/conversations/{id}/apply", async (string id, Apply b) => { var c = Conv(id); return Results.Text(Json.Write(new { skipped = await engine.ApplyChangesAsync(c, Proj(c.ProjectId), b.MessageId, b.Paths, b.Undo) }), "application/json"); });
+        app.MapGet("/api/logs/{agentId}", (string agentId) => Results.Text(Json.Write(store.ReadLog(agentId)), "application/json"));
+        app.MapPost("/api/providers/{id}/pick", (string id) =>
+        {
+            if (!accounts.Providers.TryGetValue(id, out var p)) throw new UserError("Bilinmeyen sağlayıcı.");
+            if (PickProgram(p.Name) is not { } path) return;
+            accounts.Settings.CliPath[id] = path;
+            accounts.SaveSettings(accounts.Settings);
+        });
+        // ---- the project's panel ----
+        app.MapPatch("/api/projects/{id}", (string id, PatchProject b) =>
+        {
+            var p = Proj(id);
+            if (b.Instructions is { } i) p.Instructions = i.Trim() is { Length: <= 20000 } t ? t : throw new UserError("Talimatlar en çok 20.000 karakter olabilir.");
+            if (b.Pinned is { } pins) p.Pinned = [.. pins.Where(x => ProjectFiles.Resolve(p.Path, x) != null).Distinct().Take(50)];
+            ProjectsChanged();
+        });
+        app.MapGet("/api/projects/{id}/files", (string id, string? path, string? q) => { var p = Proj(id); return Results.Text(Json.Write(string.IsNullOrWhiteSpace(q) ? ProjectFiles.List(p.Path, path ?? "") : ProjectFiles.Search(p.Path, q.Trim())), "application/json"); });
+        app.MapPost("/api/projects/{id}/reveal", (string id, AddProject b) =>
+        {
+            if (ProjectFiles.Resolve(Proj(id).Path, b.Path) is not { } full || !Path.Exists(full)) throw new UserError("Dosya bulunamadı.");
+            var opened = Windows.WatchExplorer();
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{full}\""))?.Dispose();
+            opened();
+        });
+        app.MapGet("/api/projects/{id}/text", (string id, string path) =>
+        {
+            if (ProjectFiles.Resolve(Proj(id).Path, path) is not { } full || !File.Exists(full)) throw new UserError("Dosya bulunamadı.");
+            var bytes = new byte[Math.Min(400_000, new FileInfo(full).Length)];
+            using (var f = File.OpenRead(full)) f.ReadExactly(bytes);
+            return Results.Text(Json.Write(new { text = bytes.Contains((byte)0) ? null : Encoding.UTF8.GetString(bytes) }), "application/json");
+        });
+        app.MapPost("/api/projects/{id}/view-key", (string id) =>
+        {
+            var p = Proj(id);
+            var key = viewKeys.FirstOrDefault(k => k.Value == p).Key ?? Token();
+            viewKeys[key] = p;
+            return key;
+        });
+        app.MapPost("/api/projects/{id}/views", (string id, AddView b) =>
+        {
+            var p = Proj(id);
+            if (ProjectFiles.Resolve(p.Path, b.Path) is not { } full || !File.Exists(full) || !ProjectFiles.Viewable(full)) throw new UserError("Bu dosya gösterilemiyor.");
+            var v = new ProjectView { Path = Path.GetRelativePath(p.Path, full).Replace('\\', '/'), Title = ActivityFeed.Trim(b.Title is { Length: > 0 } t ? t : Path.GetFileNameWithoutExtension(full), 60) };
+            lock (p.Views) { p.Views.RemoveAll(x => x.Path.Equals(v.Path, StringComparison.OrdinalIgnoreCase)); p.Views.Insert(0, v); }
+            ProjectsChanged();
+        });
+        app.MapDelete("/api/projects/{id}/views/{viewId}", (string id, string viewId) => { var p = Proj(id); lock (p.Views) p.Views.RemoveAll(v => v.Id == viewId); ProjectsChanged(); });
+
+        app.MapPut("/api/schedules", (Schedule s) => { Proj(s.ProjectId); schedules.Put(s); });
+        app.MapDelete("/api/schedules/{id}", (string id) => schedules.Remove(s => s.Id == id));
+        app.MapPost("/api/schedules/{id}/run", (string id) =>
+        {
+            var s = schedules.All.Find(s => s.Id == id) ?? throw new UserError("Zamanlama bulunamadı.");
+            if (!schedules.Run(s, DateTimeOffset.UtcNow)) throw new UserError("Şimdi başlatılamadı. Projede başka bir çalışma sürüyor olabilir.");
+            return s.LastConversationId;
+        });
+
+        app.MapPost("/api/connections", (AddConnection b) => connections.AddAsync(b.Name ?? "", b.Target, b.Key));
+        app.MapPost("/api/connections/refresh", () => connections.RefreshAsync());
+        app.MapPatch("/api/connections/{id}", (string id, PatchConnection b) => connections.SetAsync(id, b.Enabled, b.Trusted));
+        app.MapDelete("/api/connections/{id}", (string id) => connections.DeleteAsync(id));
+        app.MapPost("/api/browser/show", () => browser.Show());
+
+        app.MapPut("/api/settings", (Settings s) => accounts.SaveSettings(s));
+
+        app.Start();
+        origin = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        string OpenUrl() { var n = Token(); lock (nonces) nonces.Add(n); return $"{origin}/open?k={n}"; }
+
+        if (demo)
+        {
+            foreach (var p in providers.Where(p => accounts.All.All(a => a.Provider != p.Id))) accounts.Add(p.Id, null, false);
+        }
+        tools.Url = origin + "/mcp";
+        // The demo can show how a permission looks: it is asked for when the request mentions one.
+        if (demo) foreach (var p in providers.OfType<DemoProvider>()) p.OnWork = async r =>
+        {
+            if (r.Prompt.Contains("(t2)") && DemoProvider.Permission && r.Tools is { } t && tools.Find(t.Token) is { } s)
+                await s.Ask("example.com sayfasında **Randevu al** seçilecek (form gönderme).", [new("yes", "İzin ver"), new("no", "Reddet")]);
+        };
+        _ = accounts.RefreshAllAsync();
+        _ = Task.Run(async () => { try { await connections.RefreshAsync(); } catch (Exception e) { ui.Publish(new { type = "toast", text = "Bağlantılar okunamadı: " + e.Message }); } });
+        using var clock = new System.Threading.Timer(_ => { try { schedules.Tick(DateTimeOffset.UtcNow); } catch (Exception e) { ui.Publish(new { type = "toast", text = "Zamanlanmış iş başlatılamadı: " + e.Message }); } }, null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(20));
+        // Quotas also change through use outside this app. Reading them costs nothing.
+        using var refresh = new System.Threading.Timer(_ => { if (ui.Count > 0) _ = accounts.RefreshAllAsync(); }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
+
+        if (headless)
+        {
+            File.WriteAllText(Path.Combine(data, "url.txt"), OpenUrl());
+            app.WaitForShutdown();
+            browser.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
+            return;
+        }
+
+        using var tray = new NotifyIcon { Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "app.ico")), Text = "Multi-Agent Orchestrator", Visible = true };
+        void OpenWindow() => Browser.Open(OpenUrl(), Path.Combine(data, "webview"));
+        tray.ContextMenuStrip = new ContextMenuStrip();
+        tray.ContextMenuStrip.Items.Add("Aç", null, (_, _) => OpenWindow());
+        tray.ContextMenuStrip.Items.Add("Çık", null, (_, _) => Application.Exit());
+        tray.DoubleClick += (_, _) => OpenWindow();
+        OpenWindow();
+
+        var seen = false;
+        var told = false;
+        var lonely = 0;
+        using var timer = new System.Windows.Forms.Timer { Interval = 1000 };
+        timer.Tick += (_, _) =>
+        {
+            if (show.WaitOne(0)) { lonely = 0; OpenWindow(); }
+            if (ui.Count > 0) { seen = true; told = false; lonely = 0; return; }
+            // Window closed: finish running work from the tray, otherwise exit.
+            if (!seen || ++lonely < 5) return;
+            if (!engine.AnyRunning && !schedules.Any) { Application.Exit(); return; }
+            if (!told) { told = true; tray.ShowBalloonTip(5000, engine.AnyRunning ? "Ajanlar çalışmaya devam ediyor" : "Zamanlanmış işler için açık kalıyor", "Pencereyi açmak için simgeye çift tıklayın. Kapatmak için sağ tıklayıp Çık'ı seçin.", ToolTipIcon.Info); }
+        };
+        timer.Start();
+        Application.Run();
+        tray.Visible = false;
+        engine.StopAllAsync().Wait(TimeSpan.FromSeconds(6));
+        browser.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
+        app.StopAsync().Wait(TimeSpan.FromSeconds(3));
+    }
+
+    /// <summary>Collects the MCP servers that the tools on this PC already have.</summary>
+    static async Task<List<Connection>> FindServersAsync(AccountService accounts, CancellationToken ct)
+    {
+        var list = Connections.FromClaude(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude.json"), "claude")
+            .Concat(Connections.FromClaude(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Claude", "claude_desktop_config.json"), "desktop")).ToList();
+        if (accounts.Providers.GetValueOrDefault("codex") is CodexProvider codex && codex.FindExecutable(accounts.Settings) != null)
+            try { list.AddRange(Connections.FromCodex(await codex.ListServersAsync(new Account { Provider = "codex" }, accounts.Settings, ct))); }
+            catch (Exception e) when (e is IOException or TimeoutException or System.ComponentModel.Win32Exception or System.Text.Json.JsonException) { }
+        return list;
+    }
+
+    static async Task ToolsAsync(HttpContext ctx, TeamTools tools, string origin)
+    {
+        // A web page could reach this address too, but it always sends its origin.
+        if (ctx.Request.Headers.Origin.ToString() is { Length: > 0 } from && from != origin) { ctx.Response.StatusCode = 403; return; }
+        var given = ctx.Request.Headers.Authorization.ToString();
+        if (tools.Find(given.StartsWith("Bearer ") ? given[7..] : null) is not { } session) { ctx.Response.StatusCode = 401; return; }
+        if (ctx.Request.Method != "POST") { ctx.Response.StatusCode = 405; return; }
+        System.Text.Json.JsonElement m;
+        try { using var d = await System.Text.Json.JsonDocument.ParseAsync(ctx.Request.Body, default, ctx.RequestAborted); m = d.RootElement.Clone(); }
+        catch (System.Text.Json.JsonException) { ctx.Response.StatusCode = 400; return; }
+        try
+        {
+            if (m.Str("method") != "tools/call")
+            {
+                if (await tools.HandleAsync(session, m, ctx.RequestAborted) is not { } answer) { ctx.Response.StatusCode = 202; return; }
+                ctx.Response.ContentType = "application/json";
+                await ctx.Response.WriteAsync(answer.ToJsonString(), ctx.RequestAborted);
+                return;
+            }
+            // A call can wait hours for the user. Regular signs of life keep the connection open.
+            ctx.Response.ContentType = "text/event-stream";
+            var work = tools.HandleAsync(session, m, ctx.RequestAborted);
+            while (await Task.WhenAny(work, Task.Delay(TimeSpan.FromSeconds(10), ctx.RequestAborted)) != work)
+            {
+                ctx.RequestAborted.ThrowIfCancellationRequested();
+                await ctx.Response.WriteAsync(": waiting\n\n", ctx.RequestAborted);
+                await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+            }
+            await ctx.Response.WriteAsync($"event: message\ndata: {(await work)!.ToJsonString()}\n\n", ctx.RequestAborted);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>Serves a project file for the panel. It is shown in a sandbox: no access to the app, to other sites or to the network.</summary>
+    static async Task ViewAsync(HttpContext ctx, PathString rest, System.Collections.Concurrent.ConcurrentDictionary<string, Project> keys, string origin)
+    {
+        var parts = rest.Value!.TrimStart('/').Split('/', 2);
+        if (ctx.Request.Method != "GET" || parts.Length < 2 || !keys.TryGetValue(parts[0], out var p) || ProjectFiles.Resolve(p.Path, parts[1]) is not { } full || !File.Exists(full)
+            || !ProjectFiles.Types.TryGetValue(Path.GetExtension(full), out var type)) { ctx.Response.StatusCode = 404; return; }
+        var own = $"{origin}/view/{parts[0]}/";
+        ctx.Response.Headers.ContentSecurityPolicy = $"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' {own}; style-src 'unsafe-inline' {own}; img-src data: blob: {own}; font-src data: {own}; form-action 'none'; base-uri 'none'; frame-ancestors {origin}";
+        ctx.Response.Headers.CacheControl = "no-store";
+        ctx.Response.Headers.XContentTypeOptions = "nosniff";
+        ctx.Response.ContentType = type;
+        await ctx.Response.SendFileAsync(full, ctx.RequestAborted);
+    }
+
+    static string Token() => Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+
+    /// <summary>Sends one or more hubs over a single connection: a browser allows only six per address, across all windows.</summary>
+    static async Task Stream(HttpContext ctx, params ((Guid Id, System.Threading.Channels.ChannelReader<string> Reader) Sub, Hub Hub, string Prefix)[] sources)
+    {
+        ctx.Response.ContentType = "text/event-stream";
+        using var turn = new SemaphoreSlim(1);
+        var ct = ctx.RequestAborted;
+        async Task Pump(System.Threading.Channels.ChannelReader<string> reader, string prefix)
+        {
+            await foreach (var json in reader.ReadAllAsync(ct))
+            {
+                await turn.WaitAsync(ct);
+                try
+                {
+                    await ctx.Response.WriteAsync($"{prefix}data: {json}\n\n", ct);
+                    await ctx.Response.Body.FlushAsync(ct);
+                }
+                finally { turn.Release(); }
+            }
+        }
+        try { await Task.WhenAll(sources.Select(s => Pump(s.Sub.Reader, s.Prefix))); }
+        catch (OperationCanceledException) { }
+        finally { foreach (var s in sources) s.Hub.Unsubscribe(s.Sub.Id); }
+    }
+
+    static string? PickFolder() => Pick(owner =>
+    {
+        using var d = new FolderBrowserDialog { Description = "Proje klasörünü seçin", UseDescriptionForTitle = true, ShowNewFolderButton = true };
+        return d.ShowDialog(owner) == DialogResult.OK ? d.SelectedPath : null;
+    });
+
+    static string? PickProgram(string name) => Pick(owner =>
+    {
+        using var d = new OpenFileDialog { Title = name + " programını seçin", Filter = "Program (*.exe)|*.exe", CheckFileExists = true };
+        return d.ShowDialog(owner) == DialogResult.OK ? d.FileName : null;
+    });
+
+    /// <summary>Shows a dialog owned by the app's window, so that it always stays in front of it.</summary>
+    static string? Pick(Func<IWin32Window?, string?> show)
+    {
+        string? path = null;
+        var t = new Thread(() =>
+        {
+            var app = Windows.App();
+            Windows.RaiseDialog();
+            path = show(app != IntPtr.Zero ? new Owner(app) : null);
+            Windows.Raise(app);
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        t.Join();
+        return path;
+    }
+}
+
+/// <summary>Shows the interface in a chromeless Edge (or Chrome) window with its own profile.</summary>
+static class Browser
+{
+    public static void Open(string url, string profile)
+    {
+        var roots = new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.LocalApplicationData }.Select(Environment.GetFolderPath);
+        var exe = new[] { @"Microsoft\Edge\Application\msedge.exe", @"Google\Chrome\Application\chrome.exe" }
+            .SelectMany(rel => roots.Select(r => Path.Combine(r, rel))).FirstOrDefault(File.Exists);
+        if (exe is null) { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); return; }
+        var psi = new ProcessStartInfo(exe) { UseShellExecute = false };
+        foreach (var a in new[] { "--app=" + url, "--user-data-dir=" + profile, "--window-size=1440,920", "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-extensions" })
+            psi.ArgumentList.Add(a);
+        Process.Start(psi)?.Dispose();
+    }
+}

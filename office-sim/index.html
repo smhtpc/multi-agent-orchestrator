@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ajan Ofisi</title>
+<style>
+@font-face{font-family:Jersey;src:url(fonts/jersey-10-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:JerseyExt;src:url(fonts/jersey-10-latin-ext-400-normal.woff2) format("woff2")}
+:root{--bg:#23304a;--panel:#1a2338;--line:#3a4a6b;--ink:#f4efe2;--dim:#a3b1c9;--gold:#f2c14e}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:20px/1.15 Jersey,JerseyExt,system-ui,sans-serif;display:flex;overflow:hidden}
+#stage{flex:1;min-width:0;min-height:0;position:relative}
+#office{position:absolute;inset:0;outline:none}
+button{font:inherit;color:var(--ink);background:var(--panel);border:2px solid var(--line);padding:4px 10px 5px;cursor:pointer}
+button:hover{background:#2a3654}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.bar{position:absolute;left:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#top{top:12px}#bottom{bottom:12px;right:12px}
+#badge{padding:4px 10px 5px;background:var(--panel);border:2px solid var(--line)}
+#badge::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;background:var(--dot,#8fa3b8)}
+#badge[data-s=live]{--dot:#4cc9a0}#badge[data-s=demo]{--dot:#f2c14e}#badge[data-s=lost]{--dot:#ff5a5f}
+#keys{color:var(--dim);margin-left:auto;background:var(--panel);padding:4px 10px 5px;border:2px solid var(--line)}
+#side{width:290px;background:var(--panel);border-left:2px solid var(--line);display:flex;flex-direction:column;min-height:0}
+body.closed #side{display:none}
+h2{font-size:22px;font-weight:400;margin:0;padding:12px 14px 8px}
+#roster{list-style:none;margin:0;padding:0 8px;overflow:auto;flex:1 1 60%;scrollbar-color:var(--line) transparent}
+#roster button{display:grid;grid-template-columns:12px 1fr auto;gap:0 10px;width:100%;text-align:left;border-color:transparent;background:none;padding:6px}
+#roster button:hover{background:#243050}#roster button[aria-pressed=true]{border-color:var(--gold)}
+#roster i{width:12px;height:12px;margin-top:5px}
+#roster .n,#roster .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#roster .t{grid-column:2/-1;color:var(--dim);font-size:18px}
+#empty{padding:4px 14px;color:var(--dim)}
+#log{list-style:none;margin:0;padding:0 14px 12px;overflow:auto;flex:1 1 40%;font-size:18px;color:var(--dim);scrollbar-color:var(--line) transparent}
+#log li{padding:3px 0;overflow-wrap:anywhere}#log b{font-weight:400}
+.sep{border-top:2px solid var(--line)}
+[hidden]{display:none!important}
+@media(max-width:760px){body{flex-direction:column}#side{width:auto;height:42%;border-left:0;border-top:2px solid var(--line)}#keys{display:none}}
+</style>
+</head>
+<body>
+<main id="stage">
+  <div id="office" tabindex="0" aria-label="Ajan ofisi"></div>
+  <div class="bar" id="top"><span id="badge" role="status">Bağlanıyor</span><button id="mode" hidden></button><button id="toggle" aria-expanded="true">Ekip</button></div>
+  <div class="bar" id="bottom"><span id="demo" class="bar" style="position:static" hidden><button id="play">Duraklat</button><button id="speed" aria-label="Demo hızı">Hız 1x</button><button id="again">Baştan</button></span><span id="keys">WASD: yürü &nbsp; E: etkileşim &nbsp; Tekerlek: yakınlaştır</span></div>
+</main>
+<aside id="side"><h2>Ekip</h2><p id="empty">Ofis boş. Bir çalışma başlayınca ajanlar kapıdan girecek.</p><ul id="roster"></ul><h2 class="sep">Olaylar</h2><ol id="log"></ol></aside>
+<script src="office-sim.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

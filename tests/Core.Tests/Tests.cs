@@ -1,0 +1,490 @@
+using System.Text.Json;
+using Orchestrator.Core;
+using Orchestrator.Core.Providers;
+using Orchestrator.Core.Tools;
+using Xunit;
+
+public class ParsingTests
+{
+    static readonly DateTimeOffset Now = new(2026, 12, 29, 9, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Claude_usage_text_gives_windows_and_reset_times()
+    {
+        var q = ClaudeProvider.ParseUsage("intro\n\nCurrent session: 12% used · 3h 33m of 5h · resets Dec 29, 3:30pm (Asia/Tashkent)\nCurrent week (all models): 42% used · day 5 of 7 · resets Dec 31, 7pm (Asia/Tashkent)\nCurrent week (Opus): 100% used\n", Now)!;
+        Assert.Equal(["five_hour", "seven_day", "week (Opus)"], q.Windows.Select(w => w.Id));
+        Assert.Equal(new DateTimeOffset(2026, 12, 29, 10, 30, 0, TimeSpan.Zero), q.Windows[0].ResetsAt);
+        Assert.Equal(new DateTimeOffset(2026, 12, 31, 14, 0, 0, TimeSpan.Zero), q.Windows[1].ResetsAt);
+        Assert.Equal(58, q.Remaining(Now)); // The model-specific window does not block the account.
+        Assert.Null(ClaudeProvider.ParseUsage("nothing here", Now));
+    }
+
+    [Fact]
+    public void Claude_rate_limit_event_is_read_and_rejection_blocks()
+    {
+        using var ok = JsonDocument.Parse("""{"status":"allowed","resetsAt":1798540200,"unifiedWindows":{"five_hour":{"utilization":0.12,"resetsAt":1798540200},"seven_day":{"utilization":0.41,"resetsAt":1798725600}}}""");
+        Assert.Equal(59, ClaudeProvider.ParseRateLimit(ok.RootElement)!.Remaining(Now)!.Value, 3);
+        using var no = JsonDocument.Parse("""{"status":"rejected","resetsAt":1798540200}""");
+        var q = ClaudeProvider.ParseRateLimit(no.RootElement)!;
+        Assert.True(q.Exhausted(Now));
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1798540200), q.AvailableAt(Now));
+    }
+
+    [Fact]
+    public void Claude_result_errors_are_classified()
+    {
+        AgentResult R(string json, DateTimeOffset? blocked = null) { using var d = JsonDocument.Parse(json); return ClaudeProvider.ParseResult(d.RootElement, "s", blocked); }
+        Assert.True(R("""{"subtype":"success","is_error":false,"result":"","structured_output":{"a":1}}""").Ok);
+        Assert.Equal(Failure.Quota, R("""{"subtype":"success","is_error":true,"api_error_status":429,"result":"You've hit your session limit"}""").Failure);
+        Assert.Equal(Failure.Quota, R("""{"subtype":"success","is_error":true,"result":"x"}""", Now).Failure);
+        Assert.Equal(Failure.Auth, R("""{"subtype":"success","is_error":true,"api_error_status":401,"result":"x"}""").Failure);
+        Assert.Equal(Failure.Other, R("""{"subtype":"error_during_execution","is_error":true,"errors":["boom"]}""").Failure);
+    }
+
+    [Fact]
+    public void Claude_tokens_count_only_this_turn()
+    {
+        using var d = JsonDocument.Parse("""{"usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":300,"output_tokens":4},"modelUsage":{"x":{"inputTokens":999}}}""");
+        Assert.Equal(new TokenUsage(330, 300, 4), ClaudeProvider.ParseTokens(d.RootElement));
+    }
+
+    [Fact]
+    public void Codex_limits_are_read()
+    {
+        using var d = JsonDocument.Parse("""{"limitId":"codex","primary":{"usedPercent":14,"windowDurationMins":300,"resetsAt":1798551208},"secondary":{"usedPercent":2,"windowDurationMins":10080,"resetsAt":1799138008}}""");
+        var q = CodexProvider.ParseLimits(d.RootElement)!;
+        Assert.Equal(["5 saatlik", "Haftalık"], q.Windows.Select(w => w.Label));
+        Assert.Equal(86, q.Remaining(Now));
+    }
+
+    [Fact]
+    public void Codex_models_are_mapped_to_tiers()
+    {
+        using var d = JsonDocument.Parse("""[{"model":"big","displayName":"Big","description":"Most capable","isDefault":true,"hidden":false,"supportedReasoningEfforts":[{"reasoningEffort":"low"},{"reasoningEffort":"high"}]},{"model":"mid","description":"Fast, go-to model for coding and everyday work"},{"model":"tiny","description":"Fast and affordable model for easier tasks"},{"model":"x","hidden":true,"description":"affordable"}]""");
+        var c = CodexProvider.ParseModels(d.RootElement);
+        Assert.Equal(("tiny", "mid", "big"), (c.Tiers["light"], c.Tiers["standard"], c.Tiers["strong"]));
+        Assert.Equal(["low", "high"], c.Models[0].Efforts);
+        Assert.Equal(3, c.Models.Count);
+    }
+
+    [Fact]
+    public void A_window_past_its_reset_counts_as_free() =>
+        Assert.Equal(100, new Quota { Windows = [new("a", "a", 100, Now.AddMinutes(-1))] }.Remaining(Now));
+
+    [Fact]
+    public void Schemas_are_valid_json_and_strict()
+    {
+        foreach (var s in new[] { Prompts.AnswerSchema, Prompts.ProposalSchema, Prompts.CritiqueSchema, Prompts.PlanSchema(["claude"]), Prompts.InterjectSchema(["claude"]), Prompts.PlanReviewSchema, Prompts.WorkSchema, Prompts.ReviewSchema })
+        {
+            using var d = JsonDocument.Parse(s);
+            Assert.Equal(d.RootElement.GetProperty("properties").EnumerateObject().Select(p => p.Name), d.RootElement.Strings("required"));
+        }
+    }
+}
+
+public class AllocatorTests
+{
+    static readonly DateTimeOffset Now = DateTimeOffset.UtcNow;
+    static Account Acc(string p, double used, double hours = 4) => new() { Provider = p, Quota = new Quota { Windows = [new("w", "w", used, Now.AddHours(hours))] } };
+    static PlanTask T(string id, string files = "", string deps = "", string size = "M") => new()
+        { Id = id, Title = id, Size = size, Files = [.. files.Split(' ', StringSplitOptions.RemoveEmptyEntries)], DependsOn = [.. deps.Split(' ', StringSplitOptions.RemoveEmptyEntries)] };
+
+    [Fact]
+    public void Picks_the_account_with_more_quota_and_never_an_exhausted_one()
+    {
+        Account a = Acc("claude", 80), b = Acc("codex", 20);
+        Assert.Same(b, Allocator.Pick(T("1"), [a, b], [], 2, Now));
+        Assert.Null(Allocator.Pick(T("1"), [Acc("claude", 100), Acc("codex", 98)], [], 2, Now));
+    }
+
+    [Fact]
+    public void Preference_and_load_and_reset_time_count()
+    {
+        Account a = Acc("claude", 50), b = Acc("codex", 45);
+        var t = T("1"); t.PreferredProvider = "claude";
+        Assert.Same(a, Allocator.Pick(t, [a, b], [], 2, Now));
+        Assert.Same(a, Allocator.Pick(T("1"), [a, b], [(b.Id, "M")], 2, Now));
+        Assert.Same(a, Allocator.Pick(T("1"), [a, b], [(b.Id, "S"), (b.Id, "S")], 2, Now));
+        var soon = Acc("claude", 50, 0.5);
+        Assert.Same(soon, Allocator.Pick(T("1"), [soon, b], [], 2, Now));
+    }
+
+    [Fact]
+    public void A_pinned_task_waits_for_its_provider_unless_the_quota_is_gone()
+    {
+        Account a = Acc("claude", 90), b = Acc("codex", 5);
+        var t = T("1", size: "S"); (t.PreferredProvider, t.Pinned) = ("claude", true);
+        Assert.Same(a, Allocator.Pick(t, [a, b], [], 2, Now));
+        Assert.Null(Allocator.Pick(t, [a, b], [(a.Id, "S"), (a.Id, "S")], 2, Now));
+        Assert.Same(b, Allocator.Pick(t, [Acc("claude", 100), b], [], 2, Now));
+    }
+
+    [Theory]
+    [InlineData("src/api/**", "src/ui/**", false)]
+    [InlineData("src/api/**", "src/api/user.cs", true)]
+    [InlineData("src/api", "src/apiclient", false)]
+    [InlineData("src\\A.cs", "src/a.cs", true)]
+    [InlineData("**", "x", true)]
+    [InlineData("", "x", true)]
+    public void File_conflicts(string a, string b, bool conflict) => Assert.Equal(conflict, Allocator.Conflicts(T("1", a), T("2", b)));
+
+    [Fact]
+    public void Ready_respects_dependencies_and_running_files_and_prefers_the_long_chain()
+    {
+        var p = new Plan { Tasks = [T("a", "x"), T("b", "y"), T("c", "z", "b"), T("d", "x")] };
+        Assert.Equal("b", Allocator.Ready(p)[0].Id);
+        p.Tasks[0].Status = "running";
+        Assert.Equal(["b"], Allocator.Ready(p).Select(t => t.Id));
+    }
+
+    [Fact]
+    public void Bad_plans_are_rejected()
+    {
+        Assert.NotNull(Allocator.Validate(new Plan()));
+        Assert.NotNull(Allocator.Validate(new Plan { Tasks = [T("a", "x", "b"), T("b", "y", "a")] }));
+        Assert.NotNull(Allocator.Validate(new Plan { Tasks = [T("a", "x", "zz")] }));
+        Assert.NotNull(Allocator.Validate(new Plan { Tasks = [T("a", "../x")] }));
+        Assert.NotNull(Allocator.Validate(new Plan { Tasks = [T("a"), T("a")] }));
+        Assert.Null(Allocator.Validate(new Plan { Tasks = [T("a", "x"), T("b", "y", "a")] }));
+    }
+}
+
+public sealed class EngineTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "mao-test-" + NewId.Short());
+    readonly DemoProvider _claude = new("claude", "Claude", TimeSpan.FromMilliseconds(5)), _codex = new("codex", "Codex", TimeSpan.FromMilliseconds(5));
+    readonly Store _store;
+    readonly AccountService _accounts;
+    readonly Engine _engine;
+    readonly Project _project;
+    readonly Conversation _conv = new();
+    readonly TeamTools _tools;
+    readonly List<Schedule> _scheduled = [];
+
+    public EngineTests()
+    {
+        _store = new(Path.Combine(_dir, "data"));
+        _project = new Project { Path = Directory.CreateDirectory(Path.Combine(_dir, "proj")).FullName };
+        var ui = new Hub();
+        _accounts = new(_store, ui, [_claude, _codex]);
+        _accounts.SaveSettings(new Settings { ApprovePlan = false });
+        _tools = new(new Connections(_store, ui, _ => Task.FromResult(new List<Connection>())), new WebBrowser(Path.Combine(_dir, "browser"), _ => { })) { Url = "http://test" };
+        _engine = new(_store, _accounts, new ActivityFeed(), ui) { MaxWait = TimeSpan.FromMilliseconds(100), Tools = _tools, ScheduleAdded = _scheduled.Add };
+    }
+    public void Dispose()
+    {
+        foreach (var f in new DirectoryInfo(_dir).EnumerateFiles("*", SearchOption.AllDirectories)) f.IsReadOnly = false;
+        Directory.Delete(_dir, true);
+    }
+
+    async Task AddBoth() { foreach (var p in new[] { "claude", "codex" }) await _accounts.RefreshAsync(_accounts.Add(p, null, false).Id); }
+    async Task Until(Func<bool> ok) { for (var i = 0; i < 1000; i++) { if (ok()) return; await Task.Delay(10); } Assert.Fail("Zaman aşımı: " + string.Join(" | ", _conv.Messages.Select(m => m.Kind + ":" + m.Text))); }
+    Task Done() => Until(() => !_engine.AnyRunning && _conv.Status is not "running");
+    string Kinds => string.Join(' ', _conv.Messages.Select(m => m.Kind));
+    Plan Plan => _conv.Messages.Last(m => m.Plan != null).Plan!;
+    static AgentResult Reply(object o) => new(Failure.None, "", JsonSerializer.SerializeToElement(o, Json.Options), "s-1");
+
+    [Fact]
+    public async Task Whole_flow_debates_plans_builds_and_reviews()
+    {
+        await AddBoth();
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.Equal("text proposal proposal critique critique critique critique critique plan final", Kinds);
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+        Assert.True(Plan.Tasks[2].StartedAt >= Plan.Tasks[1].FinishedAt);
+        Assert.Equal(3, _conv.Messages[^1].Changes!.Files.Count);
+        Assert.Equal(["claude", "codex"], _conv.Messages[^1].Usage!.Keys.Order());
+        Assert.All(Plan.Tasks, t => { Assert.NotNull(t.AssignReason); Assert.Equal(900, t.Usage!.Output); });
+        Assert.Contains(_store.ReadLog(Plan.Tasks[0].AgentId!), e => e is { Kind: "output", Text: "1 test geçti" });
+        var work = _claude.Requests.Concat(_codex.Requests).Single(r => r.Prompt.Contains("(t3)") && r.Schema == Prompts.WorkSchema);
+        Assert.Equal((work.Account.Provider + "-large", "high"), (work.Model, work.Effort));
+        Assert.Equal(_conv.Messages.Count, _store.LoadConversations().Single().Messages.Count);
+    }
+
+    [Fact]
+    public async Task Exhausted_provider_hands_its_task_to_the_other_provider_not_to_a_second_account()
+    {
+        await AddBoth();
+        var second = _accounts.Add("claude", "ikinci", false);
+        await _accounts.RefreshAsync(second.Id);
+        _claude.Override = r => r.Schema == Prompts.WorkSchema ? new(Failure.Quota, "limit") { ResetsAt = DateTimeOffset.UtcNow.AddHours(2) } : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.All(Plan.Tasks, t => Assert.Equal(("done", "codex"), (t.Status, t.Provider)));
+        Assert.DoesNotContain(_claude.Requests, r => r.Account.Id == second.Id);
+        Assert.False(second.Active);
+    }
+
+    [Fact]
+    public async Task Waits_for_the_reset_when_every_quota_is_used_up()
+    {
+        await _accounts.RefreshAsync(_accounts.Add("codex", null, false).Id);
+        var hits = 0;
+        _codex.Override = r => r.Schema == Prompts.WorkSchema && hits++ == 0 ? new(Failure.Quota, "limit") { ResetsAt = DateTimeOffset.UtcNow.AddMilliseconds(400) } : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+        Assert.Contains(Plan.Tasks, t => t.Attempts == 2);
+    }
+
+    [Fact]
+    public async Task Approval_can_change_reject_and_stop()
+    {
+        await AddBoth();
+        _accounts.SaveSettings(new Settings { DebateRounds = 0 });
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _conv.Status == "approval");
+        _engine.EditTask(_conv.Id, "t1", "codex", "strong", "codex-small", "high");
+        Assert.Equal(("codex", "codex-small", true), (Plan.Tasks[0].ExpectedProvider, Plan.Tasks[0].UsedModel, Plan.Tasks[0].Pinned));
+        Assert.Throws<UserError>(() => _engine.EditTask(_conv.Id, "t1", "yok", "strong", null, "high"));
+        _engine.Send(_conv, _project, "Daha basit olsun", "team"); // A message at this point is a change request.
+        await Until(() => _conv.Status == "approval" && _conv.Messages.Count(m => m.Plan != null) == 2);
+        Assert.Contains(_claude.Requests.Concat(_codex.Requests), r => r.Prompt.Contains("Daha basit olsun"));
+        _engine.Decide(_conv.Id, true, "");
+        await Until(() => Plan.Tasks.Any(t => t.Status == "running"));
+        _engine.Stop(_conv.Id);
+        await Done();
+        Assert.Equal("interrupted", _conv.Status);
+        _engine.Resume(_conv, _project);
+        await Until(() => Plan.Tasks.All(t => t.Status == "done"));
+        await Done();
+        Assert.Equal("idle", _conv.Status);
+    }
+
+    [Fact]
+    public async Task A_question_is_answered_without_a_plan()
+    {
+        await AddBoth();
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.ProposalSchema ? Reply(new { kind = "answer", answer = "Merhaba", summary = "", approach = "", risks = Array.Empty<string>() }) : null;
+        _engine.Send(_conv, _project, "Selam", "team");
+        await Done();
+        Assert.Equal(["Selam", "Merhaba"], _conv.Messages.Select(m => m.Text));
+    }
+
+    [Fact]
+    public async Task Review_issues_become_fix_tasks()
+    {
+        await AddBoth();
+        var n = 0;
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.ReviewSchema && n++ == 0 ? Reply(new { ok = false, summary = "Eksik", issues = new[] { new { title = "Test yok", detail = "Ekle", files = new[] { "demo/x.txt" } } } }) : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.Equal("done", Plan.Tasks.Single(t => t.Id == "fix1-1").Status);
+        Assert.EndsWith("review final", Kinds);
+    }
+
+    [Fact]
+    public async Task A_failing_task_is_retried_once_and_stops_its_dependants()
+    {
+        await AddBoth();
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && r.Prompt.Contains("(t1)") ? new(Failure.Other, "bozuk") : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.Equal(["failed", "done", "pending"], Plan.Tasks.Select(t => t.Status));
+        Assert.Equal(2, Plan.Tasks[0].Attempts);
+        Assert.Equal("interrupted", _conv.Status);
+    }
+
+    static object Needs(string q) => new { status = "needs_input", summary = "", notes = "", question = q };
+
+    [Fact]
+    public async Task A_worker_can_ask_and_other_tasks_go_on_meanwhile()
+    {
+        await AddBoth();
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && r.Prompt.Contains("(t1)") ? Reply(Needs("Hangi biçim?")) : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _conv.Status == "question" && Plan.Tasks[1].Status == "done");
+        Assert.Equal(("asking", "pending"), (Plan.Tasks[0].Status, Plan.Tasks[2].Status));
+        var q = _conv.Messages.Single(m => m.Question != null);
+        _engine.Answer(_conv.Id, q.Id, "JSON");
+        await Done();
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+        Assert.Equal(("answered", "JSON"), (q.Question!.State, q.Question.Answer));
+        var resumed = _claude.Requests.Concat(_codex.Requests).Single(r => r.Schema == Prompts.WorkSchema && r.ResumeId != null);
+        Assert.Contains("JSON", resumed.Prompt);
+        Assert.Throws<UserError>(() => _engine.Answer(_conv.Id, q.Id, "geç"));
+    }
+
+    [Fact]
+    public async Task A_chat_message_during_the_build_answers_a_question_only_when_the_lead_says_so()
+    {
+        await AddBoth();
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && r.Prompt.Contains("(t1)") ? Reply(Needs("Hangi biçim?"))
+            : r.Schema.Contains("\"forward\"") ? Reply(new { reply = "", forward = Array.Empty<object>(), newTasks = Array.Empty<object>(), cancel = Array.Empty<string>(),
+                answers = r.Prompt.Contains("CSV olsun") ? [new { taskId = "t1", answer = "CSV" }] : Array.Empty<object>() }) : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _conv.Status == "question");
+        var q = _conv.Messages.Single(m => m.Question != null).Question!;
+        _engine.Send(_conv, _project, "Başka bir şey", "team");
+        await Until(() => _claude.Requests.Concat(_codex.Requests).Any(r => r.Prompt.Contains("Hangi biçim?") && r.Prompt.Contains("Başka bir şey")));
+        await Task.Delay(100);
+        Assert.Equal("open", q.State);
+        _engine.Send(_conv, _project, "CSV olsun", "team");
+        await Done();
+        Assert.Equal(("answered", "CSV"), (q.State, q.Answer));
+    }
+
+    [Fact]
+    public async Task A_model_that_gives_up_is_replaced_by_a_stronger_one()
+    {
+        await AddBoth();
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && r.Model!.EndsWith("-small") ? Reply(new { status = "blocked", summary = "", notes = "araç yok", question = "" }) : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.Equal(("done", 2, "standard"), (Plan.Tasks[0].Status, Plan.Tasks[0].Attempts, Plan.Tasks[0].Tier));
+    }
+
+    [Fact]
+    public async Task A_lead_question_waits_for_the_answer_and_every_lead_hears_it()
+    {
+        await AddBoth();
+        _claude.Override = r => r.Schema == Prompts.ProposalSchema && r.ResumeId is null ? Reply(new { kind = "question", answer = "Web mi masaüstü mü?", summary = "", approach = "", risks = Array.Empty<string>() }) : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _conv.Status == "question");
+        _engine.Send(_conv, _project, "Masaüstü", "team"); // With one open question, a chat message is its answer.
+        await Done();
+        Assert.Contains(_claude.Requests, r => r.Prompt.Contains("Masaüstü"));
+        Assert.Contains(_codex.Requests, r => r.Prompt.Contains("Masaüstü"));
+        Assert.EndsWith("plan final", Kinds);
+    }
+
+    [Fact]
+    public async Task A_message_during_the_build_reaches_the_running_agent_and_can_add_and_cancel_tasks()
+    {
+        await AddBoth();
+        var hold = true;
+        _claude.Override = _codex.Override = r =>
+        {
+            if (r.Schema.Contains("\"forward\""))
+                return Reply(new
+                {
+                    reply = "Tamam", forward = new[] { new { taskId = "t2", message = "Mavi olsun" } }, cancel = new[] { "t3" },
+                    newTasks = new[] { new { id = "t9", title = "Ek", instructions = "Yap", files = new[] { "z" }, dependsOn = new[] { "t1" }, size = "S", tier = "light", effort = "low", why = "", preferredProvider = "any", pinned = false } },
+                });
+            if (r.Schema == Prompts.WorkSchema && r.Prompt.Contains("(t2)")) SpinWait.SpinUntil(() => !hold, 5000);
+            return null;
+        };
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _conv.Messages.Any(m => m.Plan != null) && Plan.Tasks[1].Status == "running");
+        _engine.Send(_conv, _project, "Mavi olsun, t3 gerekmez", "team");
+        await Until(() => _claude.Steered.Concat(_codex.Steered).Any());
+        hold = false;
+        await Done();
+        Assert.Contains("Mavi olsun", _claude.Steered.Concat(_codex.Steered).Single());
+        Assert.Equal(["done", "done", "skipped", "done"], Plan.Tasks.Select(t => t.Status));
+        Assert.Equal("idle", _conv.Status);
+    }
+
+    [Fact]
+    public async Task A_message_during_the_debate_is_told_to_the_leads_and_a_late_one_changes_the_plan()
+    {
+        await AddBoth();
+        var sent = 0;
+        _claude.Override = _codex.Override = r =>
+        {
+            if (r.Schema == Prompts.PlanReviewSchema && Interlocked.Exchange(ref sent, 1) == 0) _engine.Send(_conv, _project, "Python kullanın", "team");
+            return null;
+        };
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.Contains(_claude.Requests.Concat(_codex.Requests), r => r.Schema.Contains("\"verification\"") && r.Prompt.Contains("Python kullanın"));
+        Assert.Single(_conv.Messages, m => m.Plan != null);
+        Assert.Equal("idle", _conv.Status);
+    }
+
+    [Fact]
+    public async Task A_refused_model_falls_back_to_the_default()
+    {
+        await AddBoth();
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && r.Model != null ? new(Failure.Other, "model yok") : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.All(Plan.Tasks, t => Assert.Equal(("done", 2), (t.Status, t.Attempts)));
+    }
+
+    [Fact]
+    public async Task Changes_can_be_undone_and_redone_without_touching_later_edits()
+    {
+        string P(string n) => Path.Combine(_project.Path, n);
+        File.WriteAllText(P("a.txt"), "bir\r\niki\n");
+        File.WriteAllText(P("sil.txt"), "x");
+        File.WriteAllText(P(".gitignore"), "gizli.txt\n");
+        File.WriteAllText(P("gizli.txt"), "kullanıcının dosyası");
+        var s = _engine.Snapshots;
+        var before = await s.TakeAsync(_project);
+        File.WriteAllText(P("a.txt"), "bir\r\nüç\n");
+        File.Delete(P("sil.txt"));
+        File.WriteAllText(P(".gitignore"), "");
+        Directory.CreateDirectory(P("yeni klasör"));
+        File.WriteAllText(P("yeni klasör/ğ [1].txt"), "y");
+        var c = await s.CompareAsync(_project, before, await s.TakeAsync(_project));
+        Assert.Equal([".gitignore M", "a.txt M", "sil.txt D", "yeni klasör/ğ [1].txt A"], c.Files.Select(f => f.Path + " " + f.Status));
+        var diff = await s.DiffAsync(_project, c, "a.txt");
+        Assert.Contains("-iki", diff);
+        Assert.Contains("+üç", diff);
+
+        Assert.Empty(await s.ApplyAsync(_project, c, c.Files.Select(f => f.Path).ToList(), true));
+        Assert.Equal("bir\r\niki\n", File.ReadAllText(P("a.txt")));
+        Assert.True(File.Exists(P("sil.txt")));
+        Assert.False(Directory.Exists(P("yeni klasör")));
+        Assert.Equal("kullanıcının dosyası", File.ReadAllText(P("gizli.txt")));
+
+        File.WriteAllText(P("a.txt"), "elle");
+        Assert.Equal(["a.txt"], await s.ApplyAsync(_project, c, c.Files.Select(f => f.Path).ToList(), false));
+        Assert.Equal("elle", File.ReadAllText(P("a.txt")));
+        Assert.False(File.Exists(P("sil.txt")));
+        Assert.Equal("y", File.ReadAllText(P("yeni klasör/ğ [1].txt")));
+        Assert.False(Directory.Exists(P(".git")));
+    }
+
+    [Fact]
+    public async Task Stopping_keeps_the_partial_changes_undoable()
+    {
+        await AddBoth();
+        _claude.Override = _codex.Override = r => { if (r.Schema == Prompts.WorkSchema) { File.WriteAllText(Path.Combine(r.Cwd, "yarim.txt"), "x"); } return null; };
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => File.Exists(Path.Combine(_project.Path, "yarim.txt")));
+        _engine.Stop(_conv.Id);
+        await Done();
+        var m = _conv.Messages.Single(m => m.Kind == "changes");
+        Assert.Empty(await _engine.ApplyChangesAsync(_conv, _project, m.Id, null, true));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_project.Path));
+        Assert.All(m.Changes!.Files, f => Assert.True(f.Undone));
+    }
+
+    [Fact]
+    public async Task A_permission_is_given_only_by_its_buttons_and_only_workers_get_tools()
+    {
+        await AddBoth();
+        _accounts.Settings.ApprovePlan = false;
+        _project.Instructions = "Türkçe yaz.";
+        var asked = 0;
+        foreach (var p in new[] { _claude, _codex }) p.OnWork = async r => { if (Interlocked.Increment(ref asked) == 1) await _tools.Find(r.Tools!.Token)!.Ask("Gönderilsin mi?", [new("yes", "İzin ver"), new("no", "Reddet")]); };
+        _engine.Send(_conv, _project, "Bir şey yap", "team");
+        await Until(() => _conv.Messages.Any(m => m.Question?.Choices != null));
+        var ask = _conv.Messages.First(m => m.Question?.Choices != null);
+        Assert.Throws<UserError>(() => _engine.Answer(_conv.Id, ask.Id, "evet, tabii"));
+        _engine.Answer(_conv.Id, ask.Id, "yes");
+        await Done();
+        Assert.Equal(("answered", "yes"), (ask.Question!.State, ask.Question.Answer));
+        var all = _claude.Requests.Concat(_codex.Requests).ToList();
+        Assert.All(all, r => Assert.Equal(r.Access == Access.Write, r.Tools != null));
+        Assert.All(all.Where(r => r.ResumeId is null), r => Assert.Contains("Türkçe yaz.", r.Prompt));
+        Assert.All(all.Where(r => r.Tools != null), r => Assert.Null(_tools.Find(r.Tools!.Token)));
+    }
+
+    [Fact]
+    public async Task Recurring_work_asked_for_in_the_chat_is_scheduled()
+    {
+        await AddBoth();
+        foreach (var p in new[] { _claude, _codex }) p.Override = r => r.Schema != Prompts.ProposalSchema ? null : new(Failure.None, "",
+            JsonDocument.Parse("""{"kind":"schedule","answer":"Her sabah özetlerim.","summary":"","approach":"","risks":[],"schedule":{"title":"Sabah özeti","request":"Özetle","time":"09:00","days":[1,9]}}""").RootElement.Clone(), "s");
+        _engine.Send(_conv, _project, "Her pazartesi 9'da özetle", "team");
+        await Done();
+        var s = Assert.Single(_scheduled);
+        Assert.Equal(("Sabah özeti", "Özetle", "09:00", _project.Id), (s.Title, s.Request, s.Time, s.ProjectId));
+        Assert.Equal([1], s.Days);
+        Assert.DoesNotContain(_conv.Messages, m => m.Plan != null);
+    }
+}

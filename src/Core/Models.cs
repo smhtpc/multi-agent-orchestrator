@@ -1,0 +1,290 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Orchestrator.Core;
+
+public static class Json
+{
+    public static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
+    public static string Write(object value) => JsonSerializer.Serialize(value, Options);
+    public static T? Read<T>(string json) => JsonSerializer.Deserialize<T>(json, Options);
+
+    public static string? Str(this JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    public static double? Num(this JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+    public static bool Bool(this JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+    public static JsonElement? Obj(this JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind is JsonValueKind.Object or JsonValueKind.Array ? e.GetProperty(name) : null;
+    public static List<string> Strings(this JsonElement e, string name) =>
+        e.Obj(name) is { ValueKind: JsonValueKind.Array } a
+            ? a.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList() : [];
+}
+
+/// <summary>One quota window (for example the 5-hour or the weekly one).</summary>
+/// <param name="Scoped">True when the window covers only some models, so it does not decide whether the account is usable.</param>
+public record QuotaWindow(string Id, string Label, double UsedPercent, DateTimeOffset? ResetsAt, bool Scoped = false)
+{
+    public double UsedAt(DateTimeOffset now) => ResetsAt is { } r && r <= now ? 0 : UsedPercent;
+}
+
+public record Quota
+{
+    public List<QuotaWindow> Windows { get; init; } = [];
+    /// <summary>Set when the provider rejected a request because of the usage limit.</summary>
+    public DateTimeOffset? BlockedUntil { get; init; }
+    public DateTimeOffset FetchedAt { get; init; } = DateTimeOffset.UtcNow;
+    public string? Note { get; init; }
+
+    /// <summary>Percent left in the tightest window, or null when the provider gives no figure.</summary>
+    public double? Remaining(DateTimeOffset now)
+    {
+        if (BlockedUntil > now) return 0;
+        var w = Windows.Where(x => !x.Scoped).ToList();
+        return w.Count == 0 ? null : Math.Clamp(100 - w.Max(x => x.UsedAt(now)), 0, 100);
+    }
+    public QuotaWindow? Tightest(DateTimeOffset now) => Windows.Where(x => !x.Scoped).MaxBy(x => x.UsedAt(now));
+    public bool Exhausted(DateTimeOffset now) => Remaining(now) is <= 0;
+    /// <summary>When an exhausted account becomes usable again.</summary>
+    public DateTimeOffset? AvailableAt(DateTimeOffset now)
+    {
+        if (!Exhausted(now)) return now;
+        var full = Windows.Where(x => !x.Scoped && x.UsedAt(now) >= 100).Select(x => x.ResetsAt).ToList();
+        if (BlockedUntil > now) full.Add(BlockedUntil);
+        return full.Any(x => x is null) ? null : full.Max();
+    }
+}
+
+public class Account
+{
+    public string Id { get; set; } = NewId.Short();
+    public string Provider { get; set; } = "";
+    public string Label { get; set; } = "";
+    /// <summary>The CLI's own config directory for this account. Null means the CLI's default login on this PC.</summary>
+    public string? Home { get; set; }
+    public string? Email { get; set; }
+    public string? Plan { get; set; }
+    /// <summary>new, login, ready, signed_out, error</summary>
+    public string Status { get; set; } = "new";
+    public string? Error { get; set; }
+    /// <summary>The account the orchestrator uses for its provider. One per provider; only the user changes it.</summary>
+    public bool Active { get; set; }
+    public Quota? Quota { get; set; }
+}
+
+public class Project
+{
+    public string Id { get; set; } = NewId.Short();
+    public string Name { get; set; } = "";
+    public string Path { get; set; } = "";
+    /// <summary>What the user wants every agent in this project to know and follow.</summary>
+    public string Instructions { get; set; } = "";
+    /// <summary>Project-relative files the agents are pointed to.</summary>
+    public List<string> Pinned { get; set; } = [];
+    public List<ProjectView> Views { get; set; } = [];
+}
+
+/// <summary>A file of the project shown in the side panel.</summary>
+public class ProjectView
+{
+    public string Id { get; set; } = NewId.Short();
+    public string Title { get; set; } = "";
+    public string Path { get; set; } = "";
+}
+
+/// <summary>Work that starts by itself at a time of day.</summary>
+public class Schedule
+{
+    public string Id { get; set; } = NewId.Short();
+    public string ProjectId { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Request { get; set; } = "";
+    /// <summary>0 is Sunday. Empty means every day.</summary>
+    public List<int> Days { get; set; } = [];
+    public string Time { get; set; } = "09:00";
+    /// <summary>Starts the plan without waiting for approval.</summary>
+    public bool Auto { get; set; }
+    public bool Enabled { get; set; } = true;
+    public DateTimeOffset? NextAt { get; set; }
+    public DateTimeOffset? LastAt { get; set; }
+    public string? LastConversationId { get; set; }
+
+    /// <summary>The first matching local time after the given moment.</summary>
+    public DateTimeOffset? Next(DateTimeOffset after)
+    {
+        if (!TimeOnly.TryParseExact(Time, "HH:mm", out var t)) return null;
+        var local = after.ToLocalTime();
+        for (var i = 0; i < 9; i++)
+        {
+            var at = DateOnly.FromDateTime(local.DateTime).AddDays(i).ToDateTime(t);
+            if (Days.Count > 0 && !Days.Contains((int)at.DayOfWeek)) continue;
+            var when = new DateTimeOffset(at, TimeZoneInfo.Local.GetUtcOffset(at));
+            if (when > after) return when.ToUniversalTime();
+        }
+        return null;
+    }
+}
+
+public class Settings
+{
+    public int DebateRounds { get; set; } = 2;
+    public bool ApprovePlan { get; set; } = true;
+    public int MaxParallel { get; set; } = 3;
+    public int MaxPerProvider { get; set; } = 2;
+    public int ReviewRounds { get; set; } = 1;
+    /// <summary>auto: the CLI's own safety review decides on commands. edits: file edits only, other commands are refused.</summary>
+    public string Permission { get; set; } = "auto";
+    public bool CodexNetwork { get; set; }
+    public Dictionary<string, string> LeadModel { get; set; } = [];
+    public Dictionary<string, string> LeadEffort { get; set; } = [];
+    /// <summary>Which model a provider uses for a tier, keyed "codex:light". Missing keys use the provider's own mapping.</summary>
+    public Dictionary<string, string> TierModel { get; set; } = [];
+    public Dictionary<string, string> CliPath { get; set; } = [];
+
+    public void Clamp()
+    {
+        DebateRounds = Math.Clamp(DebateRounds, 0, 5);
+        MaxParallel = Math.Clamp(MaxParallel, 1, 8);
+        MaxPerProvider = Math.Clamp(MaxPerProvider, 1, 6);
+        ReviewRounds = Math.Clamp(ReviewRounds, 0, 3);
+        if (Permission is not ("auto" or "edits")) Permission = "auto";
+    }
+}
+
+public class PlanTask
+{
+    public string Id { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string Instructions { get; set; } = "";
+    public List<string> Files { get; set; } = [];
+    public List<string> DependsOn { get; set; } = [];
+    public string Size { get; set; } = "M";
+    /// <summary>light, standard, strong. Each provider maps a tier to one of its models, because quota decides late who does the task.</summary>
+    public string Tier { get; set; } = "standard";
+    public string Effort { get; set; } = "medium";
+    /// <summary>The planner's reason for tier, effort and agent.</summary>
+    public string Why { get; set; } = "";
+    public string PreferredProvider { get; set; } = "any";
+    /// <summary>The user asked for this provider by name, so quota does not outweigh the choice.</summary>
+    public bool Pinned { get; set; }
+    /// <summary>The user changed agent, model or effort on the plan card.</summary>
+    public bool ChosenByUser { get; set; }
+    /// <summary>An exact model the user picked. Only used with PreferredProvider.</summary>
+    public string? Model { get; set; }
+    /// <summary>The planned model was refused, so the provider's default is used.</summary>
+    public bool ModelFallback { get; set; }
+    /// <summary>Who would get the task if work started now. An estimate until the task runs.</summary>
+    public string? ExpectedProvider { get; set; }
+    /// <summary>The model for ExpectedProvider or, once running, the one in use. Null means the CLI's default.</summary>
+    public string? UsedModel { get; set; }
+    public string? AssignReason { get; set; }
+    /// <summary>Key of the agent's log.</summary>
+    public string? AgentId { get; set; }
+    public TokenUsage? Usage { get; set; }
+    public int Questions { get; set; }
+    /// <summary>What the user said about this task after the plan was made.</summary>
+    public List<string> Notes { get; set; } = [];
+    /// <summary>pending, running, asking, waiting, done, failed, skipped</summary>
+    public string Status { get; set; } = "pending";
+    public string? AssignedTo { get; set; }
+    public string? Provider { get; set; }
+    public string? Result { get; set; }
+    public string? Warning { get; set; }
+    public int Attempts { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? FinishedAt { get; set; }
+    [JsonIgnore] public bool Finished => Status is "done" or "skipped";
+}
+
+public record TokenUsage(long Input, long Cached, long Output)
+{
+    public static TokenUsage operator +(TokenUsage? a, TokenUsage b) => a is null ? b : new(a.Input + b.Input, a.Cached + b.Cached, a.Output + b.Output);
+}
+
+/// <summary>A question an agent asked the user.</summary>
+public class Question
+{
+    /// <summary>open, answered, closed</summary>
+    public string State { get; set; } = "open";
+    public string? Answer { get; set; }
+    public string? TaskTitle { get; set; }
+    /// <summary>Set when the question is answered with a button. Then only these answers count.</summary>
+    public List<Choice>? Choices { get; set; }
+}
+
+public record Choice(string Id, string Label);
+
+public class FileChange
+{
+    public string Path { get; set; } = "";
+    /// <summary>A, M, D</summary>
+    public string Status { get; set; } = "M";
+    /// <summary>Null for binary files.</summary>
+    public int? Added { get; set; }
+    public int? Removed { get; set; }
+    public bool Undone { get; set; }
+}
+
+public class ChangeSet
+{
+    public string Before { get; set; } = "";
+    public string After { get; set; } = "";
+    public List<FileChange> Files { get; set; } = [];
+}
+
+public record LogEntry(DateTimeOffset At, string Kind, string Text);
+
+public class Plan
+{
+    public string Title { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public string Decision { get; set; } = "";
+    public List<PlanTask> Tasks { get; set; } = [];
+    public List<string> Verification { get; set; } = [];
+    public bool Approved { get; set; }
+}
+
+public class ChatMessage
+{
+    public string Id { get; set; } = NewId.Short();
+    public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>user, agent, system</summary>
+    public string Author { get; set; } = "system";
+    /// <summary>text, proposal, critique, question, plan, review, final, changes, notice, error</summary>
+    public string Kind { get; set; } = "text";
+    public string? Provider { get; set; }
+    public string? Name { get; set; }
+    public string Text { get; set; } = "";
+    public List<string> Tags { get; set; } = [];
+    public Plan? Plan { get; set; }
+    public Question? Question { get; set; }
+    public ChangeSet? Changes { get; set; }
+    /// <summary>Key of the log of the agent that wrote this.</summary>
+    public string? AgentId { get; set; }
+    /// <summary>Tokens of the whole run by provider, on its last message.</summary>
+    public Dictionary<string, TokenUsage>? Usage { get; set; }
+}
+
+public class Conversation
+{
+    public string Id { get; set; } = NewId.Short();
+    public string ProjectId { get; set; } = "";
+    public const string NewTitle = "Yeni sohbet";
+    public string Title { get; set; } = NewTitle;
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+    /// <summary>idle, running, approval, question, interrupted</summary>
+    public string Status { get; set; } = "idle";
+    public List<ChatMessage> Messages { get; set; } = [];
+    public List<string> Runs { get; set; } = [];
+    [JsonIgnore] public bool Busy => Status is "running" or "approval" or "question";
+    [JsonIgnore] public object Gate { get; } = new();
+}
+
+public static class NewId
+{
+    public static string Short() => Guid.NewGuid().ToString("N")[..12];
+}

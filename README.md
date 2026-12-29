@@ -1,0 +1,111 @@
+# Multi-Agent Orchestrator
+
+Claude Code, Codex ve (kuruluysa) Gemini'nin yerini alan Antigravity CLI'yi tek bir projede birlikte çalıştıran Windows masaüstü uygulaması. Ajanlar yaklaşımı tartışır, ortak plan çıkarır, işi kalan kotalarına göre alt ajanlara paylaştırır ve sonucu birbirine denetletir.
+
+*A Windows desktop app that lets Claude Code and Codex debate, plan, share work by remaining quota and review each other. The interface is in Turkish.*
+
+![Sohbet, plan, izin sorusu ve proje paneli](docs/genel.jpg)
+
+Görüntüler `--demo` modundandır.
+
+## Başlatma
+
+Windows, .NET 10 SDK ve Microsoft Edge (ya da Chrome) gerekir. Claude Code ve Codex'in kurulu olması beklenir. Derleyip açın:
+
+```powershell
+dotnet publish src/App -c Release -o dist
+```
+
+```powershell
+.\dist\MultiAgentOrchestrator.exe
+```
+
+1. **Hesap ekle**: sağlayıcıyı seçin. *Başka bir hesapla giriş yap* aracın kendi giriş sayfasını tarayıcıda açar, sonuç uygulamada görünür (Antigravity CLI terminal penceresi açar). *Bu bilgisayardaki oturumu kullan* zaten açık olan oturumu ekler.
+2. **Klasör seç**: proje klasörünü açın.
+3. Ne istediğinizi yazın. *Ekip* tartışma, plan ve uygulama yapar. *Hızlı yanıt* tek ajanla, dosya değiştirmeden yanıtlar.
+
+Kota harcamadan denemek için: `dist\MultiAgentOrchestrator.exe --demo`
+
+## Nasıl çalışır
+
+| Aşama | Ne olur |
+|---|---|
+| Öneri | Her sağlayıcı projeyi salt okunur inceler ve kendi yaklaşımını yazar |
+| Tartışma | Birbirlerinin önerisini eleştirir, kendi tutumlarını günceller; uzlaşınca ya da tur sınırında biter |
+| Plan | Kotası en çok olan planı yazar, diğeri denetler, siz onaylarsınız |
+| Uygulama | Görevler bağımlılık ve dosya çakışmasına göre aynı anda yürür. Dağıtımda kalan kota, sıfırlanma zamanı, yük ve planın tercihi birlikte puanlanır |
+| Denetim | İşin en azını yapan sağlayıcı sonucu denetler ve testleri çalıştırır; sorunlar düzeltme görevi olur |
+
+Bir sağlayıcının kotası dolarsa görev **diğer sağlayıcıya** geçer. Hepsi dolarsa sıfırlanma anı beklenir ve iş kendiliğinden sürer.
+
+### Model ve efor
+
+Plan her görev için bir seviye (hafif, standart, güçlü) ve efor önerir, nedenini yazar. Onaydan önce kart üzerinde ajanı, modeli ve eforu değiştirebilirsiniz. Seviyelerin hangi modele karşılık geldiği Codex'te hesabın model listesinden, Claude Code'da `haiku`, `sonnet`, `opus` adlarından gelir ve Ayarlar'dan değiştirilir. Bir model işi yapamazsa görev bir üst seviyeyle bir kez daha denenir.
+
+### Çalışma sürerken
+
+- Mesaj yazabilirsiniz. Tartışma ve planda liderlere, onayda plana, uygulamada çalışan ajana iletilir; gerekirse yeni görev açılır ya da görev iptal edilir. Antigravity CLI çalışırken mesaj alamaz; mesajınız iş bitince ek görev olur.
+- Ajanlar yalnızca sizin verebileceğiniz bir karar varsa soru sorar. Soru sohbette görünür, bağımsız görevler sürer, yanıtınızla ajan kaldığı yerden devam eder.
+- *Döküm* bir ajanın talimatını, adımlarını, komut çıktılarını ve token kullanımını gösterir.
+
+### Değişiklikler ve geri alma
+
+Sonuçta değişen dosyalar satır satır fark olarak görülür; tek tek ya da topluca geri alınır ve yeniden uygulanır. Sonradan düzenlenmiş dosyalara dokunulmaz. Proje git deposu olmasa da çalışır, ancak bilgisayarda git kurulu olmalıdır. `.gitignore` içindeki dosyalar, `node_modules`, `obj` gibi klasörler ve 50 MB'tan büyük dosyalar kapsam dışıdır.
+
+## Bağlantılar (MCP)
+
+*Ayarlar > Bağlantılar* bu bilgisayarda Claude Code, Codex ve Claude uygulaması için kurulu MCP sunucularını listeler; adres ya da komutla yenisi de eklenir. Açtığınız bağlantıyı iki araç, bütün hesaplarda birlikte kullanır. Yalnızca okuyan araçlar sormadan çalışır, diğerleri için sohbette izin istenir. Güvendiğiniz bağlantıyı *Sormadan kullansın* yapabilirsiniz.
+
+Ajanlar kendi MCP sunucusunu da yazabilir. Sınadıktan sonra bağlamak için bir kez onay ister. Onayladığınız sürüm uygulamanın veri klasörüne kopyalanır ve oradan çalışır.
+
+Tarayıcıda oturum açma (OAuth) isteyen sunucular desteklenmez; erişim anahtarıyla çalışanlar desteklenir.
+
+![Bağlantılar](docs/baglantilar.jpg)
+
+## Tarayıcıda iş yapma
+
+Ajanlar ayrı profilli bir tarayıcı penceresinde sayfa açar, okur ve form doldurur. Girişleri siz yaparsınız; parola, kod ve kart alanlarını ajan dolduramaz. Göndermeden, silmeden ve ödemeden önce izin istenir. Bu adımlar düğmenin adı, form gönderimi ve ajanın kendi bildirimiyle tanınır. Bu tanıma kusursuz değildir; önemli hesaplarda pencereyi izleyin.
+
+## Proje paneli
+
+- **İşler**: projenin sohbetleri, durumları ve çalışan ajanlar.
+- **Bağlam**: her ajanın okuduğu talimatlar, sabitlenen dosyalar ve proje klasörü.
+- **Zamanlanmış**: belirli gün ve saatte başlayan işler. Sohbette "her pazartesi 9'da..." diyerek de kurulur.
+- **Özel görünüm**: sabitlediğiniz ya da ajanların hazırladığı sayfa, tablo ve belgeler.
+- **Ofis**: ajanların o an ne yaptığını gösteren pixel-art ofis.
+
+![Bağlam sekmesi, koyu tema](docs/baglam.jpg)
+
+![Ofis](docs/ofis.jpg)
+
+## Birden fazla hesap
+
+Aynı sağlayıcıdan istediğiniz kadar hesap ekleyebilirsiniz. Her hesabın oturumu kendi klasöründe durur (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`). Her sağlayıcıda aynı anda **bir** hesap etkindir ve bunu yalnızca siz değiştirirsiniz. Kota dolunca uygulama aynı sağlayıcının başka hesabına kendiliğinden geçmez: OpenAI koşulları kullanım sınırlarını aşmayı yasaklar, ChatGPT ile giriş koşulları hesap döndürmeyi açıkça sayar; Anthropic'in sınırları da bireysel ve olağan kullanıma göredir.
+
+Antigravity CLI oturumları ayıramadığı için tek hesap destekler.
+
+## Kota bilgisi
+
+- Claude Code: `/usage` komutu ve çalışma sırasındaki sınır olayları. Model çağrısı yapmaz.
+- Codex: `codex app-server` içindeki `account/rateLimits/read`.
+- Antigravity CLI: belgelenmiş alanları olmadığından "bilinmiyor" gösterilir.
+
+## Güvenlik
+
+- Uygulama hiçbir hesap parolasını ya da oturum anahtarını okumaz; oturumlar CLI'lerin kendi klasörlerinde kalır.
+- Bağlantı için girdiğiniz erişim anahtarı Windows hesabınıza bağlı olarak şifreli saklanır.
+- Tartışma ve plan salt okunurdur. Uygulama aşamasında Codex kendi korumalı alanında, Claude Code kendi otomatik izin denetimiyle çalışır.
+- Her uygulamadan önce ve sonra proje dosyalarının kopyası uygulamanın kendi veri klasöründe saklanır; projenizin git deposuna dokunulmaz.
+- Arayüz yalnızca bu bilgisayardan, uygulamanın açtığı pencereden erişilebilir.
+
+Veriler `%USERPROFILE%\.multi-agent-orchestrator` klasöründedir.
+
+## Geliştirme
+
+```powershell
+dotnet test tests/Core.Tests
+```
+
+- `src/Core`: motor, sağlayıcılar, kota ve görev dağıtımı. Yeni sağlayıcı için `IProvider` uygulayıp `src/App/Program.cs` listesine ekleyin.
+- `src/App`: yerel sunucu, pencere ve arayüz (`wwwroot`).
+- `office-sim`: pixel-art ofis; canlı akışı okur ([docs/EVENTS.md](docs/EVENTS.md)).

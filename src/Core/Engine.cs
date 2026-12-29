@@ -1,0 +1,1025 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using Orchestrator.Core.Providers;
+using Orchestrator.Core.Tools;
+
+namespace Orchestrator.Core;
+
+/// <summary>Turns a user message into: proposals, debate, plan, approval, parallel work, cross-review.</summary>
+public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub ui)
+{
+    readonly ConcurrentDictionary<string, Run> _runs = new();
+    readonly ConcurrentDictionary<string, byte> _busyProjects = new();
+    readonly ConcurrentDictionary<Guid, (string AccountId, string Size)> _load = new();
+    // Pulsed when a task ends or a quota changes, so that waiting schedulers look again.
+    volatile TaskCompletionSource _pulse = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Snapshots Snapshots { get; } = new(Path.Combine(store.Root, "snapshots"));
+    /// <summary>Longest single sleep while waiting for a quota; bounds the effect of clock changes and PC sleep.</summary>
+    public TimeSpan MaxWait { get; init; } = TimeSpan.FromMinutes(1);
+
+    /// <summary>The browser, the connections and the project tools. Null in tests that need none.</summary>
+    public TeamTools? Tools { get; init; }
+    public Action<Project>? ProjectChanged { get; init; }
+    /// <summary>Plans recurring work that the user asked for in the chat.</summary>
+    public Action<Schedule>? ScheduleAdded { get; init; }
+
+    public bool AnyRunning => !_runs.IsEmpty;
+    Settings S => accounts.Settings;
+
+    sealed class Lead(string agentId, string name, Account account)
+    {
+        public string AgentId => agentId;
+        public string Name => name;
+        public Account Account => account;
+        public string? Session;
+        public string Position = "";
+        /// <summary>How many of the run's notes this lead has been told.</summary>
+        public int Seen;
+        public bool Out;
+    }
+
+    sealed class Run(Conversation conv, Project project)
+    {
+        public string Id { get; } = NewId.Short();
+        public Conversation Conv => conv;
+        public Project Project => project;
+        public CancellationTokenSource Cts { get; } = new();
+        public CancellationToken Ct => Cts.Token;
+        public TaskCompletionSource<(bool Ok, string Feedback)>? Approval;
+        public List<Lead> Leads = [];
+        public string Request = "", History = "";
+
+        // The fields below are guarded by locking the run. Lock order: run, then conversation.
+        /// <summary>talk: messages become notes for the leads. build: a lead sorts them into the running plan.</summary>
+        public string Phase = "talk";
+        public bool Closed;
+        /// <summary>User messages and answers since the request, and how many of them the outcome covers.</summary>
+        public readonly List<string> Notes = [];
+        public int Handled;
+        /// <summary>User messages sent during the build.</summary>
+        public readonly List<string> Later = [];
+        public int Triaging;
+        public Task Triage = Task.CompletedTask;
+        public readonly Dictionary<string, TokenUsage> Usage = [];
+
+        public ChatMessage? PlanMessage;
+        public readonly ConcurrentDictionary<string, TaskCompletionSource<string>> Asked = new();
+        public readonly ConcurrentDictionary<string, Steering> Steer = new();
+        public readonly ConcurrentDictionary<string, CancellationTokenSource> TaskCts = new();
+        /// <summary>What the user allowed for the whole run.</summary>
+        public readonly ConcurrentDictionary<string, byte> Allowed = new();
+        /// <summary>Scheduled work that the user lets start without approving the plan.</summary>
+        public bool Auto;
+
+        public string FullRequest { get { lock (this) return string.Join("\n", [Request, .. Notes.Concat(Later).Select(n => "Later, from the user: " + n)]); } }
+    }
+
+    sealed class RunFailed(string m) : Exception(m);
+
+    // ---- entry points ----
+
+    public void Send(Conversation conv, Project project, string text, string mode, bool auto = false)
+    {
+        text = text.Trim();
+        if (text.Length == 0) throw new UserError("Mesaj boş.");
+        if (_runs.TryGetValue(conv.Id, out var live) && Interject(live, text)) return;
+        var run = Begin(conv, project);
+        run.History = History(conv);
+        run.Request = text;
+        run.Auto = auto;
+        lock (conv.Gate) if (conv.Messages.Count == 0 && conv.Title == Conversation.NewTitle) conv.Title = ActivityFeed.Trim(text, 60);
+        Post(conv, new ChatMessage { Author = "user", Text = text });
+        Launch(run, () => mode == "quick" ? QuickAsync(run) : TeamAsync(run));
+    }
+
+    /// <summary>Continues an unfinished plan with the tasks that are not done.</summary>
+    public void Resume(Conversation conv, Project project)
+    {
+        ChatMessage? msg;
+        string request;
+        lock (conv.Gate)
+        {
+            msg = conv.Messages.FindLast(m => m.Plan is { Approved: true });
+            request = conv.Messages.FindLast(m => m.Author == "user")?.Text ?? "";
+        }
+        if (msg?.Plan is null || msg.Plan.Tasks.All(t => t.Finished)) throw new UserError("Devam edilecek bir plan yok.");
+        var run = Begin(conv, project);
+        run.Request = request;
+        foreach (var t in msg.Plan.Tasks.Where(t => !t.Finished)) (t.Status, t.Result) = ("pending", null);
+        Post(conv, new ChatMessage { Kind = "notice", Text = "Kalan görevlere devam ediliyor." });
+        Launch(run, async () => { run.Leads = MakeLeads(run); await BuildAsync(run, msg); });
+    }
+
+    /// <summary>Takes a message sent while the run is going on. False when the run is already ending.</summary>
+    bool Interject(Run r, string text)
+    {
+        lock (r)
+        {
+            if (r.Closed) return false;
+            if (r.Phase == "talk" && r.Asked.Count == 1) { r.Asked.Values.First().TrySetResult(text); return true; }
+            if (r.Approval is { } a && a.TrySetResult((false, text))) return true; // The planning step shows it in the chat.
+            Post(r.Conv, new ChatMessage { Author = "user", Text = text });
+            if (r.Phase == "build")
+            {
+                r.Later.Add(text);
+                Background(r, () => TriageAsync(r, text), inOrder: true);
+            }
+            else r.Notes.Add(text);
+            return true;
+        }
+    }
+
+    /// <summary>Runs work that belongs to the build but is not a task. The build does not end before it does.</summary>
+    void Background(Run r, Func<Task> work, bool inOrder = false)
+    {
+        lock (r)
+        {
+            r.Triaging++;
+            var before = inOrder ? r.Triage : Task.CompletedTask;
+            var task = Task.Run(async () =>
+            {
+                await before;
+                try { await work(); }
+                catch (OperationCanceledException) { }
+                catch (Exception e) { Post(r.Conv, new ChatMessage { Kind = "error", Text = "Mesajınız işlenemedi: " + e.Message }); }
+                finally { lock (r) r.Triaging--; Pulse(); }
+            });
+            if (inOrder) r.Triage = task;
+        }
+    }
+
+    /// <summary>Answers an agent's question. An empty answer leaves the decision to the agent.</summary>
+    public void Answer(string conversationId, string messageId, string text)
+    {
+        text = text.Trim();
+        if (!_runs.TryGetValue(conversationId, out var r) || !r.Asked.TryGetValue(messageId, out var q)) throw new UserError("Bu soru artık yanıt beklemiyor.");
+        lock (r.Conv.Gate)
+            if (r.Conv.Messages.Find(m => m.Id == messageId)?.Question?.Choices is { } choices && choices.All(c => c.Id != text)) throw new UserError("Bu soru düğmelerden biriyle yanıtlanır.");
+        if (!q.TrySetResult(text))
+            throw new UserError("Bu soru artık yanıt beklemiyor.");
+    }
+
+    /// <summary>Changes who does a task that has not started, and with which model and effort.</summary>
+    public void EditTask(string conversationId, string taskId, string provider, string tier, string? model, string effort)
+    {
+        if (!_runs.TryGetValue(conversationId, out var r) || r.PlanMessage is not { Plan: { } plan } msg) throw new UserError("Değiştirilebilecek bir plan yok.");
+        if (provider != "any" && !accounts.Providers.ContainsKey(provider) || tier is not ("light" or "standard" or "strong") || effort is not ("low" or "medium" or "high" or "xhigh" or "max"))
+            throw new UserError("Geçersiz seçim.");
+        lock (r.Conv.Gate)
+        {
+            var t = plan.Tasks.Find(t => t.Id == taskId) ?? throw new UserError("Görev bulunamadı.");
+            if (t.Status is not ("pending" or "waiting")) throw new UserError("Bu görev çoktan başladı.");
+            if (t.PreferredProvider != provider) (t.PreferredProvider, t.Pinned) = (provider, provider != "any");
+            (t.Tier, t.Effort, t.Model, t.ChosenByUser, t.ModelFallback) = (tier, effort, provider == "any" || string.IsNullOrWhiteSpace(model) ? null : model.Trim(), true, false);
+            Preview(plan);
+        }
+        Post(r.Conv, msg);
+        Pulse();
+    }
+
+    void Preview(Plan plan) => Allocator.Preview(plan, accounts.ActiveReady(), S.MaxPerProvider, accounts.ModelFor, Name, DateTimeOffset.UtcNow);
+    string Name(string provider) => accounts.Providers.TryGetValue(provider, out var p) ? p.Name : provider;
+
+    /// <summary>Undoes or redoes the file changes of a run. Returns the files that were edited since and therefore left alone.</summary>
+    public async Task<List<string>> ApplyChangesAsync(Conversation conv, Project project, string messageId, List<string>? paths, bool undo)
+    {
+        var msg = Changes(conv, messageId);
+        if (!_busyProjects.TryAdd(project.Id, 0)) throw new UserError("Bu projede bir çalışma sürüyor. Bitince yeniden deneyin.");
+        try
+        {
+            var skipped = await Snapshots.ApplyAsync(project, msg.Changes!, paths ?? msg.Changes!.Files.Select(f => f.Path).ToList(), undo);
+            Post(conv, msg);
+            return skipped;
+        }
+        finally { _busyProjects.TryRemove(project.Id, out _); }
+    }
+    public Task<string> DiffAsync(Conversation conv, Project project, string messageId, string path) => Snapshots.DiffAsync(project, Changes(conv, messageId).Changes!, path);
+    static ChatMessage Changes(Conversation conv, string messageId)
+    {
+        lock (conv.Gate) return conv.Messages.Find(m => m.Id == messageId && m.Changes != null) ?? throw new UserError("Değişiklik kaydı bulunamadı.");
+    }
+
+    public void Stop(string conversationId) { if (_runs.TryGetValue(conversationId, out var r)) r.Cts.Cancel(); }
+
+    public void Decide(string conversationId, bool ok, string feedback)
+    {
+        if (!_runs.TryGetValue(conversationId, out var r) || r.Approval is not { } a || !a.TrySetResult((ok, feedback.Trim())))
+            throw new UserError("Onay bekleyen bir plan yok.");
+    }
+
+    public async Task StopAllAsync()
+    {
+        foreach (var r in _runs.Values) r.Cts.Cancel();
+        for (var i = 0; i < 50 && !_runs.IsEmpty; i++) await Task.Delay(100);
+    }
+
+    Run Begin(Conversation conv, Project project)
+    {
+        if (!Directory.Exists(project.Path)) throw new UserError("Proje klasörü bulunamadı: " + project.Path);
+        if (accounts.ActiveReady().Count == 0) throw new UserError("Kullanılabilir hesap yok. Önce Hesap Ekle ile giriş yapın.");
+        if (!_busyProjects.TryAdd(project.Id, 0)) throw new UserError("Bu projede zaten bir çalışma sürüyor.");
+        var run = new Run(conv, project);
+        _runs[conv.Id] = run;
+        lock (conv.Gate) conv.Runs.Add(run.Id);
+        return run;
+    }
+
+    void Launch(Run run, Func<Task> body) => _ = Task.Run(async () =>
+    {
+        var phase = "done";
+        try
+        {
+            SetStatus(run.Conv, "running");
+            while (true)
+            {
+                await body();
+                lock (run)
+                {
+                    // A message that came too late for the last answer starts the next one.
+                    var rest = run.Notes.Skip(run.Handled).ToList();
+                    if (rest.Count == 0) { run.Closed = true; break; }
+                    (run.Request, run.History, run.Handled, run.Phase) = (string.Join('\n', rest), History(run.Conv), 0, "talk");
+                    run.Notes.Clear();
+                }
+            }
+        }
+        catch (OperationCanceledException) when (run.Ct.IsCancellationRequested)
+        {
+            phase = "cancelled";
+            Post(run.Conv, new ChatMessage { Kind = "notice", Text = "Çalışma durduruldu." });
+        }
+        catch (Exception e)
+        {
+            phase = "failed";
+            Post(run.Conv, new ChatMessage { Kind = "error", Text = e.Message });
+        }
+        finally
+        {
+            lock (run) run.Closed = true;
+            var unfinished = false;
+            lock (run.Conv.Gate)
+                foreach (var t in run.Conv.Messages.Where(m => m.Plan is { Approved: true }).SelectMany(m => m.Plan!.Tasks).Where(t => t.Status is "running" or "waiting" or "asking"))
+                    t.Status = "pending";
+            lock (run.Conv.Gate) unfinished = run.Conv.Messages.FindLast(m => m.Plan != null)?.Plan is { Approved: true } p && p.Tasks.Any(t => !t.Finished);
+            feed.Run(run.Id, phase, phase switch { "done" => "Tamamlandı", "cancelled" => "Durduruldu", _ => "Hata ile bitti" });
+            foreach (var a in feed.Agents(run.Id).Where(a => a.State is not ("done" or "error"))) feed.Agent(a with { State = "idle", Text = "", TaskId = null });
+            _busyProjects.TryRemove(run.Project.Id, out _);
+            _runs.TryRemove(run.Conv.Id, out _);
+            SetStatus(run.Conv, unfinished ? "interrupted" : "idle");
+            _ = Task.Delay(TimeSpan.FromSeconds(45)).ContinueWith(_ => feed.Clear(run.Id), TaskScheduler.Default);
+        }
+    });
+
+    // ---- conversation ----
+
+    void Post(Conversation c, ChatMessage m)
+    {
+        lock (c.Gate)
+        {
+            if (!c.Messages.Contains(m)) c.Messages.Add(m);
+            c.UpdatedAt = DateTimeOffset.UtcNow;
+            ui.Publish(new { type = "message", conversationId = c.Id, title = c.Title, message = m });
+        }
+        store.Save(c);
+    }
+
+    void SetStatus(Conversation c, string status)
+    {
+        lock (c.Gate) { c.Status = status; ui.Publish(new { type = "status", conversationId = c.Id, status, title = c.Title, updatedAt = c.UpdatedAt, run = c.Runs.LastOrDefault() }); }
+        store.Save(c);
+    }
+
+    void Say(Run r, Lead l, string kind, string text, params string[] tags) =>
+        Post(r.Conv, new ChatMessage { Author = "agent", Kind = kind, AgentId = l.AgentId, Provider = l.Account.Provider, Name = l.Name, Text = text, Tags = [.. tags.Where(t => t != "")] });
+
+    static string History(Conversation c)
+    {
+        lock (c.Gate)
+            return string.Join("\n", c.Messages.Where(m => m.Kind is "text" or "final" or "question" or "plan" or "review").TakeLast(12).Select(m =>
+            {
+                var text = m.Plan is { } p ? $"[plan] {p.Title}: {p.Summary} ({string.Join("; ", p.Tasks.Select(t => $"{t.Title}: {t.Status}"))})" : m.Text;
+                return $"{(m.Author == "user" ? "User" : "Team")}: {(text.Length > 1500 ? text[..1500] + "…" : text)}";
+            }));
+    }
+
+    /// <summary>Shows a question in the chat and waits for the answer. Empty means that the agent should decide.</summary>
+    async Task<string> AskUserAsync(Run r, string provider, string name, string agentId, string text, string? taskTitle, CancellationToken ct, IReadOnlyList<Choice>? choices = null)
+    {
+        var m = new ChatMessage { Author = "agent", Kind = "question", Provider = provider, Name = name, AgentId = agentId, Text = text, Question = new Question { TaskTitle = taskTitle, Choices = choices?.ToList() } };
+        var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (r) r.Asked[m.Id] = answer;
+        Post(r.Conv, m);
+        SetStatus(r.Conv, "question");
+        try
+        {
+            var a = await answer.Task.WaitAsync(ct);
+            lock (r.Conv.Gate) (m.Question.State, m.Question.Answer) = ("answered", a);
+            return a;
+        }
+        catch (OperationCanceledException) { lock (r.Conv.Gate) m.Question.State = "closed"; throw; }
+        finally
+        {
+            lock (r) r.Asked.TryRemove(m.Id, out _);
+            Post(r.Conv, m);
+            if (r.Asked.IsEmpty && !r.Ct.IsCancellationRequested) SetStatus(r.Conv, "running");
+        }
+    }
+
+    // ---- calling agents ----
+
+    void Log(string agentId, string kind, string text)
+    {
+        // Keep both ends of long output: errors are usually at the end.
+        if (text.Length > 6000) text = text[..3000] + "\n…\n" + text[^3000..];
+        var e = new LogEntry(DateTimeOffset.UtcNow, kind, text);
+        store.Log(agentId, e);
+        ui.Publish(new { type = "log", agentId, entry = e });
+    }
+
+    List<Lead> MakeLeads(Run r)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var ready = accounts.ActiveReady().OrderByDescending(a => a.Quota?.Remaining(now) ?? 50).ToList();
+        if (ready.Count == 0) throw new RunFailed("Kullanılabilir hesap kalmadı. Hesaplardan birine yeniden giriş yapın.");
+        var leads = ready.Select(a => new Lead($"{r.Id}-lead-{a.Provider}", accounts.Providers[a.Provider].Name, a)).ToList();
+        foreach (var l in leads) Show(r, l, "idle", "");
+        return leads;
+    }
+
+    void Show(Run r, Lead l, string state, string text) => feed.Agent(new(r.Id, l.AgentId, l.Name, l.Account.Provider, "lead", state, text, null));
+
+    async Task<AgentResult> CallAsync(Run r, string agentId, Account a, string prompt, string schema, Access access, string? model, string? effort, string? resume,
+        Action<Activity> onActivity, CancellationToken ct, Steering? steering = null, string? taskTitle = null)
+    {
+        if (resume is null) prompt = Prompts.Project(r.Project) + prompt;
+        Log(agentId, "prompt", prompt);
+        AgentResult res;
+        // Only agents that carry out work get tools: they can change things outside the project as well.
+        var tools = access != Access.Write ? null : Tools?.Open(new ToolSession
+        {
+            Project = r.Project, Allowed = r.Allowed, Ct = ct, CanAdd = taskTitle != null,
+            Ask = async (text, choices) =>
+            {
+                onActivity(new("text", "Yanıtınızı bekliyor"));
+                var answer = await AskUserAsync(r, a.Provider, Name(a.Provider), agentId, text, taskTitle, ct, choices);
+                Log(agentId, "user", choices.FirstOrDefault(c => c.Id == answer)?.Label ?? answer);
+                return answer;
+            },
+            Log = (kind, text) => { Log(agentId, kind, text); if (kind != "output") onActivity(new(kind, text)); },
+            Pin = v =>
+            {
+                lock (r.Project.Views) { r.Project.Views.RemoveAll(x => x.Path.Equals(v.Path, StringComparison.OrdinalIgnoreCase)); r.Project.Views.Insert(0, v); }
+                ProjectChanged?.Invoke(r.Project);
+            },
+        });
+        try
+        {
+            res = await accounts.Providers[a.Provider].RunAsync(new(a, r.Project.Path, prompt, schema, access, S)
+            {
+                Model = model, Effort = effort, ResumeId = resume, Steering = steering, Tools = tools, OnActivity = x => { Log(agentId, x.Kind, x.Text); if (x.Kind != "output") onActivity(x); }, OnQuota = q => accounts.UpdateQuota(a, q),
+            }, ct);
+        }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { res = new(Failure.Other, e.Message); }
+        finally { steering?.Close(); Tools?.Close(tools); }
+        if (res.Ok) Log(agentId, "result", Json.Write(res.Data!)); else Log(agentId, "error", res.Text);
+        if (res.Usage is { } u)
+        {
+            Log(agentId, "usage", Json.Write(u));
+            lock (r) r.Usage[a.Provider] = r.Usage.GetValueOrDefault(a.Provider) + u;
+        }
+        if (res.Failure == Failure.Quota) accounts.MarkExhausted(a, res.ResetsAt);
+        if (res.Failure == Failure.Auth) accounts.MarkSignedOut(a);
+        return res;
+    }
+
+    async Task<JsonElement?> AskLeadAsync(Run r, Lead l, string state, string prompt, string schema, CancellationToken ct)
+    {
+        if (l.Out) return null;
+        Show(r, l, state, "");
+        S.LeadModel.TryGetValue(l.Account.Provider, out var model);
+        S.LeadEffort.TryGetValue(l.Account.Provider, out var effort);
+        for (var attempt = 0; ; attempt++)
+        {
+            string notes;
+            lock (r) { notes = Prompts.UserNotes(r.Notes.Skip(l.Seen).ToList()); l.Seen = r.Notes.Count; }
+            var res = await CallAsync(r, l.AgentId, l.Account, notes + prompt, schema, Access.ReadOnly, model, effort, l.Session, a => { if (a.Kind != "model") Show(r, l, state, a.Text); }, ct);
+            l.Session = res.SessionId ?? l.Session;
+            if (res.Ok) return res.Data;
+            if (res.Failure == Failure.Other && attempt == 0) { (l.Session, l.Seen) = (null, 0); continue; }
+            l.Out = true;
+            Show(r, l, res.Failure == Failure.Quota ? "waiting_quota" : "error", res.Text);
+            Post(r.Conv, new ChatMessage
+            {
+                Kind = "notice", Provider = l.Account.Provider,
+                Text = res.Failure == Failure.Quota ? $"{l.Name} kotası doldu, tartışmaya diğerleriyle devam ediliyor." : $"{l.Name} yanıt veremedi: {ActivityFeed.Trim(res.Text, 300)}",
+            });
+            return null;
+        }
+    }
+
+    /// <summary>Asks the leads in order until one replies. When all quotas are used up, waits for the first reset.</summary>
+    async Task<(Lead Lead, JsonElement Data)> AskAnyAsync(Run r, string state, Func<Lead, string> prompt, string schema, Lead? prefer = null)
+    {
+        while (true)
+        {
+            foreach (var l in r.Leads.OrderByDescending(l => l == prefer).ThenByDescending(l => l.Account.Quota?.Remaining(DateTimeOffset.UtcNow) ?? 50))
+                if (await AskLeadAsync(r, l, state, prompt(l), schema, r.Ct) is { } d) return (l, d);
+            await WaitForQuotaAsync(r);
+        }
+    }
+
+    async Task WaitForQuotaAsync(Run r)
+    {
+        var limited = r.Leads.Where(l => l.Account.Status == "ready" && l.Account.Quota?.Exhausted(DateTimeOffset.UtcNow) == true).ToList();
+        if (limited.Count == 0) throw new RunFailed("Hiçbir ajan yanıt veremedi. Hesapların durumunu denetleyip yeniden deneyin.");
+        var at = Allocator.NextReset(limited.Select(l => l.Account), DateTimeOffset.UtcNow) ?? DateTimeOffset.UtcNow.AddMinutes(30);
+        Post(r.Conv, new ChatMessage { Kind = "notice", Text = $"Tüm kotalar dolu. {at.ToLocalTime():dd.MM HH:mm} itibarıyla kendiliğinden devam edilecek." });
+        while (DateTimeOffset.UtcNow < at) await Task.Delay(Min(at - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(50), MaxWait), r.Ct);
+        foreach (var l in limited) l.Out = false;
+    }
+
+    static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? (a > TimeSpan.Zero ? a : TimeSpan.Zero) : b;
+
+    // ---- phases ----
+
+    async Task QuickAsync(Run r)
+    {
+        r.Leads = MakeLeads(r);
+        feed.Run(r.Id, "propose", "Hızlı yanıt");
+        var (l, d) = await AskAnyAsync(r, "thinking", _ => Prompts.Answer(r.History, r.Request), Prompts.AnswerSchema);
+        lock (r) r.Handled = l.Seen;
+        Say(r, l, "text", d.Str("answer") ?? "");
+        Show(r, l, "done", "");
+    }
+
+    async Task TeamAsync(Run r)
+    {
+        r.Leads = MakeLeads(r);
+        if (await ProposeAsync(r)) return;
+        await DebateAsync(r);
+        var plan = await PlanAsync(r);
+        if (plan != null) await BuildAsync(r, plan);
+    }
+
+    /// <summary>Returns true when the message was answered without any work to plan.</summary>
+    async Task<bool> ProposeAsync(Run r)
+    {
+        feed.Run(r.Id, "propose", "Öneriler hazırlanıyor");
+        while (true)
+        {
+            using var others = CancellationTokenSource.CreateLinkedTokenSource(r.Ct);
+            string Prompt(Lead l)
+            {
+                var names = r.Leads.Where(x => x != l).Select(x => x.Name).ToList();
+                return Prompts.Proposal(r.History, r.Request, l.Name, names.Count == 0 ? "You work alone on this one." : $"You will debate with {string.Join(" and ", names)} afterwards.");
+            }
+            var calls = r.Leads.Where(l => !l.Out).Select(l => (Lead: l, Task: new Box(AskLeadAsync(r, l, "thinking", Prompt(l), Prompts.ProposalSchema, others.Token)))).ToList();
+            // The lead with the most quota decides whether this is a question or work; for a question the others need not finish.
+            foreach (var (l, task) in calls)
+            {
+                if (await SettleAsync(r, l, task, others.Token) is not { } d) continue;
+                if (d.Str("kind") is "answer" or "schedule" && !string.IsNullOrWhiteSpace(d.Str("answer")))
+                {
+                    others.Cancel();
+                    foreach (var c in calls) try { await c.Task.Reply; } catch (OperationCanceledException) { }
+                    r.Ct.ThrowIfCancellationRequested();
+                    foreach (var o in r.Leads.Where(o => o != l && !o.Out)) Show(r, o, "idle", "");
+                    lock (r) r.Handled = l.Seen;
+                    if (d.Str("kind") == "schedule") Plan(r, d);
+                    Say(r, l, "text", d.Str("answer")!);
+                    Show(r, l, "done", "");
+                    return true;
+                }
+                break;
+            }
+            foreach (var (l, task) in calls)
+                if (await SettleAsync(r, l, task, r.Ct) is { } d)
+                {
+                    l.Position = $"{d.Str("summary")}\n{d.Str("approach")}\nRisks: {string.Join("; ", d.Strings("risks"))}";
+                    Say(r, l, "proposal", $"**{d.Str("summary")}**\n\n{d.Str("approach")}" +
+                        (d.Strings("risks") is { Count: > 0 } k ? "\n\n**Riskler**\n" + string.Join('\n', k.Select(x => "- " + x)) : ""));
+                }
+            if (r.Leads.Any(l => !l.Out && l.Position != "")) return false;
+            await WaitForQuotaAsync(r);
+        }
+    }
+
+    void Plan(Run r, JsonElement d)
+    {
+        var x = d.Obj("schedule") ?? throw new RunFailed("Zamanlama bilgisi eksik geldi. Zamanlanmış sekmesinden kendiniz ekleyebilirsiniz.");
+        var s = new Schedule
+        {
+            ProjectId = r.Project.Id, Title = ActivityFeed.Trim(x.Str("title"), 60), Request = x.Str("request") ?? "", Time = x.Str("time") ?? "",
+            Days = x.Obj("days") is { ValueKind: JsonValueKind.Array } days ? [.. days.EnumerateArray().Where(n => n.ValueKind == JsonValueKind.Number).Select(n => n.GetInt32()).Where(n => n is >= 0 and <= 6).Distinct().Order()] : [],
+        };
+        s.NextAt = s.Next(DateTimeOffset.UtcNow);
+        if (s.Title == "" || s.Request == "" || s.NextAt is null || ScheduleAdded is null) throw new RunFailed("Zamanlama kurulamadı. Zamanlanmış sekmesinden kendiniz ekleyebilirsiniz.");
+        ScheduleAdded(s);
+    }
+
+    sealed class Box(Task<JsonElement?> reply) { public Task<JsonElement?> Reply = reply; }
+
+    /// <summary>Gets a lead's proposal. While the reply is a question, passes it to the user and asks the lead again.</summary>
+    async Task<JsonElement?> SettleAsync(Run r, Lead l, Box box, CancellationToken ct)
+    {
+        for (var asked = 0; await box.Reply is { } d && d.Str("kind") == "question" && d.Str("answer") is { Length: > 0 } q; )
+        {
+            bool news;
+            lock (r) news = r.Notes.Count > l.Seen; // What the user said meanwhile may already answer it.
+            if (!news)
+            {
+                if (asked++ == 3) return d;
+                Show(r, l, "idle", "Yanıtınızı bekliyor");
+                var a = await AskUserAsync(r, l.Account.Provider, l.Name, l.AgentId, q, null, ct);
+                lock (r) r.Notes.Add(Prompts.Note(q, a));
+            }
+            box.Reply = AskLeadAsync(r, l, "thinking", Prompts.GoOn, Prompts.ProposalSchema, ct);
+        }
+        return await box.Reply;
+    }
+
+    async Task DebateAsync(Run r)
+    {
+        for (var round = 1; round <= S.DebateRounds; round++)
+        {
+            var on = r.Leads.Where(l => !l.Out && l.Position != "").ToList();
+            if (on.Count < 2) return;
+            feed.Run(r.Id, "debate", $"Tartışma, {round}. tur");
+            var before = on.ToDictionary(l => l, l => l.Position);
+            var replies = await Task.WhenAll(on.Select(async l => (Lead: l, Data: await AskLeadAsync(r, l, "debating",
+                Prompts.Critique(before[l], string.Join("\n\n", on.Where(o => o != l).Select(o => $"## {o.Name}\n{before[o]}"))), Prompts.CritiqueSchema, r.Ct))));
+            foreach (var (l, data) in replies)
+                if (data is { } d)
+                {
+                    if (d.Str("revisedApproach") is { Length: > 0 } rev) l.Position = rev;
+                    Say(r, l, "critique", d.Str("critique") ?? "", $"{round}. tur", d.Bool("agree") ? "Uzlaştı" : "İtirazı var");
+                }
+            var questions = replies.Where(x => x.Data?.Str("question") is { Length: > 0 }).Select(x => (x.Lead, Text: x.Data!.Value.Str("question")!)).ToList();
+            var answers = await Task.WhenAll(questions.Select(q => AskUserAsync(r, q.Lead.Account.Provider, q.Lead.Name, q.Lead.AgentId, q.Text, null, r.Ct)));
+            lock (r) r.Notes.AddRange(questions.Zip(answers, (q, a) => Prompts.Note(q.Text, a)));
+            if (replies.All(x => x.Data is null || x.Data.Value.Bool("agree"))) return;
+        }
+    }
+
+    string Team()
+    {
+        var now = DateTimeOffset.UtcNow;
+        return string.Join('\n', accounts.ActiveReady().Select(a =>
+            $"- {a.Provider}: {(a.Quota?.Remaining(now) is { } q ? $"{q:0}% left in its tightest window" + (a.Quota.Tightest(now)?.ResetsAt is { } at ? $", resets in {(at - now).TotalHours:0.#} h" : "") : "remaining quota unknown")}"));
+    }
+
+    string Models() => string.Join("; ", accounts.ActiveReady().Select(a =>
+        $"{a.Provider}: " + string.Join(", ", new[] { "light", "standard", "strong" }.Select(tier => $"{tier} = {accounts.ModelFor(a.Provider, new PlanTask { Tier = tier }) ?? "default model"}"))));
+
+    async Task<ChatMessage?> PlanAsync(Run r)
+    {
+        string? problem = null;
+        Lead? author = null;
+        while (true)
+        {
+            feed.Run(r.Id, "plan", "Plan hazırlanıyor");
+            var positions = string.Join("\n\n", r.Leads.Where(l => l.Position != "").Select(l => $"## {l.Name}\n{l.Position}"));
+            Plan? plan = null;
+            var covered = 0;
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                lock (r) covered = r.Notes.Count;
+                var (lead, data) = await AskAnyAsync(r, "thinking", _ => Prompts.Plan(r.History, r.Request, positions, Team(), Models(), S.MaxParallel, problem),
+                    Prompts.PlanSchema(accounts.ActiveReady().Select(a => a.Provider)), author);
+                author = lead;
+                var candidate = data.Deserialize<Plan>(Json.Options)!;
+                foreach (var t in candidate.Tasks) t.Files = [.. t.Files.Select(f => Relative(r.Project.Path, f))];
+                if (Allocator.Validate(candidate) is { } bad) { problem = bad; continue; }
+                plan = candidate;
+                var critic = r.Leads.FirstOrDefault(l => l != lead && !l.Out);
+                if (critic is null || attempt == 2) break;
+                if (await AskLeadAsync(r, critic, "reviewing", Prompts.PlanReview(Prompts.Render(plan)), Prompts.PlanReviewSchema, r.Ct) is not { } v || v.Bool("approve"))
+                {
+                    if (!critic.Out) Say(r, critic, "critique", "Planı onaylıyorum.", "Plan denetimi", "Uzlaştı");
+                    break;
+                }
+                Say(r, critic, "critique", v.Str("objections") ?? "", "Plan denetimi", "İtirazı var");
+                if (attempt == 1) break; // One revision is enough; what is left is shown to the user with the plan.
+                problem = $"{v.Str("objections")}\n\nThe rejected plan:\n{Prompts.Render(plan)}";
+            }
+            if (plan is null) throw new RunFailed("Geçerli bir plan çıkarılamadı: " + problem);
+
+            Preview(plan);
+            foreach (var l in r.Leads.Where(l => !l.Out)) Show(r, l, "idle", "");
+            var msg = new ChatMessage { Author = "agent", Kind = "plan", AgentId = author!.AgentId, Provider = author!.Account.Provider, Name = author.Name, Text = plan.Summary, Plan = plan };
+            var ask = S.ApprovePlan && !r.Auto;
+            List<string> late;
+            lock (r)
+            {
+                late = r.Notes.Skip(covered).ToList();
+                r.Handled = r.Notes.Count;
+                if (late.Count == 0) { r.PlanMessage = msg; if (ask) r.Approval = new(TaskCreationOptions.RunContinuationsAsynchronously); else r.Phase = "build"; }
+            }
+            if (late.Count > 0)
+            {
+                problem = $"The user has since written: {string.Join('\n', late)}\n\nThe previous plan:\n{Prompts.Render(plan)}";
+                continue;
+            }
+            if (!ask) { plan.Approved = true; Post(r.Conv, msg); return msg; }
+            Post(r.Conv, msg);
+            feed.Run(r.Id, "approval", "Plan onayınızı bekliyor");
+            SetStatus(r.Conv, "approval");
+            var (ok, feedback) = await r.Approval!.Task.WaitAsync(r.Ct);
+            lock (r) { r.Approval = null; if (ok) r.Phase = "build"; }
+            SetStatus(r.Conv, "running");
+            if (ok) { lock (r.Conv.Gate) plan.Approved = true; Post(r.Conv, msg); return msg; }
+            if (feedback == "") { Post(r.Conv, new ChatMessage { Kind = "notice", Text = "Plan reddedildi." }); return null; }
+            Post(r.Conv, new ChatMessage { Author = "user", Text = feedback });
+            r.Request += "\n\nAdditional instruction from the user on the plan: " + feedback;
+            problem = $"The user asked for this change: {feedback}\n\nThe previous plan:\n{Prompts.Render(plan)}";
+        }
+    }
+
+    static string Relative(string root, string file)
+    {
+        if (!Path.IsPathRooted(file) || file.IndexOfAny(['*', '?']) >= 0) return file.Replace('\\', '/');
+        var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+        return rel == "." ? "**" : rel;
+    }
+
+    async Task BuildAsync(Run r, ChatMessage msg)
+    {
+        var plan = msg.Plan!;
+        var root = r.Project.Path;
+        lock (r) (r.PlanMessage, r.Phase) = (msg, "build");
+        var scan = ProjectFiles.Scan(root);
+        string? before = null;
+        feed.Run(r.Id, "build", plan.Title);
+        try { before = await Snapshots.TakeAsync(r.Project); }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
+        {
+            Post(r.Conv, new ChatMessage { Kind = "notice", Text = "Bu çalışmanın değişiklikleri geri alınamayacak, çünkü dosyaların önceki hali kaydedilemedi: " + e.Message });
+        }
+        async Task<ChangeSet?> ChangesAsync()
+        {
+            if (before is null) return null;
+            try { return await Snapshots.CompareAsync(r.Project, before, await Snapshots.TakeAsync(r.Project)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        }
+        List<string> Lines(ChangeSet? c) => c?.Files.Select(f => $"{(f.Status == "A" ? "+" : f.Status == "D" ? "-" : "~")} {f.Path}").ToList() ?? ProjectFiles.Diff(scan, ProjectFiles.Scan(root));
+
+        var finished = false;
+        void Finish(Account? by, string text, ChangeSet? changes, params string[] tags)
+        {
+            var lines = changes is null ? Lines(null) : [];
+            var files = lines.Count == 0 ? "" : $"\n\n**Değişen dosyalar ({lines.Count})**\n" + string.Join('\n', lines.Take(40).Select(c => $"- `{c}`")) + (lines.Count > 40 ? $"\n- … ve {lines.Count - 40} dosya daha" : "");
+            finished = true;
+            Dictionary<string, TokenUsage> usage;
+            lock (r) usage = new(r.Usage);
+            Post(r.Conv, new ChatMessage
+            {
+                Author = "agent", Kind = "final", Provider = by?.Provider, Name = by is null ? "Orkestratör" : Name(by.Provider), AgentId = by is null ? null : r.Id + "-review",
+                Text = text + files, Tags = [.. tags], Changes = changes is { Files.Count: > 0 } ? changes : null, Usage = usage,
+            });
+        }
+        // Ends the build, unless a message from the user has brought more work.
+        bool Leave()
+        {
+            lock (r)
+            {
+                if (r.Triaging > 0 || Allocator.Ready(plan).Count > 0) return false;
+                r.Phase = "talk";
+                return true;
+            }
+        }
+
+        try
+        {
+            for (var round = 0; ; )
+            {
+                feed.Run(r.Id, "build", plan.Title);
+                await ExecuteAsync(r, msg);
+                var failed = plan.Tasks.Where(t => !t.Finished).ToList();
+                if (failed.Count > 0)
+                {
+                    if (!Leave()) continue;
+                    Post(r.Conv, new ChatMessage { Kind = "error", Text = "Bazı görevler tamamlanamadı:\n" + string.Join('\n', failed.Select(t => $"- {t.Title}: {t.Result ?? "bağlı olduğu görev bitmedi"}")) });
+                    return;
+                }
+                if (S.ReviewRounds == 0) { if (!Leave()) continue; Finish(null, "Tüm görevler tamamlandı.", await ChangesAsync()); return; }
+
+                feed.Run(r.Id, "review", "Sonuç denetleniyor");
+                var changes = await ChangesAsync();
+                var review = await ReviewAsync(r, plan, Lines(changes));
+                var issues = review?.Data.Obj("issues")?.EnumerateArray().ToList() ?? [];
+                var good = review is { } ok && (ok.Data.Bool("ok") || issues.Count == 0);
+                if (review is not { } v || good || round >= S.ReviewRounds)
+                {
+                    if (!Leave()) continue; // The new work is reviewed together with the rest.
+                    changes = await ChangesAsync(); // The reviewer's checks can leave files behind.
+                    if (review is not { } w) Finish(null, "Tüm görevler tamamlandı, ancak denetim yapılamadı.", changes);
+                    else if (good) Finish(w.Account, w.Data.Str("summary") ?? "", changes);
+                    else Finish(w.Account, Text(w.Data), changes, "Açık sorunlar var");
+                    return;
+                }
+                string Text(JsonElement d) => $"{d.Str("summary")}\n\n{string.Join('\n', issues.Select(i => $"- **{i.Str("title")}**: {i.Str("detail")}"))}";
+                Post(r.Conv, new ChatMessage { Author = "agent", Kind = "review", AgentId = r.Id + "-review", Provider = v.Account.Provider, Name = Name(v.Account.Provider), Text = Text(v.Data), Tags = ["Düzeltme gerekiyor"] });
+                round++;
+                AddTasks(r, plan, issues.Select((i, n) => new PlanTask
+                {
+                    Id = $"fix{round}-{n + 1}", Title = "Düzelt: " + i.Str("title"), Size = "S", Why = "Denetimde bulunan sorun.",
+                    Instructions = "A reviewer found this problem in the finished work. Fix it.\n" + i.Str("detail"),
+                    Files = [.. i.Strings("files").Select(f => Relative(root, f)).Where(f => !f.Contains(".."))],
+                }));
+                Post(r.Conv, msg);
+            }
+        }
+        finally
+        {
+            // Stopped or failed: what was done so far can still be looked at and undone.
+            if (!finished && await ChangesAsync() is { Files.Count: > 0 } partial)
+                Post(r.Conv, new ChatMessage { Kind = "changes", Name = "Orkestratör", Text = "Çalışma bitmeden yapılan değişiklikler", Changes = partial, Usage = new(r.Usage) });
+        }
+    }
+
+    // The scheduler reads the list without a lock, so it is replaced, never changed in place.
+    void AddTasks(Run r, Plan plan, IEnumerable<PlanTask> tasks)
+    {
+        lock (r.Conv.Gate)
+        {
+            foreach (var t in tasks)
+            {
+                var id = t.Id;
+                for (var n = 2; plan.Tasks.Any(x => x.Id == t.Id); n++) t.Id = $"{id}-{n}";
+                plan.Tasks = [.. plan.Tasks, t];
+            }
+            Preview(plan);
+        }
+    }
+
+    // ---- messages during the build ----
+
+    /// <summary>Lets a lead decide what a user message changes in the running plan, and applies it.</summary>
+    async Task TriageAsync(Run r, string text)
+    {
+        var msg = r.PlanMessage!;
+        var plan = msg.Plan!;
+        foreach (var l in r.Leads) if (l.Account.Status == "ready" && l.Account.Quota?.Exhausted(DateTimeOffset.UtcNow) != true) l.Out = false;
+        string OpenQuestions()
+        {
+            lock (r.Conv.Gate) return string.Join('\n', r.Conv.Messages.Where(m => m.Question is { State: "open", Choices: null } && r.Asked.ContainsKey(m.Id)).Select(m => $"- task {plan.Tasks.Find(t => t.AgentId == m.AgentId)?.Id}: {m.Text}"));
+        }
+        string? problem = null;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var (lead, d) = await AskAnyAsync(r, "thinking",
+                _ => Prompts.Interject(r.Request, plan, Models(), text, OpenQuestions()) + (problem is null ? "" : "\nYour previous reply was rejected for this reason: " + problem),
+                Prompts.InterjectSchema(accounts.ActiveReady().Select(a => a.Provider)));
+            var added = d.Obj("newTasks")?.Deserialize<List<PlanTask>>(Json.Options) ?? [];
+            foreach (var t in added) t.Files = [.. t.Files.Select(f => Relative(r.Project.Path, f))];
+            if (added.Count > 0 && Allocator.Validate(new Plan { Tasks = [.. plan.Tasks, .. added] }) is { } bad) { problem = bad; continue; }
+
+            var cancel = d.Strings("cancel");
+            lock (r.Conv.Gate)
+                foreach (var t in plan.Tasks.Where(t => cancel.Contains(t.Id) && !t.Finished))
+                {
+                    (t.Status, t.Result) = ("skipped", "İsteğiniz üzerine iptal edildi.");
+                    if (r.TaskCts.TryGetValue(t.Id, out var cts)) cts.Cancel();
+                }
+            AddTasks(r, plan, added);
+            foreach (var a in d.Obj("answers")?.EnumerateArray().ToList() ?? [])
+            {
+                string? open;
+                lock (r.Conv.Gate) open = r.Conv.Messages.Find(m => m.Question is { State: "open", Choices: null } && m.AgentId == plan.Tasks.Find(t => t.Id == a.Str("taskId"))?.AgentId)?.Id;
+                if (open != null && a.Str("answer") is { Length: > 0 } words && r.Asked.TryGetValue(open, out var q)) q.TrySetResult(words);
+            }
+            foreach (var f in d.Obj("forward")?.EnumerateArray().ToList() ?? [])
+                if (plan.Tasks.Find(t => t.Id == f.Str("taskId")) is { } t && f.Str("message") is { Length: > 0 } m)
+                    Background(r, () => ForwardAsync(r, msg, t, m));
+            if (d.Str("reply") is { Length: > 0 } reply) Say(r, lead, "text", reply);
+            Show(r, lead, "idle", "");
+            Post(r.Conv, msg);
+            return;
+        }
+        throw new RunFailed("Plan bu mesaja göre güncellenemedi. " + problem);
+    }
+
+    async Task ForwardAsync(Run r, ChatMessage msg, PlanTask t, string text)
+    {
+        Steering? steering = null;
+        lock (r.Conv.Gate)
+        {
+            // A task that has not started, or is asked again after a question or failure, reads its notes then.
+            if (!t.Finished && t.Status != "failed") t.Notes.Add(text);
+            if (t.Status is "pending" or "waiting" or "asking") return;
+            if (t.Status == "running") r.Steer.TryGetValue(t.Id, out steering);
+        }
+        if (steering != null && await steering.SendAsync(Prompts.Steer(text)))
+        {
+            if (t.AgentId is { } id) Log(id, "user", text);
+            return;
+        }
+        lock (r.Conv.Gate) if (t.Status is "pending" or "waiting" or "asking" or "running") return;
+        AddTasks(r, msg.Plan!, [new PlanTask
+        {
+            Id = "ek-" + (t.Id.Length > 16 ? t.Id[..16] : t.Id), Title = "Ek: " + t.Title, Size = "S", Tier = t.Tier, Effort = t.Effort, Files = t.Files, DependsOn = [t.Id], Why = "Mesajınız geldiğinde görev bitmişti.",
+            Instructions = "This task was already finished when the user asked for a change to it. Make the change.\nThe finished task: " + t.Title + "\nThe user's message: " + text,
+        }]);
+        Post(r.Conv, msg);
+    }
+
+    // ---- scheduler ----
+
+    void Pulse() => Interlocked.Exchange(ref _pulse!, new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
+
+    async Task ExecuteAsync(Run r, ChatMessage msg)
+    {
+        var plan = msg.Plan!;
+        var active = new List<Task>();
+        try
+        {
+            while (true)
+            {
+                r.Ct.ThrowIfCancellationRequested();
+                var pulse = _pulse.Task;
+                active.RemoveAll(t => t.IsCompleted);
+                var now = DateTimeOffset.UtcNow;
+                var changed = false;
+                DateTimeOffset? wake = null;
+                while (plan.Tasks.Count(t => t.Status == "running") < S.MaxParallel && Allocator.Ready(plan) is { Count: > 0 } ready)
+                {
+                    var pool = accounts.ActiveReady();
+                    if (pool.Count == 0) throw new RunFailed("Kullanılabilir hesap kalmadı. Yeniden giriş yaptıktan sonra Devam et'e basın.");
+                    // The most important task may not fit any account now while a smaller one does.
+                    var (task, account) = ready.Select(t => (t, Allocator.Pick(t, pool, _load.Values.ToList(), S.MaxPerProvider, now))).FirstOrDefault(x => x.Item2 != null);
+                    if (account is null)
+                    {
+                        if (active.Count > 0) break;
+                        wake = Allocator.NextReset(pool, now);
+                        // Another project may be using the accounts; its end pulses this loop.
+                        if (wake is null || wake <= now) wake = now.AddSeconds(30);
+                        else foreach (var t in ready.Where(t => t.Status != "waiting"))
+                        {
+                            lock (r.Conv.Gate) (t.Status, t.Result) = ("waiting", $"Kota bekleniyor, {wake.Value.ToLocalTime():dd.MM HH:mm}");
+                            feed.Agent(new(r.Id, $"{r.Id}-{t.Id}", t.Title, pool[0].Provider, "worker", "waiting_quota", t.Result!, t.Id));
+                            changed = true;
+                        }
+                        break;
+                    }
+                    lock (r.Conv.Gate)
+                    {
+                        (task.Status, task.Provider, task.AssignedTo, task.StartedAt, task.Result) = ("running", account.Provider, account.Label, DateTimeOffset.UtcNow, null);
+                        task.Attempts++;
+                        task.AssignReason = Allocator.Explain(task, account, pool, Name, now);
+                        task.AgentId = $"{r.Id}-{task.Id}";
+                        r.Steer[task.Id] = new();
+                        r.TaskCts[task.Id] = CancellationTokenSource.CreateLinkedTokenSource(r.Ct);
+                    }
+                    var ticket = Guid.NewGuid();
+                    _load[ticket] = (account.Id, task.Size);
+                    active.Add(Task.Run(async () =>
+                    {
+                        try { await WorkAsync(r, msg, task, account, ticket); }
+                        finally { _load.TryRemove(ticket, out _); Pulse(); }
+                    }));
+                    changed = true;
+                }
+                if (changed) Post(r.Conv, msg);
+                if (active.Count == 0 && wake is null) lock (r) if (r.Triaging == 0) return; // Nothing runs and nothing can start.
+                var waits = new List<Task>(active) { pulse };
+                if (wake is { } w) waits.Add(Task.Delay(Min(w - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(50), MaxWait), r.Ct));
+                await await Task.WhenAny(waits);
+            }
+        }
+        finally
+        {
+            if (active.Count > 0) { r.Cts.Cancel(); try { await Task.WhenAll(active); } catch (Exception) { } }
+        }
+    }
+
+    async Task WorkAsync(Run r, ChatMessage msg, PlanTask t, Account account, Guid ticket)
+    {
+        var plan = msg.Plan!;
+        var agentId = t.AgentId!;
+        var ct = r.TaskCts[t.Id].Token;
+        var model = accounts.ModelFor(account.Provider, t);
+        var effort = accounts.EffortFor(account.Provider, model, t.Effort);
+        t.UsedModel = model;
+        void Agent(string state, string text) => feed.Agent(new(r.Id, agentId, t.Title, account.Provider, "worker", state, text, t.Id, t.UsedModel, effort));
+        Agent("coding", t.Title);
+        var outside = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void OnActivity(Activity a)
+        {
+            if (a.Kind == "model") { if (t.UsedModel != a.Text) { t.UsedModel = a.Text; Post(r.Conv, msg); } return; }
+            Agent("coding", a.Text);
+            if (a.Path is null) return;
+            var rel = Path.GetRelativePath(r.Project.Path, Path.GetFullPath(a.Path, r.Project.Path)).Replace('\\', '/');
+            if (!Allocator.InScope(t, rel)) lock (outside) outside.Add(rel);
+        }
+
+        AgentResult res;
+        string? session = null;
+        var told = 0;
+        try
+        {
+            while (true)
+            {
+                string prompt;
+                lock (r.Conv.Gate)
+                {
+                    prompt = session is null
+                        ? Prompts.Work(plan, t, string.Join('\n', plan.Tasks.Where(x => t.DependsOn.Contains(x.Id)).Select(x => $"- [{x.Id}] {x.Title}: {x.Result}")))
+                        : Prompts.Answered(t.Notes.Skip(told));
+                    told = t.Notes.Count;
+                }
+                res = await CallAsync(r, agentId, account, prompt, Prompts.WorkSchema, Access.Write, model, effort, session, OnActivity, ct, r.Steer[t.Id], t.Title);
+                lock (r.Conv.Gate) if (res.Usage is { } u) t.Usage += u;
+                if (!res.Ok || res.Data?.Str("status") != "needs_input" || res.Data?.Str("question") is not { Length: > 0 } question || res.SessionId is null || t.Questions >= 3) break;
+
+                // Waiting for a person can take hours, so the slot goes to other tasks meanwhile.
+                session = res.SessionId;
+                lock (r.Conv.Gate) { ct.ThrowIfCancellationRequested(); t.Status = "asking"; t.Questions++; }
+                _load.TryRemove(ticket, out _);
+                Agent("idle", "Yanıtınızı bekliyor");
+                Post(r.Conv, msg);
+                Pulse();
+                var answer = await AskUserAsync(r, account.Provider, Name(account.Provider), agentId, question, t.Title, ct);
+                lock (r.Conv.Gate)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    t.Notes.Add(Prompts.Note(question, answer));
+                    t.Status = "running";
+                    r.Steer[t.Id] = new();
+                }
+                _load[ticket] = (account.Id, t.Size);
+                Agent("coding", t.Title);
+                Post(r.Conv, msg);
+            }
+        }
+        catch (OperationCanceledException) when (!r.Ct.IsCancellationRequested) // The user no longer wants this task.
+        {
+            Agent("idle", "İptal edildi");
+            Post(r.Conv, msg);
+            return;
+        }
+
+        lock (r.Conv.Gate)
+        {
+            t.FinishedAt = DateTimeOffset.UtcNow;
+            if (outside.Count > 0) t.Warning = "Kapsam dışı dosya değişti: " + string.Join(", ", outside);
+            if (t.Status == "skipped") { }
+            else if (res.Ok && res.Data?.Str("status") == "done")
+            {
+                t.Status = "done";
+                t.Result = res.Data?.Str("summary") + (res.Data?.Str("notes") is { Length: > 0 } n ? "\nNot: " + n : "");
+            }
+            // A small model sometimes gives up on work that a larger one can do.
+            else if (res.Ok && t.Attempts < 2 && t.Model is null && t.Tier != "strong")
+            {
+                t.Notes.Add("An earlier attempt gave up and said: " + (res.Data?.Str("notes") is { Length: > 0 } n ? n : res.Data?.Str("summary")));
+                t.Status = "pending";
+                t.Tier = t.Tier == "light" ? "standard" : "strong";
+                if (t.Effort == "low") t.Effort = "medium";
+                t.Warning = "İlk deneme tamamlanamadı, bir üst model seviyesiyle yeniden denendi.";
+            }
+            else if (res.Ok) { t.Status = "failed"; t.Result = new[] { res.Data?.Str("notes"), res.Data?.Str("question"), res.Data?.Str("summary") }.FirstOrDefault(x => !string.IsNullOrEmpty(x)); }
+            // Quota and sign-in problems belong to the account, so the task goes back to the queue for another provider.
+            else if (res.Failure is Failure.Quota or Failure.Auth) { t.Status = "pending"; t.Result = null; }
+            else
+            {
+                t.Status = t.Attempts < 2 ? "pending" : "failed";
+                t.Result = ActivityFeed.Trim(res.Text, 600);
+                // The account may not have access to the chosen model, so the second attempt leaves the choice to the CLI.
+                if (t.Status == "pending" && model != null) { t.ModelFallback = true; t.Warning = $"{model} ile ilk deneme başarısız oldu, aracın varsayılan modeliyle yeniden denendi."; }
+            }
+        }
+        if (res.Failure is Failure.Quota)
+            Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = $"{Name(account.Provider)} kotası doldu. \"{t.Title}\" uygun bir sağlayıcıya aktarılacak ya da kota sıfırlanınca sürecek." });
+        Agent(t.Status switch { "done" => "done", "failed" => "error", _ => res.Failure == Failure.Quota ? "waiting_quota" : "idle" }, t.Result ?? "");
+        Post(r.Conv, msg);
+    }
+
+    async Task<(Account Account, JsonElement Data)?> ReviewAsync(Run r, Plan plan, List<string> changed)
+    {
+        var results = string.Join('\n', plan.Tasks.Select(t => $"- [{t.Id}] {t.Title} ({t.Provider}): {t.Result}{(t.Warning is null ? "" : " WARNING: " + t.Warning)}"));
+        var prompt = Prompts.Review(r.FullRequest, plan, results, changed.Count == 0 ? "(none)" : string.Join('\n', changed.Take(200)));
+        var now = DateTimeOffset.UtcNow;
+        // Prefer whoever wrote the least of it: a different model catches more than the author does.
+        var order = accounts.ActiveReady().Where(a => a.Quota?.Exhausted(now) != true)
+            .OrderBy(a => plan.Tasks.Where(t => t.Provider == a.Provider).Sum(t => Allocator.Cost(t.Size))).ToList();
+        foreach (var a in order)
+        {
+            var name = accounts.Providers[a.Provider].Name;
+            void Agent(string state, string text) => feed.Agent(new(r.Id, r.Id + "-review", name, a.Provider, "reviewer", state, text, null));
+            Agent("reviewing", "Sonucu denetliyor");
+            S.LeadModel.TryGetValue(a.Provider, out var model);
+            S.LeadEffort.TryGetValue(a.Provider, out var effort);
+            var ticket = Guid.NewGuid();
+            _load[ticket] = (a.Id, "M");
+            try
+            {
+                // Checks such as builds and tests write files, so the reviewer needs write access to run them.
+                var res = await CallAsync(r, r.Id + "-review", a, prompt, Prompts.ReviewSchema, Access.Write, model, effort, null, x => { if (x.Kind != "model") Agent("reviewing", x.Text); }, r.Ct);
+                if (res is { Ok: true, Data: { } d }) { Agent("done", d.Bool("ok") ? "Onaylandı" : "Düzeltme gerekiyor"); return (a, d); }
+                Agent(res.Failure == Failure.Quota ? "waiting_quota" : "error", res.Text);
+            }
+            finally { _load.TryRemove(ticket, out _); Pulse(); }
+        }
+        return null;
+    }
+}

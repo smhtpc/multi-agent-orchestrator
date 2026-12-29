@@ -1,0 +1,229 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Orchestrator.Core.Providers;
+
+public partial class ClaudeProvider(string scratchDir) : IProvider
+{
+    public string Id => "claude";
+    public string Name => "Claude Code";
+    public bool MultipleAccounts => true;
+    public string InstallUrl => "https://code.claude.com/docs/en/setup";
+    public IReadOnlyList<string> LoginArgs => ["auth", "login"];
+    public IReadOnlyList<string> LogoutArgs => ["auth", "logout"];
+
+    public string? FindExecutable(Settings s)
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var npm = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
+        return Cli.Find(s, Id, "claude.exe", Path.Combine(home, ".local", "bin", "claude.exe"), npm);
+    }
+
+    public Dictionary<string, string> Env(Account a) => a.Home is null ? [] : new() { ["CLAUDE_CONFIG_DIR"] = a.Home };
+
+    public async Task<Identity> IdentifyAsync(Account a, Settings s, CancellationToken ct)
+    {
+        var (_, output, _) = await Processes.CaptureAsync(
+            Processes.Info(this.Require(s), ["auth", "status"], scratchDir, Env(a)), null, TimeSpan.FromSeconds(30), ct);
+        try
+        {
+            using var d = JsonDocument.Parse(output);
+            return new(d.RootElement.Bool("loggedIn"), d.RootElement.Str("email"), d.RootElement.Str("subscriptionType"));
+        }
+        catch (JsonException) { return new(false); }
+    }
+
+    public async Task<Quota?> ReadQuotaAsync(Account a, Settings s, CancellationToken ct)
+    {
+        // "/usage" is answered by the CLI itself: no model call, no cost.
+        var (_, output, _) = await Processes.CaptureAsync(Processes.Info(this.Require(s),
+            ["-p", "--output-format", "json", "--strict-mcp-config", "--no-session-persistence"], scratchDir, Env(a)), "/usage", TimeSpan.FromSeconds(45), ct);
+        try
+        {
+            using var d = JsonDocument.Parse(output);
+            return ParseUsage(d.RootElement.Str("result") ?? "", DateTimeOffset.UtcNow);
+        }
+        catch (JsonException) { return null; }
+    }
+
+    public static Quota? ParseUsage(string text, DateTimeOffset now)
+    {
+        var list = new List<QuotaWindow>();
+        foreach (Match m in UsageLine().Matches(text))
+        {
+            var name = m.Groups[1].Value.Trim();
+            var (id, label, scoped) = name switch
+            {
+                "session" => ("five_hour", "5 saatlik", false),
+                "week (all models)" or "week" => ("seven_day", "Haftalık", false),
+                _ => (name, "Haftalık " + name.Replace("week", "").Trim(' ', '(', ')'), true),
+            };
+            list.Add(new(id, label, double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), ParseReset(m.Groups[3].Value, now), scoped));
+        }
+        return list.Count == 0 ? null : new Quota { Windows = list, FetchedAt = now };
+    }
+
+    static DateTimeOffset? ParseReset(string text, DateTimeOffset now)
+    {
+        var m = ResetText().Match(text);
+        if (!m.Success) return null;
+        TimeZoneInfo tz;
+        try { tz = TimeZoneInfo.FindSystemTimeZoneById(m.Groups[2].Value); }
+        catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException) { return null; }
+        var local = TimeZoneInfo.ConvertTime(now, tz);
+        foreach (var f in new[] { "MMM d, h:mmtt", "MMM d, htt", "h:mmtt", "htt" })
+            if (DateTime.TryParseExact(m.Groups[1].Value.Trim(), f, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var t))
+            {
+                var dated = f.StartsWith("MMM");
+                var day = dated ? new DateTime(local.Year, t.Month, t.Day) : local.Date;
+                var at = day + t.TimeOfDay;
+                if (at < local.DateTime.AddHours(-1)) at = dated ? at.AddYears(1) : at.AddDays(1);
+                return new DateTimeOffset(at, tz.GetUtcOffset(at)).ToUniversalTime();
+            }
+        return null;
+    }
+
+    public static Quota? ParseRateLimit(JsonElement info)
+    {
+        var list = new List<QuotaWindow>();
+        if (info.Obj("unifiedWindows") is { ValueKind: JsonValueKind.Object } w)
+            foreach (var p in w.EnumerateObject())
+                if (p.Value.Num("utilization") is { } u)
+                    list.Add(new(p.Name, p.Name switch { "five_hour" => "5 saatlik", "seven_day" => "Haftalık", _ => p.Name }, Math.Round(u * 100, 1),
+                        Unix(p.Value.Num("resetsAt")), p.Name is not ("five_hour" or "seven_day")));
+        var rejected = info.Str("status") == "rejected";
+        if (list.Count == 0 && !rejected) return null;
+        return new Quota { Windows = list, BlockedUntil = rejected ? Unix(info.Num("resetsAt")) ?? DateTimeOffset.UtcNow.AddMinutes(30) : null };
+    }
+
+    static DateTimeOffset? Unix(double? s) => s is { } v ? DateTimeOffset.FromUnixTimeSeconds((long)v) : null;
+
+    // The CLI has no command that lists models. These aliases always point to the current model of each family.
+    static readonly List<string> Efforts = ["low", "medium", "high", "xhigh", "max"];
+    public Task<ModelCatalog> ModelsAsync(Account a, Settings s, CancellationToken ct) => Task.FromResult(new ModelCatalog(
+        [new("fable", "Fable", "", Efforts), new("opus", "Opus", "", Efforts), new("sonnet", "Sonnet", "", Efforts), new("haiku", "Haiku", "", Efforts)],
+        new() { ["light"] = "haiku", ["standard"] = "sonnet", ["strong"] = "opus" }));
+
+    static string UserLine(string text) => Json.Write(new { type = "user", message = new { role = "user", content = text } });
+
+    public async Task<AgentResult> RunAsync(AgentRequest r, CancellationToken ct)
+    {
+        // Sub-agents are the orchestrator's job, so the CLI must not spend quota on its own ones.
+        var args = new List<string> { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--permission-prompts", "none",
+            "--disallowedTools", "Agent,Task,AskUserQuestion", "--json-schema", r.Schema };
+        if (r.Access == Access.ReadOnly) args.AddRange(["--tools", "Read,Glob,Grep", "--permission-mode", "dontAsk"]);
+        else args.AddRange(["--permission-mode", r.Settings.Permission == "auto" ? "auto" : "acceptEdits"]);
+        if (!string.IsNullOrWhiteSpace(r.Model)) args.AddRange(["--model", r.Model]);
+        if (r.Effort != null) args.AddRange(["--effort", r.Effort]);
+        if (r.ResumeId != null) args.AddRange(["--resume", r.ResumeId]);
+        var env = Env(r.Account);
+        if (r.Tools is { } tools)
+        {
+            var server = new { type = "http", url = tools.Url, headers = new { Authorization = "Bearer " + tools.Token } };
+            args.AddRange(["--mcp-config", Json.Write(new { mcpServers = new { team = server } }), "--allowedTools", "mcp__team"]);
+            // A tool may wait for the user's answer. Long waits must not move to the background, where the agent would go on without it.
+            (env["MCP_TOOL_TIMEOUT"], env["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"], env["CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS"]) = ("86400000", "86400000", "0");
+        }
+
+        AgentResult? result = null;
+        string? session = null;
+        DateTimeOffset? blocked = null;
+        TokenUsage? usage = null;
+        // Messages written here reach the model at its next step. Closing stdin after the last result lets the process end.
+        var gate = new object();
+        StreamWriter? stdin = null;
+        var finished = false;
+        void Ready(StreamWriter w)
+        {
+            lock (gate) { stdin = w; if (finished) { w.Close(); return; } }
+            r.Steering?.Open(text =>
+            {
+                lock (gate)
+                {
+                    if (finished) return Task.FromResult(false);
+                    try { w.WriteLine(UserLine(text)); w.Flush(); return Task.FromResult(true); }
+                    catch (Exception e) when (e is IOException or ObjectDisposedException) { return Task.FromResult(false); }
+                }
+            });
+        }
+        void OnLine(string line)
+        {
+            JsonDocument doc;
+            try { doc = JsonDocument.Parse(line); } catch (JsonException) { return; }
+            using (doc)
+            {
+                var e = doc.RootElement;
+                session = e.Str("session_id") ?? session;
+                switch (e.Str("type"))
+                {
+                    case "system" when e.Str("subtype") == "init" && e.Str("model") is { } m: r.OnActivity?.Invoke(new("model", m)); break;
+                    case "assistant": OnAssistant(e, r); break;
+                    case "user": OnToolResult(e, r); break;
+                    case "rate_limit_event" when e.Obj("rate_limit_info") is { } info && ParseRateLimit(info) is { } q:
+                        blocked = q.BlockedUntil ?? blocked;
+                        r.OnQuota?.Invoke(q);
+                        break;
+                    case "result":
+                        result = ParseResult(e, session, blocked);
+                        if (ParseTokens(e) is { } u) usage += u;
+                        if (e.Num("queued_turn_count") is > 0) break;
+                        lock (gate) { finished = true; try { stdin?.Close(); } catch (IOException) { } }
+                        break;
+                }
+            }
+        }
+        var (code, err) = await Processes.RunAsync(Processes.Info(this.Require(r.Settings), args, r.Cwd, env), UserLine(r.Prompt) + "\n", OnLine, ct, Ready);
+        if (result != null) return result with { Usage = usage };
+        return new(Failure.Other, $"Claude Code sonuç vermeden kapandı (kod {code}). {ActivityFeed.Trim(err, 400)}", null, session);
+    }
+
+    public static AgentResult ParseResult(JsonElement e, string? session, DateTimeOffset? blocked)
+    {
+        var text = e.Str("result") ?? string.Join("; ", e.Strings("errors"));
+        if (!e.Bool("is_error") && e.Str("subtype") == "success")
+            return e.Obj("structured_output") is { } data ? new(Failure.None, text, data.Clone(), session) : AgentResult.FromText(text, session);
+        var status = e.Num("api_error_status");
+        if (blocked != null || (status == 429 && LimitText().IsMatch(text))) return new(Failure.Quota, text, null, session) { ResetsAt = blocked };
+        return new(status is 401 or 403 ? Failure.Auth : Failure.Other, text.Length > 0 ? text : e.Str("subtype") ?? "Bilinmeyen hata", null, session);
+    }
+
+    /// <summary>Tokens of this turn. "modelUsage" would also count the earlier turns of a resumed session.</summary>
+    public static TokenUsage? ParseTokens(JsonElement e)
+    {
+        if (e.Obj("usage") is not { } u) return null;
+        long N(string k) => (long)(u.Num(k) ?? 0);
+        return new(N("input_tokens") + N("cache_creation_input_tokens") + N("cache_read_input_tokens"), N("cache_read_input_tokens"), N("output_tokens"));
+    }
+
+    static void OnToolResult(JsonElement e, AgentRequest r)
+    {
+        if (e.Obj("message")?.Obj("content") is not { ValueKind: JsonValueKind.Array } content) return;
+        foreach (var c in content.EnumerateArray().Where(c => c.Str("type") == "tool_result"))
+        {
+            var text = c.Str("content") ?? (c.Obj("content") is { ValueKind: JsonValueKind.Array } parts ? string.Join("\n", parts.EnumerateArray().Select(p => p.Str("text"))) : "");
+            if (text != "Structured output provided successfully") r.OnActivity?.Invoke(new("output", text));
+        }
+    }
+
+    static void OnAssistant(JsonElement e, AgentRequest r)
+    {
+        if (e.Obj("message")?.Obj("content") is not { ValueKind: JsonValueKind.Array } content) return;
+        foreach (var c in content.EnumerateArray())
+        {
+            if (c.Str("type") == "text") r.OnActivity?.Invoke(new("text", c.Str("text") ?? ""));
+            else if (c.Str("type") == "tool_use" && c.Str("name") is { } tool && tool != "StructuredOutput" && !tool.StartsWith("mcp__team__")) // The tool server logs its own calls.
+            {
+                var input = c.Obj("input") ?? default;
+                var path = input.Str("file_path") ?? input.Str("notebook_path");
+                var edit = tool is "Edit" or "Write" or "MultiEdit" or "NotebookEdit";
+                r.OnActivity?.Invoke(new(edit ? "edit" : "tool",
+                    $"{tool}: {(path != null ? Path.GetFileName(path) : input.Str("command") ?? input.Str("pattern") ?? input.Str("query"))}", edit ? path : null));
+            }
+        }
+    }
+
+    [GeneratedRegex(@"^Current (.+?): (\d+(?:\.\d+)?)% used(.*)$", RegexOptions.Multiline)] private static partial Regex UsageLine();
+    [GeneratedRegex(@"resets (.+?) \(([^)]+)\)")] private static partial Regex ResetText();
+    [GeneratedRegex("limit", RegexOptions.IgnoreCase)] private static partial Regex LimitText();
+}
