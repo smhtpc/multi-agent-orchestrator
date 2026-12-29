@@ -8,7 +8,7 @@ namespace Orchestrator.Core.Providers;
 public class CodexProvider(string scratchDir) : IProvider
 {
     public string Id => "codex";
-    public string Name => "Codex";
+    public string Name => "ChatGPT";
     public bool MultipleAccounts => true;
     public string? InstallScript => "https://chatgpt.com/codex/install.ps1";
     // Otherwise the script asks whether to start Codex at the end.
@@ -173,7 +173,7 @@ public class CodexProvider(string scratchDir) : IProvider
             ct.ThrowIfCancellationRequested();
             if (end.Str("status") == "completed") return AgentResult.FromText(text, session) with { Usage = usage };
             var error = end.Obj("error") ?? default;
-            var msg = error.Str("message") ?? I18n.T("Codex görevi tamamlayamadı.");
+            var msg = error.Str("message") ?? I18n.T("ChatGPT görevi tamamlayamadı.");
             return error.Str("codexErrorInfo") switch
             {
                 "usageLimitExceeded" => new(Failure.Quota, msg, null, session) { Usage = usage },
@@ -192,7 +192,7 @@ public class CodexProvider(string scratchDir) : IProvider
     public async Task<string> ListServersAsync(Account a, Settings s, CancellationToken ct)
     {
         var (code, output, error) = await Processes.CaptureAsync(Processes.Info(this.Require(s), ["mcp", "list", "--json"], scratchDir, Env(a)), null, TimeSpan.FromSeconds(30), ct);
-        return code == 0 && output.TrimStart().StartsWith('[') ? output : throw new IOException(I18n.T("Codex bağlantı listesi okunamadı.") + " " + ActivityFeed.Trim(error, 200));
+        return code == 0 && output.TrimStart().StartsWith('[') ? output : throw new IOException(I18n.T("ChatGPT bağlantı listesi okunamadı.") + " " + ActivityFeed.Trim(error, 200));
     }
 
     static string ShortCommand(string? command)
@@ -256,12 +256,12 @@ public class CodexProvider(string scratchDir) : IProvider
                 {
                     TaskCompletionSource<JsonElement>? tcs;
                     lock (_gate) _calls.Remove((int)id, out tcs);
-                    if (e.Obj("error") is { } err) tcs?.TrySetException(new RpcException(err.Str("message") ?? I18n.T("Codex hatası")));
+                    if (e.Obj("error") is { } err) tcs?.TrySetException(new RpcException(err.Str("message") ?? I18n.T("ChatGPT hatası")));
                     else tcs?.TrySetResult(e.TryGetProperty("result", out var res) ? res : default);
                 }
             }
             await _errors;
-            var why = I18n.T("Codex bağlantısı kapandı.") + " " + ActivityFeed.Trim(_lastError, 300);
+            var why = I18n.T("ChatGPT bağlantısı kapandı.") + " " + ActivityFeed.Trim(_lastError, 300);
             List<TaskCompletionSource<JsonElement>> open;
             lock (_gate) { _closed = true; open = [.. _calls.Values]; _calls.Clear(); }
             foreach (var t in open) t.TrySetException(new IOException(why));
@@ -280,13 +280,13 @@ public class CodexProvider(string scratchDir) : IProvider
             int id;
             lock (_gate)
             {
-                if (_closed) throw new IOException(I18n.T("Codex bağlantısı kapalı.") + " " + _lastError);
+                if (_closed) throw new IOException(I18n.T("ChatGPT bağlantısı kapalı.") + " " + _lastError);
                 _calls[id = ++_next] = tcs;
             }
             Send(new { id, method, @params = args });
             try { return await tcs.Task.WaitAsync(TimeSpan.FromSeconds(60)); }
             catch (Exception) when (_ct.IsCancellationRequested) { throw new OperationCanceledException(_ct); }
-            catch (TimeoutException) { throw new IOException(I18n.T("Codex yanıt vermedi:") + " " + method); }
+            catch (TimeoutException) { throw new IOException(I18n.T("ChatGPT yanıt vermedi:") + " " + method); }
         }
 
         public async ValueTask DisposeAsync()

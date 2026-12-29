@@ -33,7 +33,7 @@ const PHASES = ['propose', 'debate', 'plan', 'approval', 'build', 'review', 'don
 const PHASE_LABEL = { propose: window.officeText("Öneriler"), debate: window.officeText("Tartışma"), plan: window.officeText("Planlama"), approval: window.officeText("Onay"), build: window.officeText("Geliştirme"), review: window.officeText("Denetim"), done: window.officeText("Tamamlandı"), cancelled: window.officeText("İptal edildi"), failed: window.officeText("Başarısız") };
 const PROVIDERS = {
   claude: { label: 'Claude', color: '#d9774f', cloth: '#d9774f', hat: 'beanie', hatColor: '#f0a07c', mark: 'spark' },
-  codex: { label: 'Codex', color: '#35c48d', cloth: '#2c3a42', hat: 'phones', hatColor: '#35c48d', mark: 'prompt' },
+  codex: { label: 'ChatGPT', color: '#35c48d', cloth: '#2c3a42', hat: 'phones', hatColor: '#35c48d', mark: 'prompt' },
   gemini: { label: 'Gemini', color: '#5b8cff', cloth: '#4a74e0', hat: 'cap', hatColor: '#a98bff', mark: 'star' }
 };
 const EXTRA_COLORS = ['#c86bd6', '#e0b23c', '#4fb8d8', '#e8637a', '#7fbf5a', '#b98a5e', '#8c7bf0', '#3fae9a'];

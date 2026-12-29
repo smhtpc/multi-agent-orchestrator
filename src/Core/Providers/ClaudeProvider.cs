@@ -7,7 +7,7 @@ namespace Orchestrator.Core.Providers;
 public partial class ClaudeProvider(string scratchDir) : IProvider
 {
     public string Id => "claude";
-    public string Name => "Claude Code";
+    public string Name => "Claude";
     public bool MultipleAccounts => true;
     public string? InstallScript => "https://claude.ai/install.ps1";
     public IReadOnlyList<string> LoginArgs => ["auth", "login"];
@@ -197,7 +197,7 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         }
         var (code, err) = await Processes.RunAsync(Processes.Info(this.Require(r.Settings), args, r.Cwd, env), UserLine(r.Prompt) + "\n", OnLine, ct, Ready);
         if (result != null) return result with { Usage = usage };
-        return new(Failure.Other, I18n.T("Claude Code sonuç vermeden kapandı (kod {0}). {1}", code, ActivityFeed.Trim(err, 400)), null, session);
+        return new(Failure.Other, I18n.T("Claude sonuç vermeden kapandı (kod {0}). {1}", code, ActivityFeed.Trim(err, 400)), null, session);
     }
 
     public static AgentResult ParseResult(JsonElement e, string? session, DateTimeOffset? blocked)

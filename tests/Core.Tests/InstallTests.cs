@@ -66,3 +66,17 @@ public sealed class InstallTests : IDisposable
         Assert.Equal("error", (await RunAsync("Write-Host 'did nothing'")).State);
     }
 }
+
+public sealed class AccountNameTests : IDisposable
+{
+    readonly string _dir = Directory.CreateTempSubdirectory("mao-names-").FullName;
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    [Fact]
+    public void Old_default_names_change_and_chosen_names_stay()
+    {
+        var store = new Store(_dir);
+        store.Save("accounts", new[] { "Claude Code 1", "Codex 2", "Codex iş", "Benim Claude Code 1" }.Select(l => new Account { Provider = "claude", Label = l }).ToList());
+        Assert.Equal(["Claude 1", "ChatGPT 2", "Codex iş", "Benim Claude Code 1"], new AccountService(store, new Hub(), []).All.Select(a => a.Label));
+    }
+}

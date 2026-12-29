@@ -6,8 +6,9 @@ namespace Orchestrator.Core;
 public class UserError(string message) : Exception(message);
 
 /// <summary>Accounts, their sign-in through the official CLIs, and their quotas.</summary>
-public class AccountService
+public partial class AccountService
 {
+    [System.Text.RegularExpressions.GeneratedRegex(@"^(Claude Code|Codex) (\d+)$")] private static partial System.Text.RegularExpressions.Regex OldLabel();
     readonly Store _store;
     readonly Hub _ui;
     readonly object _gate = new();
@@ -52,6 +53,8 @@ public class AccountService
         I18n.Select(Settings.Language);
         _accounts = store.Load<List<Account>>("accounts");
         foreach (var a in _accounts.Where(a => a.Status is "login" or "new")) a.Status = "signed_out";
+        // Default names from before the providers were shown as Claude and ChatGPT.
+        foreach (var a in _accounts) a.Label = OldLabel().Replace(a.Label, m => (m.Groups[1].Value == "Codex" ? "ChatGPT " : "Claude ") + m.Groups[2].Value);
     }
 
     public List<Account> All { get { lock (_gate) return [.. _accounts]; } }
@@ -94,7 +97,7 @@ public class AccountService
     public async Task<Account> AddExistingAsync(string provider, string? label)
     {
         if (Providers.TryGetValue(provider, out var p) && p.FindExecutable(Settings) != null && !(await p.IdentifyAsync(new Account { Provider = provider }, Settings, default)).SignedIn)
-            throw new UserError(I18n.T("Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.", p.Name));
+            throw new UserError(I18n.T("Bu bilgisayardaki {0} oturumu kullanılamıyor. Tarayıcıda giriş yaparak ekleyin.", p.Name));
         return Add(provider, label, true);
     }
 

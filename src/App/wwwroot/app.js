@@ -459,7 +459,7 @@ function drawLogin() {
 }
 
 const SECTIONS = { general: L("Genel"), connections: L("Bağlantılar"), models: L("Modeller"), team: L("Ekip çalışması") };
-const SOURCE = { claude: L("Claude Code ayarından"), desktop: L("Claude uygulamasından"), codex: L("Codex ayarından"), custom: L("Sizin eklediğiniz"), agent: L("Ajanların yazdığı") };
+const SOURCE = { claude: L("Claude ayarından"), desktop: L("Claude uygulamasından"), codex: L("ChatGPT ayarından"), custom: L("Sizin eklediğiniz"), agent: L("Ajanların yazdığı") };
 const ADVISED = { debateRounds: 2, reviewRounds: 1, maxParallel: 3, maxPerProvider: 2 };
 function settingsDialog(tab = 'general') {
   const s = S.settings, here = S.providers.filter(p => p.installed);
@@ -473,8 +473,8 @@ function settingsDialog(tab = 'general') {
       line(L("Görünüm"), '', `<select id="themeSel" aria-label="${L("Görünüm")}">${[['', L("Windows ile aynı")], ['light', L("Açık")], ['dark', L("Koyu")]].map(([v, l]) => `<option value="${v}" ${pref('theme') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`) +
       line(L("Planı önce bana göster"), L("Kapalıysa ajanlar planı onayınızı beklemeden uygular."), sw('approvePlan', L("Planı önce bana göster"))) +
       line(L("Komut çalıştırma"), L("Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler."), sel('permission', L("Komut çalıştırma"), [['auto', L("Otomatik")], ['edits', L("Sınırlı")]], s.permission)) +
-      line(L("Codex internete erişebilsin"), L("Paket kurması gereken işlerde açın."), sw('codexNetwork', L("Codex internete erişebilsin"))),
-    connections: () => `<p class="small dim" style="margin:6px 0 4px">${L("Açtığınız bağlantıları (MCP) Claude Code ve Codex, bütün hesaplarda birlikte kullanır.")}</p>` +
+      line(L("ChatGPT internete erişebilsin"), L("Paket kurması gereken işlerde açın."), sw('codexNetwork', L("ChatGPT internete erişebilsin"))),
+    connections: () => `<p class="small dim" style="margin:6px 0 4px">${L("Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.")}</p>` +
       S.connections.map(c => {
         const state = c.state === 'error' ? `<span class="err">${esc(c.error)}</span>` : esc([SOURCE[c.source], c.state === 'ready' ? `${c.tools} ${L("araç")}` : c.state === 'starting' ? L("başlatılıyor") : c.detail].filter(Boolean).join(', '));
         return `<div class="set1 conn" data-id="${esc(c.id)}"><div><span>${esc(c.name)}</span><div class="sub">${state}</div>${c.enabled && c.state !== 'error' ? `<select data-trust aria-label="${esc(c.name)}, ${L("izin")}"><option value="">${L("Değişiklikten önce sorsun")}</option><option value="1" ${c.trusted ? 'selected' : ''}>${L("Sormadan kullansın")}</option></select>` : ''}</div>
@@ -488,7 +488,7 @@ function settingsDialog(tab = 'general') {
     team: () => level('debateRounds', L("Plan öncesi tartışma"), L("Ajanlar plandan önce birbirinin fikrini eleştirir. Anlaşırlarsa erken biter."), [L("Tartışmasınlar"), ...[1, 2, 3, 4, 5].map(n => `${L("En çok")} ${n} ${L("tur")}`)]) +
       level('reviewRounds', L("Biten işi denetleme"), L("Bir ajan sonucu denetler, sorun bulursa düzelttirir. Her düzeltme biraz daha kota harcar."), [L("Denetlemesinler"), ...[1, 2, 3].map(n => `${L("En çok")} ${n} ${L("düzeltme")}`)]) +
       level('maxParallel', L("Aynı anda çalışan ajan"), L("Çok ajan işi hızlandırır, kotayı da daha çabuk bitirir."), [, ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => `${L("En çok")} ${n} ${L("ajan")}`)]) +
-      level('maxPerProvider', L("Aynı araçtan çalışan ajan"), L("Yukarıdaki sayının içinde, örneğin en çok kaç Claude Code çalışsın."), [, ...[1, 2, 3, 4, 5, 6].map(n => `${L("En çok")} ${n} ${L("ajan")}`)]) +
+      level('maxPerProvider', L("Aynı araçtan çalışan ajan"), L("Yukarıdaki sayının içinde, örneğin en çok kaç Claude çalışsın."), [, ...[1, 2, 3, 4, 5, 6].map(n => `${L("En çok")} ${n} ${L("ajan")}`)]) +
       (Object.keys(ADVISED).some(k => s[k] !== ADVISED[k]) ? `<div class="acts" style="justify-content:flex-start;margin-top:14px"><button class="textlink" data-act="advised">${L("Önerilen ayarlara dön")}</button></div>` : '') +
       S.providers.filter(p => !p.installed || s.cliPath[p.id]).map(p => line(p.name, p.installed ? L("Seçtiğiniz program kullanılıyor.") : L("Bu bilgisayarda bulunamadı."), p.installed ? `<button class="btn" data-act="unpick" data-id="${p.id}">${L("Seçimi kaldır")}</button>`
         : `<div class="row"><button class="btn" data-act="install" data-id="${p.id}">${L("Kur")}</button><button class="btn" data-act="pick" data-id="${p.id}">${L("Dosyayı seç")}</button></div>`)).join(''),

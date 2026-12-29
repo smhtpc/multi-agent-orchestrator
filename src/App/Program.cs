@@ -62,7 +62,7 @@ static class Program
         var scratch = Path.Combine(data, "scratch");
         Directory.CreateDirectory(scratch);
         IProvider[] providers = demo
-            ? [new DemoProvider("claude", "Claude Code", TimeSpan.FromSeconds(1.2)), new DemoProvider("codex", "Codex", TimeSpan.FromSeconds(1.5))]
+            ? [new DemoProvider("claude", "Claude", TimeSpan.FromSeconds(1.2)), new DemoProvider("codex", "ChatGPT", TimeSpan.FromSeconds(1.5))]
             : [new ClaudeProvider(scratch), new CodexProvider(scratch), new AntigravityProvider(scratch)];
         var accounts = new AccountService(store, ui, providers) { WatchBrowser = Windows.WatchBrowser };
         var installer = new Installer(accounts, ui);
