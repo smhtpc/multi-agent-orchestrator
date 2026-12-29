@@ -101,8 +101,6 @@
     "Hesabı adlandır": "खाते को नाम दें",
     "Ad": "नाम",
     "Kaydet": "सहेजें",
-    "Bu bilgisayarda kurulu değil": "इस कंप्यूटर पर इंस्टॉल नहीं है",
-    "Kurulu değil, kurulum sayfasını açar": "इंस्टॉल करने का पेज खुलेगा",
     "{0} hesabı ekle": "{0} खाता जोड़ें",
     "Bu bilgisayardaki oturumu kullan": "इस कंप्यूटर का सत्र इस्तेमाल करें",
     "Zaten giriş yapılmışsa hemen eklenir": "पहले से साइन इन हैं तो तुरंत जुड़ जाएगा",
@@ -434,7 +432,6 @@
     "Giriş 10 dakika içinde tamamlanmadı.": "10 मिनट में साइन इन पूरा नहीं हुआ।",
     "Bu bilgisayardaki mevcut oturum zaten ekli.": "इस कंप्यूटर का सत्र पहले से जुड़ा है।",
     "{0} aynı anda yalnızca bir oturum destekliyor.": "{0} एक बार में एक सत्र की अनुमति देता है।",
-    "{0} bu bilgisayarda bulunamadı. Önce kurun: {1}": "{0} नहीं मिला। पहले इंस्टॉल करें: {1}",
     "Hesap bulunamadı.": "खाता नहीं मिला।",
     "Planın önerdiği ajan yerine, kota ve yük nedeniyle.": "कोटे और भार के कारण सुझाया एजेंट बदला।",
     "Kota ve yüke göre en uygunu.": "कोटे और भार के अनुसार उपयुक्त।",
@@ -550,7 +547,6 @@
     "Proje dosyalarını okuyor": "प्रोजेक्ट फ़ाइलें पढ़ रहा है",
     "Büyük": "बड़ा",
     "Küçük": "छोटा",
-    "{0} bu bilgisayarda bulunamadı. Kurulum: {1}": "{0} नहीं मिला। इंस्टॉल करें: {1}",
     "Ajan beklenen biçimde yanıt vermedi:": "एजेंट का जवाब अप्रत्याशित प्रारूप में है:",
     "Saat geçersiz.": "अमान्य समय।",
     "Ne yapılacağını yazın.": "काम का विवरण लिखें।",
@@ -626,6 +622,17 @@
     "Sohbet": "चैट",
     "Ajanı seçerek adımlarını görün.": "कदम देखने के लिए एजेंट चुनें।",
     "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "अधिक प्रयास से ज़्यादा कोटा लग सकता है। योजना में हर काम का प्रयास चुनें।",
-    "Panel genişliği": "पैनल की चौड़ाई"
+    "Panel genişliği": "पैनल की चौड़ाई",
+    "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "इस कंप्यूटर पर इंस्टॉल नहीं है। इंस्टॉल करने के लिए क्लिक करें।",
+    "Kuruluyor": "इंस्टॉल हो रहा है",
+    "{0} kuruluyor": "{0} इंस्टॉल हो रहा है",
+    "{0} kurulamadı": "{0} इंस्टॉल नहीं हो सका",
+    "Bağlantınıza göre birkaç dakika sürebilir. Bitince giriş adımına geçilir.": "आपके कनेक्शन के अनुसार कुछ मिनट लग सकते हैं। इसके बाद साइन इन होगा।",
+    "{0} MB indirildi": "{0} MB डाउनलोड हुआ",
+    "{0} bu bilgisayarda bulunamadı. Hesap ekle menüsünden kurabilirsiniz.": "इस कंप्यूटर पर {0} नहीं मिला। इसे “खाता जोड़ें” मेनू से इंस्टॉल करें।",
+    "Kurulum bitti, ancak program bulunamadı.": "इंस्टॉलेशन पूरा हुआ, लेकिन प्रोग्राम नहीं मिला।",
+    "Kurulum tamamlanmadı.": "इंस्टॉलेशन अधूरा है।",
+    "Kurulum bir saat içinde bitmedi.": "एक घंटे में इंस्टॉलेशन पूरा नहीं हुआ।",
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "इस कंप्यूटर पर {0} में साइन इन नहीं है। ब्राउज़र से साइन इन करके खाता जोड़ें।"
   }
 }

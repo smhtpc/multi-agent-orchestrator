@@ -101,8 +101,6 @@
     "Hesabı adlandır": "Name account",
     "Ad": "Name",
     "Kaydet": "Save",
-    "Bu bilgisayarda kurulu değil": "Not installed on this computer",
-    "Kurulu değil, kurulum sayfasını açar": "Not installed, opens setup page",
     "{0} hesabı ekle": "Add {0} account",
     "Bu bilgisayardaki oturumu kullan": "Use this computer’s session",
     "Zaten giriş yapılmışsa hemen eklenir": "Added immediately if already signed in",
@@ -434,7 +432,6 @@
     "Giriş 10 dakika içinde tamamlanmadı.": "Sign-in timed out after 10 minutes.",
     "Bu bilgisayardaki mevcut oturum zaten ekli.": "This computer’s session is already linked.",
     "{0} aynı anda yalnızca bir oturum destekliyor.": "{0} allows only one session at a time.",
-    "{0} bu bilgisayarda bulunamadı. Önce kurun: {1}": "{0} not found. Install first: {1}",
     "Hesap bulunamadı.": "Account not found.",
     "Planın önerdiği ajan yerine, kota ve yük nedeniyle.": "Replaced the suggested agent due to quota and workload.",
     "Kota ve yüke göre en uygunu.": "Best fit by quota and workload.",
@@ -550,7 +547,6 @@
     "Proje dosyalarını okuyor": "Reading project files",
     "Büyük": "Large",
     "Küçük": "Small",
-    "{0} bu bilgisayarda bulunamadı. Kurulum: {1}": "{0} not found. Install: {1}",
     "Ajan beklenen biçimde yanıt vermedi:": "Unexpected agent response format:",
     "Saat geçersiz.": "Invalid time.",
     "Ne yapılacağını yazın.": "Enter a task description.",
@@ -626,6 +622,17 @@
     "Sohbet": "Chat",
     "Ajanı seçerek adımlarını görün.": "Select an agent to see its steps.",
     "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "Higher effort can use more quota. Set task effort separately in the plan.",
-    "Panel genişliği": "Panel width"
+    "Panel genişliği": "Panel width",
+    "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "Not installed on this computer. Click to install.",
+    "Kuruluyor": "Installing",
+    "{0} kuruluyor": "Installing {0}",
+    "{0} kurulamadı": "Could not install {0}",
+    "Bağlantınıza göre birkaç dakika sürebilir. Bitince giriş adımına geçilir.": "This can take a few minutes, depending on your connection. Sign-in follows.",
+    "{0} MB indirildi": "{0} MB downloaded",
+    "{0} bu bilgisayarda bulunamadı. Hesap ekle menüsünden kurabilirsiniz.": "{0} not found on this computer. You can install it from the Add account menu.",
+    "Kurulum bitti, ancak program bulunamadı.": "Installation finished, but the program was not found.",
+    "Kurulum tamamlanmadı.": "Installation incomplete.",
+    "Kurulum bir saat içinde bitmedi.": "Installation timed out after one hour.",
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "{0} is not signed in on this computer. Add the account by signing in through the browser."
   }
 }

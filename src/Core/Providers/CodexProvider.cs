@@ -10,18 +10,23 @@ public class CodexProvider(string scratchDir) : IProvider
     public string Id => "codex";
     public string Name => "Codex";
     public bool MultipleAccounts => true;
-    public string InstallUrl => "https://developers.openai.com/codex/cli";
+    public string? InstallScript => "https://chatgpt.com/codex/install.ps1";
+    // Otherwise the script asks whether to start Codex at the end.
+    public Dictionary<string, string> InstallEnv => new() { ["CODEX_NON_INTERACTIVE"] = "1" };
     public IReadOnlyList<string> LoginArgs => ["login"];
     public IReadOnlyList<string> LogoutArgs => ["logout"];
 
     public string? FindExecutable(Settings s)
     {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        // The install script puts its folder on PATH, but an app that is already open does not see the change.
+        var installed = Path.Combine(local, "Programs", "OpenAI", "Codex", "bin", "codex.exe");
         // The Codex desktop app keeps its CLI in a folder named after the build, so take the newest.
-        var bin = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "OpenAI", "Codex", "bin");
+        var bin = Path.Combine(local, "OpenAI", "Codex", "bin");
         var bundled = Directory.Exists(bin)
             ? new DirectoryInfo(bin).EnumerateDirectories().Select(d => new FileInfo(Path.Combine(d.FullName, "codex.exe")))
                 .Where(f => f.Exists).OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()?.FullName : null;
-        return Cli.Find(s, Id, "codex.exe", Path.Combine(bin, "codex.exe"), bundled);
+        return Cli.Find(s, Id, "codex.exe", installed, Path.Combine(bin, "codex.exe"), bundled);
     }
 
     public Dictionary<string, string> Env(Account a) => a.Home is null ? [] : new() { ["CODEX_HOME"] = a.Home };

@@ -16,7 +16,7 @@ Görüntüler `--demo` modundandır.
 
 ## Başlatma
 
-Windows, .NET 10 SDK ve Microsoft Edge (ya da Chrome) gerekir. Claude Code ve Codex'in kurulu olması beklenir. Derleyip açın:
+Windows, .NET 10 SDK ve Microsoft Edge (ya da Chrome) gerekir. Claude Code, Codex ya da Antigravity CLI kurulu değilse uygulama kurar. Derleyip açın:
 
 ```powershell
 dotnet publish src/App -c Release -o dist
@@ -26,7 +26,7 @@ dotnet publish src/App -c Release -o dist
 .\dist\MultiAgentOrchestrator.exe
 ```
 
-1. **Hesap ekle**: sağlayıcıyı seçin. *Başka bir hesapla giriş yap* aracın kendi giriş sayfasını tarayıcıda açar, sonuç uygulamada görünür (Antigravity CLI terminal penceresi açar). *Bu bilgisayardaki oturumu kullan* zaten açık olan oturumu ekler.
+1. **Hesap ekle**: sağlayıcıyı seçin. Araç bu bilgisayarda yoksa sağlayıcının resmî kurulum betiğiyle kurulur, ardından giriş adımına geçilir. Claude ve Codex masaüstü uygulamalarının içindeki kopyalar da kullanılır, ancak Claude uygulamasındaki oturum paylaşılmaz. *Başka bir hesapla giriş yap* aracın kendi giriş sayfasını tarayıcıda açar, sonuç uygulamada görünür (Antigravity CLI terminal penceresi açar). *Bu bilgisayardaki oturumu kullan* zaten açık olan oturumu ekler.
 2. **Klasör seç**: proje klasörünü açın.
 3. Ne istediğinizi yazın. *Ekip* tartışma, plan ve uygulama yapar. *Hızlı yanıt* tek ajanla, dosya değiştirmeden yanıtlar.
 

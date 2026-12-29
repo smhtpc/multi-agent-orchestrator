@@ -101,8 +101,6 @@
     "Hesabı adlandır": "تسمية الحساب",
     "Ad": "الاسم",
     "Kaydet": "حفظ",
-    "Bu bilgisayarda kurulu değil": "غير مثبت على هذا الكمبيوتر",
-    "Kurulu değil, kurulum sayfasını açar": "غير مثبت، تُفتح صفحة التثبيت",
     "{0} hesabı ekle": "إضافة حساب {0}",
     "Bu bilgisayardaki oturumu kullan": "استخدام جلسة هذا الكمبيوتر",
     "Zaten giriş yapılmışsa hemen eklenir": "يُضاف فورًا إذا سبق تسجيل الدخول",
@@ -434,7 +432,6 @@
     "Giriş 10 dakika içinde tamamlanmadı.": "انتهت مهلة الدخول بعد 10 دقائق.",
     "Bu bilgisayardaki mevcut oturum zaten ekli.": "جلسة هذا الكمبيوتر مرتبطة بالفعل.",
     "{0} aynı anda yalnızca bir oturum destekliyor.": "يسمح {0} بجلسة واحدة في الوقت نفسه.",
-    "{0} bu bilgisayarda bulunamadı. Önce kurun: {1}": "لم يُعثر على {0}. ثبّته أولًا: {1}",
     "Hesap bulunamadı.": "الحساب غير موجود.",
     "Planın önerdiği ajan yerine, kota ve yük nedeniyle.": "استُبدل الوكيل المقترح حسب الحصة والضغط.",
     "Kota ve yüke göre en uygunu.": "الأنسب حسب الحصة والضغط.",
@@ -550,7 +547,6 @@
     "Proje dosyalarını okuyor": "يقرأ ملفات المشروع",
     "Büyük": "كبير",
     "Küçük": "صغير",
-    "{0} bu bilgisayarda bulunamadı. Kurulum: {1}": "لم يُعثر على {0}. التثبيت: {1}",
     "Ajan beklenen biçimde yanıt vermedi:": "تنسيق رد الوكيل غير متوقع:",
     "Saat geçersiz.": "وقت غير صالح.",
     "Ne yapılacağını yazın.": "أدخل وصف المهمة.",
@@ -626,6 +622,17 @@
     "Sohbet": "المحادثة",
     "Ajanı seçerek adımlarını görün.": "اختر وكيلًا لعرض خطواته.",
     "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "قد يستهلك الجهد الأعلى حصة أكبر. حدد جهد كل مهمة في الخطة.",
-    "Panel genişliği": "عرض اللوحة"
+    "Panel genişliği": "عرض اللوحة",
+    "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "غير مثبت على هذا الكمبيوتر. انقر للتثبيت.",
+    "Kuruluyor": "جارٍ التثبيت",
+    "{0} kuruluyor": "جارٍ تثبيت {0}",
+    "{0} kurulamadı": "تعذّر تثبيت {0}",
+    "Bağlantınıza göre birkaç dakika sürebilir. Bitince giriş adımına geçilir.": "قد يستغرق ذلك بضع دقائق حسب اتصالك. تليه خطوة تسجيل الدخول.",
+    "{0} MB indirildi": "تم تنزيل {0} ميغابايت",
+    "{0} bu bilgisayarda bulunamadı. Hesap ekle menüsünden kurabilirsiniz.": "لم يُعثر على {0} على هذا الكمبيوتر. يمكنك تثبيته من قائمة إضافة حساب.",
+    "Kurulum bitti, ancak program bulunamadı.": "انتهى التثبيت، لكن لم يُعثر على البرنامج.",
+    "Kurulum tamamlanmadı.": "لم يكتمل التثبيت.",
+    "Kurulum bir saat içinde bitmedi.": "انتهت مهلة التثبيت بعد ساعة.",
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "لا توجد جلسة {0} مفتوحة على هذا الكمبيوتر. أضف الحساب بتسجيل الدخول عبر المتصفح."
   }
 }

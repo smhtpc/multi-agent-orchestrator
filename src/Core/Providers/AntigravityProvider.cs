@@ -12,7 +12,7 @@ public class AntigravityProvider(string scratchDir) : IProvider
     public string Id => "gemini";
     public string Name => "Gemini (Antigravity CLI)";
     public bool MultipleAccounts => false;
-    public string InstallUrl => "https://antigravity.google/docs/install?tab=cli";
+    public string? InstallScript => "https://antigravity.google/cli/install.ps1";
     public IReadOnlyList<string> LoginArgs => ["login"];
     public IReadOnlyList<string> LogoutArgs => ["logout"];
     // Not verified without a terminal, so the window stays visible.

@@ -62,6 +62,7 @@ static class Program
             ? [new DemoProvider("claude", "Claude Code", TimeSpan.FromSeconds(1.2)), new DemoProvider("codex", "Codex", TimeSpan.FromSeconds(1.5))]
             : [new ClaudeProvider(scratch), new CodexProvider(scratch), new AntigravityProvider(scratch)];
         var accounts = new AccountService(store, ui, providers) { WatchBrowser = Windows.WatchBrowser };
+        var installer = new Installer(accounts, ui);
         var projects = store.Load<List<Project>>("projects");
         var connections = new Connections(store, ui, demo ? _ => Task.FromResult(new List<Connection>()) : ct => FindServersAsync(accounts, ct));
         var browser = new Core.Tools.WebBrowser(Path.Combine(data, "browser"), Windows.RaiseProcess);
@@ -193,16 +194,16 @@ static class Program
                 return Results.Text(Json.Write(new
                 {
                     demo, hasOffice, accounts = accounts.All, projects, settings = accounts.Settings, models = accounts.CatalogsCopy(),
-                    providers = accounts.Providers.Values.Select(p => new { p.Id, p.Name, p.MultipleAccounts, p.InstallUrl, console = p.LoginNeedsConsole, installed = p.FindExecutable(accounts.Settings) != null }),
+                    providers = accounts.Providers.Values.Select(p => new { p.Id, p.Name, p.MultipleAccounts, install = installer.State(p.Id), console = p.LoginNeedsConsole, installed = p.FindExecutable(accounts.Settings) != null }),
                     conversations = conversations.Values.Select(Summary).ToList(), connections = connections.View(), schedules = schedules.All,
                 }), "application/json");
         });
         app.MapGet("/api/stream", ctx => Stream(ctx, (ui.Subscribe(() => [new { type = "hello" }]), ui, ""), (feed.SubscribeWithSnapshot(), feed, "event: activity\n")));
         app.MapGet("/events", ctx => Stream(ctx, (feed.SubscribeWithSnapshot(), feed, "")));
 
-        app.MapPost("/api/accounts", (AddAccount b) =>
+        app.MapPost("/api/accounts", async (AddAccount b) =>
         {
-            var a = accounts.Add(b.Provider, b.Label, b.Existing);
+            var a = b.Existing ? await accounts.AddExistingAsync(b.Provider, b.Label) : accounts.Add(b.Provider, b.Label, false);
             _ = b.Existing || demo ? accounts.RefreshAsync(a.Id) : accounts.LoginAsync(a.Id);
             return a.Id;
         });
@@ -256,6 +257,8 @@ static class Program
         app.MapGet("/api/conversations/{id}/diff", async (string id, string message, string path) => { var c = Conv(id); return Results.Text(Json.Write(new { diff = await engine.DiffAsync(c, Proj(c.ProjectId), message, path) }), "application/json"); });
         app.MapPost("/api/conversations/{id}/apply", async (string id, Apply b) => { var c = Conv(id); return Results.Text(Json.Write(new { skipped = await engine.ApplyChangesAsync(c, Proj(c.ProjectId), b.MessageId, b.Paths, b.Undo) }), "application/json"); });
         app.MapGet("/api/logs/{agentId}", (string agentId) => Results.Text(Json.Write(store.ReadLog(agentId)), "application/json"));
+        app.MapPost("/api/providers/{id}/install", (string id) => { _ = installer.RunAsync(id); });
+        app.MapPost("/api/providers/{id}/cancel-install", (string id) => installer.Cancel(id));
         app.MapPost("/api/providers/{id}/pick", (string id) =>
         {
             if (!accounts.Providers.TryGetValue(id, out var p)) throw new UserError(I18n.T("Bilinmeyen sağlayıcı."));

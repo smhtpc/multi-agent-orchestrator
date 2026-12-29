@@ -101,8 +101,6 @@
     "Hesabı adlandır": "为账号命名",
     "Ad": "名称",
     "Kaydet": "保存",
-    "Bu bilgisayarda kurulu değil": "此电脑尚未安装",
-    "Kurulu değil, kurulum sayfasını açar": "尚未安装，点击打开安装页面",
     "{0} hesabı ekle": "添加 {0} 账号",
     "Bu bilgisayardaki oturumu kullan": "使用本机登录会话",
     "Zaten giriş yapılmışsa hemen eklenir": "若已登录，将立即添加",
@@ -434,7 +432,6 @@
     "Giriş 10 dakika içinde tamamlanmadı.": "登录已超时（10 分钟）。",
     "Bu bilgisayardaki mevcut oturum zaten ekli.": "此电脑上的会话已关联。",
     "{0} aynı anda yalnızca bir oturum destekliyor.": "{0} 同时只允许一个会话。",
-    "{0} bu bilgisayarda bulunamadı. Önce kurun: {1}": "未找到 {0}。请先安装：{1}",
     "Hesap bulunamadı.": "未找到账号。",
     "Planın önerdiği ajan yerine, kota ve yük nedeniyle.": "根据额度和负载更换了建议的智能体。",
     "Kota ve yüke göre en uygunu.": "按额度和负载选择的最佳匹配。",
@@ -550,7 +547,6 @@
     "Proje dosyalarını okuyor": "正在读取项目文件",
     "Büyük": "大",
     "Küçük": "小",
-    "{0} bu bilgisayarda bulunamadı. Kurulum: {1}": "未找到 {0}。安装：{1}",
     "Ajan beklenen biçimde yanıt vermedi:": "智能体回复格式异常：",
     "Saat geçersiz.": "时间无效。",
     "Ne yapılacağını yazın.": "请输入任务说明。",
@@ -626,6 +622,17 @@
     "Sohbet": "对话",
     "Ajanı seçerek adımlarını görün.": "选择智能体查看步骤。",
     "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "推理强度越高，可能消耗更多额度。可在计划中单独设置各任务。",
-    "Panel genişliği": "面板宽度"
+    "Panel genişliği": "面板宽度",
+    "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "此电脑尚未安装。点击即可安装。",
+    "Kuruluyor": "正在安装",
+    "{0} kuruluyor": "正在安装 {0}",
+    "{0} kurulamadı": "无法安装 {0}",
+    "Bağlantınıza göre birkaç dakika sürebilir. Bitince giriş adımına geçilir.": "视网络情况可能需要几分钟。完成后将进入登录步骤。",
+    "{0} MB indirildi": "已下载 {0} MB",
+    "{0} bu bilgisayarda bulunamadı. Hesap ekle menüsünden kurabilirsiniz.": "此电脑上未找到 {0}。可从“添加账号”菜单安装。",
+    "Kurulum bitti, ancak program bulunamadı.": "安装已结束，但未找到该程序。",
+    "Kurulum tamamlanmadı.": "安装未完成。",
+    "Kurulum bir saat içinde bitmedi.": "安装已超时（1 小时）。",
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "此电脑上没有已登录的 {0} 会话。请通过浏览器登录来添加账号。"
   }
 }

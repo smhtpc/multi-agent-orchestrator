@@ -8,7 +8,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
     public string Id => id;
     public string Name => name;
     public bool MultipleAccounts => true;
-    public string InstallUrl => "";
+    public string? InstallScript => null;
     public IReadOnlyList<string> LoginArgs => [];
     public IReadOnlyList<string> LogoutArgs => [];
     public string? FindExecutable(Settings s) => "demo";

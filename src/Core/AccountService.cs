@@ -70,7 +70,7 @@ public class AccountService
     public Account Add(string provider, string? label, bool existing)
     {
         if (!Providers.TryGetValue(provider, out var p)) throw new UserError(I18n.T("Bilinmeyen sağlayıcı."));
-        if (p.FindExecutable(Settings) is null) throw new UserError(I18n.T("{0} bu bilgisayarda bulunamadı. Önce kurun: {1}", p.Name, p.InstallUrl));
+        if (p.FindExecutable(Settings) is null) throw new UserError(I18n.T("{0} bu bilgisayarda bulunamadı. Hesap ekle menüsünden kurabilirsiniz.", p.Name));
         Account a;
         lock (_gate)
         {
@@ -88,6 +88,14 @@ public class AccountService
         }
         Changed();
         return a;
+    }
+
+    /// <summary>Adds the login the CLI already has on this PC. Without one, nothing is added: the Claude desktop app, for example, keeps its login to itself.</summary>
+    public async Task<Account> AddExistingAsync(string provider, string? label)
+    {
+        if (Providers.TryGetValue(provider, out var p) && p.FindExecutable(Settings) != null && !(await p.IdentifyAsync(new Account { Provider = provider }, Settings, default)).SignedIn)
+            throw new UserError(I18n.T("Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.", p.Name));
+        return Add(provider, label, true);
     }
 
     /// <summary>Runs the CLI's own login. The CLI opens the browser and receives the result itself; the app only waits for it to end.</summary>

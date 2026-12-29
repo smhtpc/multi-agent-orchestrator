@@ -101,8 +101,6 @@
     "Hesabı adlandır": "Nombrar cuenta",
     "Ad": "Nombre",
     "Kaydet": "Guardar",
-    "Bu bilgisayarda kurulu değil": "No instalado en este equipo",
-    "Kurulu değil, kurulum sayfasını açar": "Sin instalar, abre la página de instalación",
     "{0} hesabı ekle": "Añadir cuenta de {0}",
     "Bu bilgisayardaki oturumu kullan": "Usar la sesión de este equipo",
     "Zaten giriş yapılmışsa hemen eklenir": "Se añade de inmediato si ya iniciaste sesión",
@@ -434,7 +432,6 @@
     "Giriş 10 dakika içinde tamamlanmadı.": "Tiempo de acceso agotado tras 10 minutos.",
     "Bu bilgisayardaki mevcut oturum zaten ekli.": "La sesión de este equipo ya está vinculada.",
     "{0} aynı anda yalnızca bir oturum destekliyor.": "{0} solo permite una sesión simultánea.",
-    "{0} bu bilgisayarda bulunamadı. Önce kurun: {1}": "No se encontró {0}. Instala primero: {1}",
     "Hesap bulunamadı.": "Cuenta no encontrada.",
     "Planın önerdiği ajan yerine, kota ve yük nedeniyle.": "Se sustituyó al agente sugerido por cuota y carga.",
     "Kota ve yüke göre en uygunu.": "Mejor opción por cuota y carga.",
@@ -550,7 +547,6 @@
     "Proje dosyalarını okuyor": "Leyendo archivos del proyecto",
     "Büyük": "Grande",
     "Küçük": "Pequeño",
-    "{0} bu bilgisayarda bulunamadı. Kurulum: {1}": "No se encontró {0}. Instalación: {1}",
     "Ajan beklenen biçimde yanıt vermedi:": "Formato de respuesta inesperado:",
     "Saat geçersiz.": "Hora no válida.",
     "Ne yapılacağını yazın.": "Describe la tarea.",
@@ -626,6 +622,17 @@
     "Sohbet": "Chat",
     "Ajanı seçerek adımlarını görün.": "Elige un agente para ver sus pasos.",
     "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "Un esfuerzo mayor puede gastar más cuota. Ajusta cada tarea en el plan.",
-    "Panel genişliği": "Ancho del panel"
+    "Panel genişliği": "Ancho del panel",
+    "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "No instalado en este equipo. Haz clic para instalar.",
+    "Kuruluyor": "Instalando",
+    "{0} kuruluyor": "Instalando {0}",
+    "{0} kurulamadı": "No se pudo instalar {0}",
+    "Bağlantınıza göre birkaç dakika sürebilir. Bitince giriş adımına geçilir.": "Puede tardar unos minutos según tu conexión. Después podrás iniciar sesión.",
+    "{0} MB indirildi": "{0} MB descargados",
+    "{0} bu bilgisayarda bulunamadı. Hesap ekle menüsünden kurabilirsiniz.": "No se encontró {0} en este equipo. Puedes instalarlo desde el menú Añadir cuenta.",
+    "Kurulum bitti, ancak program bulunamadı.": "La instalación terminó, pero no se encontró el programa.",
+    "Kurulum tamamlanmadı.": "Instalación incompleta.",
+    "Kurulum bir saat içinde bitmedi.": "Tiempo de instalación agotado tras una hora.",
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "No hay una sesión de {0} abierta en este equipo. Añade la cuenta iniciando sesión en el navegador."
   }
 }

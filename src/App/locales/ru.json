@@ -101,8 +101,6 @@
     "Hesabı adlandır": "Назвать учётную запись",
     "Ad": "Имя",
     "Kaydet": "Сохранить",
-    "Bu bilgisayarda kurulu değil": "На компьютере не установлено",
-    "Kurulu değil, kurulum sayfasını açar": "Откроется страница установки",
     "{0} hesabı ekle": "Добавить аккаунт {0}",
     "Bu bilgisayardaki oturumu kullan": "Использовать текущий сеанс компьютера",
     "Zaten giriş yapılmışsa hemen eklenir": "При активном сеансе добавление будет мгновенным",
@@ -434,7 +432,6 @@
     "Giriş 10 dakika içinde tamamlanmadı.": "Время входа истекло через 10 минут.",
     "Bu bilgisayardaki mevcut oturum zaten ekli.": "Сеанс компьютера уже подключён.",
     "{0} aynı anda yalnızca bir oturum destekliyor.": "{0} поддерживает только один сеанс.",
-    "{0} bu bilgisayarda bulunamadı. Önce kurun: {1}": "{0} не найден. Установите: {1}",
     "Hesap bulunamadı.": "Аккаунт не найден.",
     "Planın önerdiği ajan yerine, kota ve yük nedeniyle.": "Из-за квоты и нагрузки выбран другой агент.",
     "Kota ve yüke göre en uygunu.": "Оптимальный выбор по квоте и нагрузке.",
@@ -550,7 +547,6 @@
     "Proje dosyalarını okuyor": "Читает файлы проекта",
     "Büyük": "Большой",
     "Küçük": "Маленький",
-    "{0} bu bilgisayarda bulunamadı. Kurulum: {1}": "{0} не найден. Установка: {1}",
     "Ajan beklenen biçimde yanıt vermedi:": "Неожиданный формат ответа агента:",
     "Saat geçersiz.": "Неверное время.",
     "Ne yapılacağını yazın.": "Опишите задачу.",
@@ -626,6 +622,17 @@
     "Sohbet": "Чат",
     "Ajanı seçerek adımlarını görün.": "Выберите агента для просмотра действий.",
     "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "Больше усилий может расходовать больше квоты. Настройте задачи отдельно в плане.",
-    "Panel genişliği": "Ширина панели"
+    "Panel genişliği": "Ширина панели",
+    "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "На компьютере не установлено. Нажмите, чтобы установить.",
+    "Kuruluyor": "Устанавливается",
+    "{0} kuruluyor": "Установка {0}",
+    "{0} kurulamadı": "Не удалось установить {0}",
+    "Bağlantınıza göre birkaç dakika sürebilir. Bitince giriş adımına geçilir.": "Это может занять несколько минут в зависимости от соединения. Затем откроется вход.",
+    "{0} MB indirildi": "Загружено {0} МБ",
+    "{0} bu bilgisayarda bulunamadı. Hesap ekle menüsünden kurabilirsiniz.": "{0} не найден на компьютере. Установите его через меню «Добавить аккаунт».",
+    "Kurulum bitti, ancak program bulunamadı.": "Установка завершена, но программа не найдена.",
+    "Kurulum tamamlanmadı.": "Установка не завершена.",
+    "Kurulum bir saat içinde bitmedi.": "Время установки истекло через час.",
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "На этом компьютере нет активного входа в {0}. Добавьте аккаунт, войдя через браузер."
   }
 }

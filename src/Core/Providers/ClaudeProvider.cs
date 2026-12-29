@@ -9,7 +9,7 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
     public string Id => "claude";
     public string Name => "Claude Code";
     public bool MultipleAccounts => true;
-    public string InstallUrl => "https://code.claude.com/docs/en/setup";
+    public string? InstallScript => "https://claude.ai/install.ps1";
     public IReadOnlyList<string> LoginArgs => ["auth", "login"];
     public IReadOnlyList<string> LogoutArgs => ["auth", "logout"];
 
@@ -17,7 +17,29 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var npm = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
-        return Cli.Find(s, Id, "claude.exe", Path.Combine(home, ".local", "bin", "claude.exe"), npm);
+        return Cli.Find(s, Id, "claude.exe", Path.Combine(home, ".local", "bin", "claude.exe"), npm, FromDesktopApp(DesktopFolders()));
+    }
+
+    /// <summary>Where the Claude desktop app keeps its own copy of Claude Code: the Store package, its older location and the classic installer.</summary>
+    static IEnumerable<string> DesktopFolders()
+    {
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        static IEnumerable<string> Sub(string dir, string pattern) => Directory.Exists(dir) ? Directory.EnumerateDirectories(dir, pattern) : [];
+        return [.. Sub(Path.Combine(local, "Claude-Data"), "claude_*").Select(d => Path.Combine(d, "claude-code")),
+            .. Sub(Path.Combine(local, "Packages"), "Claude_*").Select(d => Path.Combine(d, "LocalCache", "Roaming", "Claude", "claude-code")),
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Claude", "claude-code")];
+    }
+
+    /// <summary>The newest copy. Each update gets a new folder (version, then sometimes a build id), so the path is looked up on every use.</summary>
+    public static string? FromDesktopApp(IEnumerable<string> folders)
+    {
+        try
+        {
+            var deep = new EnumerationOptions { RecurseSubdirectories = true, MaxRecursionDepth = 2, IgnoreInaccessible = true };
+            return folders.Where(Directory.Exists).SelectMany(d => new DirectoryInfo(d).EnumerateFiles("claude.exe", deep))
+                .OrderByDescending(f => f.LastWriteTimeUtc).FirstOrDefault()?.FullName;
+        }
+        catch (IOException) { return null; } // The app is replacing its copy right now.
     }
 
     public Dictionary<string, string> Env(Account a) => a.Home is null ? [] : new() { ["CLAUDE_CONFIG_DIR"] = a.Home };

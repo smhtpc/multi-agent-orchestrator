@@ -65,7 +65,9 @@ public interface IProvider
     string Name { get; }
     /// <summary>False when the CLI has no way to keep two logins apart.</summary>
     bool MultipleAccounts { get; }
-    string InstallUrl { get; }
+    /// <summary>The provider's official PowerShell install script. Null when there is nothing to install.</summary>
+    string? InstallScript { get; }
+    Dictionary<string, string> InstallEnv => [];
     string? FindExecutable(Settings settings);
     IReadOnlyList<string> LoginArgs { get; }
     IReadOnlyList<string> LogoutArgs { get; }
@@ -97,5 +99,5 @@ public static class Cli
     }
 
     public static string Require(this IProvider p, Settings s) =>
-        p.FindExecutable(s) ?? throw new FileNotFoundException(I18n.T("{0} bu bilgisayarda bulunamadı. Kurulum: {1}", p.Name, p.InstallUrl));
+        p.FindExecutable(s) ?? throw new FileNotFoundException(I18n.T("{0} bu bilgisayarda bulunamadı. Hesap ekle menüsünden kurabilirsiniz.", p.Name));
 }

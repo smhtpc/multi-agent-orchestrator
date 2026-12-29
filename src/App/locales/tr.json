@@ -101,8 +101,6 @@
     "Hesabı adlandır": "Hesabı adlandır",
     "Ad": "Ad",
     "Kaydet": "Kaydet",
-    "Bu bilgisayarda kurulu değil": "Bu bilgisayarda kurulu değil",
-    "Kurulu değil, kurulum sayfasını açar": "Kurulu değil, kurulum sayfasını açar",
     "{0} hesabı ekle": "{0} hesabı ekle",
     "Bu bilgisayardaki oturumu kullan": "Bu bilgisayardaki oturumu kullan",
     "Zaten giriş yapılmışsa hemen eklenir": "Zaten giriş yapılmışsa hemen eklenir",
@@ -434,7 +432,6 @@
     "Giriş 10 dakika içinde tamamlanmadı.": "Giriş 10 dakika içinde tamamlanmadı.",
     "Bu bilgisayardaki mevcut oturum zaten ekli.": "Bu bilgisayardaki mevcut oturum zaten ekli.",
     "{0} aynı anda yalnızca bir oturum destekliyor.": "{0} aynı anda yalnızca bir oturum destekliyor.",
-    "{0} bu bilgisayarda bulunamadı. Önce kurun: {1}": "{0} bu bilgisayarda bulunamadı. Önce kurun: {1}",
     "Hesap bulunamadı.": "Hesap bulunamadı.",
     "Planın önerdiği ajan yerine, kota ve yük nedeniyle.": "Planın önerdiği ajan yerine, kota ve yük nedeniyle.",
     "Kota ve yüke göre en uygunu.": "Kota ve yüke göre en uygunu.",
@@ -550,7 +547,6 @@
     "Proje dosyalarını okuyor": "Proje dosyalarını okuyor",
     "Büyük": "Büyük",
     "Küçük": "Küçük",
-    "{0} bu bilgisayarda bulunamadı. Kurulum: {1}": "{0} bu bilgisayarda bulunamadı. Kurulum: {1}",
     "Ajan beklenen biçimde yanıt vermedi:": "Ajan beklenen biçimde yanıt vermedi:",
     "Saat geçersiz.": "Saat geçersiz.",
     "Ne yapılacağını yazın.": "Ne yapılacağını yazın.",
@@ -626,6 +622,17 @@
     "Sohbet": "Sohbet",
     "Ajanı seçerek adımlarını görün.": "Ajanı seçerek adımlarını görün.",
     "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.",
-    "Panel genişliği": "Panel genişliği"
+    "Panel genişliği": "Panel genişliği",
+    "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.",
+    "Kuruluyor": "Kuruluyor",
+    "{0} kuruluyor": "{0} kuruluyor",
+    "{0} kurulamadı": "{0} kurulamadı",
+    "Bağlantınıza göre birkaç dakika sürebilir. Bitince giriş adımına geçilir.": "Bağlantınıza göre birkaç dakika sürebilir. Bitince giriş adımına geçilir.",
+    "{0} MB indirildi": "{0} MB indirildi",
+    "{0} bu bilgisayarda bulunamadı. Hesap ekle menüsünden kurabilirsiniz.": "{0} bu bilgisayarda bulunamadı. Hesap ekle menüsünden kurabilirsiniz.",
+    "Kurulum bitti, ancak program bulunamadı.": "Kurulum bitti, ancak program bulunamadı.",
+    "Kurulum tamamlanmadı.": "Kurulum tamamlanmadı.",
+    "Kurulum bir saat içinde bitmedi.": "Kurulum bir saat içinde bitmedi.",
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin."
   }
 }

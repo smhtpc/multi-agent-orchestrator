@@ -303,6 +303,7 @@ function onUi(e) {
   if (m.type === 'accounts') { S.accounts = m.accounts; drawAccounts(); if (!S.conv) drawLog(); drawTop(); }
   if (m.type === 'settings') { S.settings = m.settings; drawTop(); }
   if (m.type === 'models') { S.models[m.provider] = m.catalog; drawLog(); drawTop(); }
+  if (m.type === 'install') return onInstall(m.install);
   if (m.type === 'toast') toast(m.text);
   if (m.type === 'connections') { S.connections = m.connections; if (dlg.open && S.section === 'connections') settingsDialog('connections'); }
   if (m.type === 'schedules') { S.schedules = m.schedules; drawPanel(); }
@@ -369,13 +370,13 @@ function connect() {
 // ---- dialogs ----
 const dlg = $('dlg'), closeBtn = `<button class="icon" data-act="close" aria-label="${L("Kapat")}">${ic('x')}</button>`;
 function dialog(html, handlers, cls) {
-  S.log = null; S.login = null; S.section = null;
+  S.log = null; S.login = null; S.install = null; S.section = null;
   dlg.className = cls ?? ''; dlg.onchange = null;
   dlg.innerHTML = html;
   dlg.onclick = run(async e => { const b = e.target.closest('[data-act]'); if (e.target === dlg) return dlg.close(); if (!b) return; if (b.dataset.act === 'close') return dlg.close(); await handlers[b.dataset.act]?.(b); });
   if (!dlg.open) dlg.showModal();
 }
-dlg.addEventListener('close', () => { S.log = null; S.login = null; S.section = null; });
+dlg.addEventListener('close', () => { S.log = null; S.login = null; S.install = null; S.section = null; });
 function confirmDialog(title, text, label, fn) {
   dialog(`<header><h2>${esc(title)}</h2></header><p class="dim">${esc(text)}</p><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn bad" data-act="ok">${esc(label)}</button></div>`, { async ok() { dlg.close(); await fn(); } });
 }
@@ -386,12 +387,14 @@ function renameAccount(a) {
 }
 
 // Signing in: the CLI opens the browser and waits there; this dialog only follows the account's state.
-const providerChoice = p => p.installed ? `<button class="choice" data-act="provider" data-id="${p.id}">${mark(p.id)}<span>${esc(p.name)}</span>${ic('chev')}</button>`
-  : `<a class="choice" style="color:inherit;text-decoration:none" href="${esc(p.installUrl)}" target="_blank" rel="noopener">${mark(p.id)}<span>${esc(p.name)}</span><span class="sub">${L("Bu bilgisayarda kurulu değil")}</span>${ic('open')}</a>`;
+const installing = p => p.install?.state === 'running';
+const providerSub = p => p.installed ? '' : installing(p) ? L("Kuruluyor") : L("Bu bilgisayarda kurulu değil. Tıklayınca kurulur.");
+const providerChoice = p => `<button class="choice" data-act="provider" data-id="${p.id}">${mark(p.id)}<span>${esc(p.name)}</span>${p.installed ? '' : `<span class="sub">${providerSub(p)}</span>`}${ic(p.installed ? 'chev' : 'plus')}</button>`;
 function addAccount(anchor) {
-  openMenu(anchor, () => S.providers.map(p => ({ mark: p.id, label: p.name, sub: p.installed ? '' : L("Kurulu değil, kurulum sayfasını açar"), act: () => p.installed ? addProvider(p.id) : void window.open(p.installUrl, '_blank', 'noopener') })), 'up');
+  openMenu(anchor, () => S.providers.map(p => ({ mark: p.id, label: p.name, sub: providerSub(p), act: () => addProvider(p.id) })), 'up');
 }
 async function addProvider(provider) {
+  if (!S.providers.find(x => x.id === provider).installed) return installProvider(provider);
   const p = S.providers.find(x => x.id === provider), create = async existing => {
     const id = await api('POST', '/api/accounts', { provider, label: null, existing });
     if (!existing) loginDialog(id); else dlg.close();
@@ -399,7 +402,33 @@ async function addProvider(provider) {
   if (S.accounts.some(a => a.provider === provider && !a.home)) return create(false);
   dialog(`<header><h2>${esc(L("{0} hesabı ekle", p.name))}</h2>${closeBtn}</header>
     <button class="choice" data-act="existing">${ic('user')}<span>${L("Bu bilgisayardaki oturumu kullan")}</span><span class="sub">${L("Zaten giriş yapılmışsa hemen eklenir")}</span></button>
-    <button class="choice" data-act="login">${ic('login')}<span>${L("Başka bir hesapla giriş yap")}</span><span class="sub">${esc(L("Tarayıcıda {0} giriş sayfası açılır", p.name))}</span></button>`, { existing: () => create(true), login: () => create(false) });
+    <button class="choice" data-act="login">${ic('login')}<span>${L("Başka bir hesapla giriş yap")}</span><span class="sub">${esc(L("Tarayıcıda {0} giriş sayfası açılır", p.name))}</span></button>`, {
+    // The page behind an open dialog is dimmed, so a refusal is shown on the choice itself.
+    async existing(b) { try { await create(true); } catch (x) { const t = b.querySelector('.sub'); t.style.color = 'var(--bad)'; t.textContent = x.message; } }, login: () => create(false),
+  });
+}
+// The server runs the provider's own installer. Closing this dialog leaves it running; when it ends here, sign-in follows.
+async function installProvider(id) {
+  const start = () => api('POST', `/api/providers/${id}/install`);
+  if (!installing(S.providers.find(p => p.id === id))) await start();
+  dialog('<div class="login"></div>', {
+    async cancel() { dlg.close(); await api('POST', `/api/providers/${id}/cancel-install`); },
+    retry: start,
+  });
+  S.install = id; drawInstall();
+}
+function drawInstall() {
+  const p = S.providers.find(x => x.id === S.install), box = dlg.open && dlg.querySelector('.login'); if (!p || !box) return;
+  const i = p.install;
+  box.innerHTML = i?.state === 'error' ? `<div class="big" style="color:var(--bad)">${ic('x')}</div><h2>${esc(L("{0} kurulamadı", p.name))}</h2><p class="dim" dir="auto">${esc(i.error)}</p><div class="acts"><button class="btn" data-act="close">${L("Kapat")}</button><button class="btn main" data-act="retry">${L("Yeniden dene")}</button></div>`
+    : `<div class="big" data-p="${esc(p.id)}"><span class="spin"></span></div><h2>${esc(L("{0} kuruluyor", p.name))}</h2><p class="dim">${L("Bağlantınıza göre birkaç dakika sürebilir. Bitince giriş adımına geçilir.")}</p><p class="dim small">${i?.megabytes ? L("{0} MB indirildi", i.megabytes) : '&nbsp;'}</p><div class="acts"><button class="btn" data-act="cancel">${L("Vazgeç")}</button></div>`;
+}
+async function onInstall(i) {
+  const p = S.providers.find(x => x.id === i.provider), was = p?.install?.state; if (!p) return;
+  p.install = i;
+  if (i.state === 'done') { const next = S.install === i.provider && dlg.open; await load(); if (next) await addProvider(i.provider); return; }
+  if (S.install === i.provider) drawInstall();
+  if (was !== i.state && !S.conv) drawHello();
 }
 async function startLogin(id) { await api('POST', `/api/accounts/${id}/login`); loginDialog(id); }
 function loginDialog(id) {
@@ -454,7 +483,7 @@ function settingsDialog(tab = 'general') {
       level('maxPerProvider', L("Aynı araçtan çalışan ajan"), L("Yukarıdaki sayının içinde, örneğin en çok kaç Claude Code çalışsın."), [, ...[1, 2, 3, 4, 5, 6].map(n => `${L("En çok")} ${n} ${L("ajan")}`)]) +
       (Object.keys(ADVISED).some(k => s[k] !== ADVISED[k]) ? `<div class="acts" style="justify-content:flex-start;margin-top:14px"><button class="textlink" data-act="advised">${L("Önerilen ayarlara dön")}</button></div>` : '') +
       S.providers.filter(p => !p.installed || s.cliPath[p.id]).map(p => line(p.name, p.installed ? L("Seçtiğiniz program kullanılıyor.") : L("Bu bilgisayarda bulunamadı."), p.installed ? `<button class="btn" data-act="unpick" data-id="${p.id}">${L("Seçimi kaldır")}</button>`
-        : `<div class="row"><a class="btn" href="${esc(p.installUrl)}" target="_blank" rel="noopener">${L("Kur")}</a><button class="btn" data-act="pick" data-id="${p.id}">${L("Dosyayı seç")}</button></div>`)).join(''),
+        : `<div class="row"><button class="btn" data-act="install" data-id="${p.id}">${L("Kur")}</button><button class="btn" data-act="pick" data-id="${p.id}">${L("Dosyayı seç")}</button></div>`)).join(''),
   };
   dialog(`<div class="setnav" role="tablist"><h2>${L("Ayarlar")}</h2>${Object.entries(SECTIONS).map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div><div class="setbody"><header><h2>${SECTIONS[tab]}</h2>${closeBtn}</header>${body[tab]()}</div>`, {
     tab: b => settingsDialog(b.dataset.k),
@@ -462,6 +491,7 @@ function settingsDialog(tab = 'general') {
     async scanConn() { await api('POST', '/api/connections/refresh'); },
     delConn: b => { const c = S.connections.find(c => c.id === b.closest('.conn').dataset.id); confirmDialog(L("{0} kaldırılsın mı?", c.name), L("Ajanlar bu bağlantıyı artık kullanamaz."), L("Kaldır"), async () => { await api('DELETE', '/api/connections/' + encodeURIComponent(c.id)); settingsDialog('connections'); }); },
     async advised() { await api('PUT', '/api/settings', { ...S.settings, ...ADVISED }); await load(); settingsDialog('team'); },
+    install: b => installProvider(b.dataset.id),
     async pick(b) { await api('POST', `/api/providers/${b.dataset.id}/pick`); await load(); settingsDialog('team'); },
     async unpick(b) { const n = structuredClone(S.settings); delete n.cliPath[b.dataset.id]; await api('PUT', '/api/settings', n); await load(); settingsDialog('team'); },
   }, 'set');

@@ -51,10 +51,11 @@ public static class Processes
 
     /// <summary>Runs to completion, handing over each stdout line. Cancellation kills the process tree.
     /// With <paramref name="keepOpen"/>, stdin stays open after the input and the caller closes it.</summary>
-    public static async Task<(int Code, string Error)> RunAsync(ProcessStartInfo psi, string? input, Action<string> onLine, CancellationToken ct, Action<StreamWriter>? keepOpen = null)
+    public static async Task<(int Code, string Error)> RunAsync(ProcessStartInfo psi, string? input, Action<string> onLine, CancellationToken ct, Action<StreamWriter>? keepOpen = null, Action<Process>? started = null)
     {
         ct.ThrowIfCancellationRequested();
         using var p = Start(psi);
+        started?.Invoke(p);
         using var reg = ct.Register(() => Kill(p));
         var err = new StringBuilder();
         var errTask = Task.Run(async () =>
