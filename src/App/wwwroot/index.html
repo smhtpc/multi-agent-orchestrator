@@ -23,8 +23,9 @@
   <div id="log" tabindex="0"><div id="msgs" aria-live="polite"></div><div id="live" role="status" hidden></div></div>
   <div id="hello"></div>
   <form id="composer">
+    <div id="attached" hidden></div>
     <textarea dir="auto" id="input" rows="1" aria-label="Mesaj"></textarea>
-    <div class="row"><button type="button" id="folder" class="quiet"></button><button type="button" id="mode" class="quiet"></button><button type="button" id="effortBtn" class="quiet"></button><span class="grow"></span><button type="button" id="resume" class="btn small" hidden>Devam et</button><button type="button" id="stop" class="round stop" data-tip="Durdur" aria-label="Durdur" hidden></button><button id="send" class="round" data-tip="Gönder" aria-label="Gönder"></button></div>
+    <div class="row"><button type="button" id="attach" class="icon" data-tip="Resim ya da dosya ekle" aria-label="Resim ya da dosya ekle"></button><input type="file" id="filePick" multiple hidden><button type="button" id="folder" class="quiet"></button><button type="button" id="mode" class="quiet"></button><button type="button" id="effortBtn" class="quiet"></button><span class="grow"></span><button type="button" id="resume" class="btn small" hidden>Devam et</button><button type="button" id="stop" class="round stop" data-tip="Durdur" aria-label="Durdur" hidden></button><button id="send" class="round" data-tip="Gönder" aria-label="Gönder"></button></div>
   </form>
 </main>
 <aside id="panel" aria-label="Proje paneli">
@@ -37,11 +38,13 @@
 </aside>
 <div id="menu" popover role="menu"></div>
 <dialog id="dlg"></dialog>
+<div id="drop" hidden><span>Eklemek için bırakın</span></div>
 <div id="tip" role="tooltip" hidden></div>
 <div id="toast" role="alert" hidden></div>
 <script src="language.js"></script>
 <script src="i18n.js"></script>
 <script src="app.js"></script>
+<script src="attach.js"></script>
 <script src="panel.js"></script>
 </body>
 </html>

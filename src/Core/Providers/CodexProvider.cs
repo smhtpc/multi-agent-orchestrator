@@ -91,6 +91,9 @@ public class CodexProvider(string scratchDir) : IProvider
         return new(models, tiers);
     }
 
+    static JsonArray Input(string text, string? files) => new([new JsonObject { ["type"] = "text", ["text"] = text, ["text_elements"] = new JsonArray() },
+        .. Attachments.Pictures(files, text).Select(p => new JsonObject { ["type"] = "localImage", ["path"] = p })]);
+
     public async Task<AgentResult> RunAsync(AgentRequest r, CancellationToken ct)
     {
         await using var c = await ConnectAsync(r.Account, r.Settings, r.Cwd, ct);
@@ -124,7 +127,7 @@ public class CodexProvider(string scratchDir) : IProvider
             var turn = new JsonObject
             {
                 ["threadId"] = session,
-                ["input"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = r.Prompt, ["text_elements"] = new JsonArray() }),
+                ["input"] = Input(r.Prompt, r.Files),
                 ["outputSchema"] = JsonNode.Parse(r.Schema),
                 ["sandboxPolicy"] = write
                     ? new JsonObject { ["type"] = "workspaceWrite", ["writableRoots"] = new JsonArray(), ["networkAccess"] = r.Settings.CodexNetwork,
@@ -170,7 +173,7 @@ public class CodexProvider(string scratchDir) : IProvider
                 if (done.Task.IsCompleted) return false;
                 try
                 {
-                    await c.CallAsync("turn/steer", new { threadId = session, expectedTurnId = turnId, input = new[] { new { type = "text", text = message, text_elements = Array.Empty<object>() } } });
+                    await c.CallAsync("turn/steer", new { threadId = session, expectedTurnId = turnId, input = Input(message, r.Files) });
                     return true;
                 }
                 catch (Exception e) when (e is RpcException or IOException or OperationCanceledException) { return false; }

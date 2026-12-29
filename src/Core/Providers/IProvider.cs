@@ -31,6 +31,8 @@ public record AgentRequest(Account Account, string Cwd, string Prompt, string Sc
     public string? Model { get; init; }
     public string? Effort { get; init; }
     public string? ResumeId { get; init; }
+    /// <summary>The files that the user added to the conversation. Outside the project, so the agent needs leave to read them.</summary>
+    public string? Files { get; init; }
     public Action<Activity>? OnActivity { get; init; }
     public Action<Quota>? OnQuota { get; init; }
     public Steering? Steering { get; init; }

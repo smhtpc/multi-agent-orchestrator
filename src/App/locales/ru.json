@@ -653,6 +653,14 @@
     "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "В списке: {0}. Чтобы добавить другую учётную запись, сначала переключитесь на неё в браузере.",
     "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "Не используется в задачах. Нажмите, чтобы изменить.",
     "Çalışmalarda {0} kullanılıyor.": "В задачах используется {0}.",
-    "Bunu kullan": "Использовать эту"
+    "Bunu kullan": "Использовать эту",
+    "Bir dosya en çok {0} MB olabilir.": "Размер файла не должен превышать {0} МБ.",
+    "Bir mesaja en çok {0} dosya eklenebilir.": "К сообщению можно добавить не более {0} файлов.",
+    "Eklemek için bırakın": "Отпустите, чтобы добавить",
+    "Eklenen dosya bulunamadı. Yeniden ekleyin.": "Добавленный файл не найден. Добавьте его снова.",
+    "Resim ya da dosya ekle": "Добавить изображение или файл",
+    "resim": "изображение",
+    "{0} ekini kaldır": "Убрать {0}",
+    "{0} eklenemedi.": "Не удалось добавить {0}."
   }
 }

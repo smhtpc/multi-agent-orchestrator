@@ -13,6 +13,7 @@ const PATHS = {
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20c.8-3.600 3.800-5.500 7.500-5.500s6.700 1.900 7.500 5.500', refresh: 'M19.500 12a7.500 7.500 0 1 1-2.200-5.300L20 9.300M20 4.500v4.800h-4.800', trash: 'M5 7h14M10 7V4.500h4V7M6.500 7l.8 12.500h9.400L17.500 7M10.200 10.500v5.500M13.800 10.500v5.500', pen: 'M4.500 19.500l1-4L16 5l3 3L8.500 18.500z', login: 'M13 4.500h5A1.500 1.500 0 0 1 19.500 6v12a1.500 1.500 0 0 1-1.500 1.500h-5M4 12h11M11 8l4 4-4 4',
   list: 'M8.500 6.500H20M8.500 12H20M8.500 17.500H20M4.200 6.500h.1M4.200 12h.1M4.200 17.500h.1', undo: 'M8.500 5L4.500 9l4 4M5 9h9a5.500 5.500 0 0 1 0 11h-3', redo: 'M15.500 5l4 4-4 4M19 9h-9a5.500 5.500 0 0 0 0 11h3', dots: 'M5.500 12h.1M12 12h.1M18.500 12h.1', open: 'M13.500 4.500h6v6M19.500 4.500L11 13M17 13.500V18a1.500 1.500 0 0 1-1.500 1.500H6A1.500 1.500 0 0 1 4.500 18V8.500A1.500 1.500 0 0 1 6 7h4.500',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400', moon: 'M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z',
+  clip: 'M19 11.500l-7.300 7.300a4.500 4.500 0 0 1-6.400-6.400l7.800-7.800a3 3 0 0 1 4.300 4.300l-7.800 7.800a1.500 1.500 0 0 1-2.200-2.200l7-7',
   team: 'M9 11.500a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM3 19c.6-3 3-4.700 6-4.700s5.400 1.700 6 4.700M16 5.400a3.200 3.200 0 0 1 0 5.900M18 14.700c1.600.7 2.700 2.200 3 4.300', bolt: 'M13 3.500L5.500 13.500H12l-1 7 7.500-10H12z', circle: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', clock: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 7.500V12l3 2', ask: 'M9 9.300a3 3 0 1 1 4.300 2.700c-.9.500-1.300 1-1.300 2M12 17.500v.1', dash: 'M7 12h10',
   file: 'M13.500 4H7.500A1.500 1.500 0 0 0 6 5.500v13A1.500 1.500 0 0 0 7.500 20h9a1.500 1.500 0 0 0 1.500-1.500V8.500zM13.500 4v4.500H18', book: 'M12 6.500C10 5 7.500 4.700 4 5v13c3.500-.3 6 0 8 1.500 2-1.500 4.500-1.800 8-1.500V5c-3.500-.3-6 0-8 1.500zM12 6.500v13', star: 'M12 4l2.400 5 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.700 9.600 9z', office: 'M3 8l9-5 9 5-9 5zM3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5v4', search: 'M10.800 17a6.200 6.200 0 1 0 0-12.400 6.200 6.200 0 0 0 0 12.400zM15.500 15.500L20 20', wide: 'M14 4.500h5.500V10M19.500 4.500L13.500 10.500M10 19.500H4.500V14M4.500 19.500l6-6', narrow: 'M19.500 10H14V4.500M14 10l5.500-5.500M4.500 14H10v5.500M10 14l-5.500 5.500', pin: 'M9 4h6l-.8 6 3.300 3.500h-11L9.800 10zM12 13.500V20', play: 'M8 5.500v13l10-6.500z', plug: 'M9 4v5M15 4v5M6.500 9h11v2.500a5.500 5.500 0 0 1-11 0zM12 17v3.500',
   claude: 'M12 3.500v17M3.500 12h17M6 6l12 12M18 6L6 18', codex: 'M8.5 14.02V6.4l5.1-2.95a5.4 5.4 0 0 1 7.48 7.19', gemini: 'M12 3c.7 5.300 3.700 8.300 9 9-5.300.7-8.300 3.700-9 9-.7-5.300-3.700-8.300-9-9 5.300-.7 8.300-3.700 9-9z', other: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z',
@@ -236,7 +237,7 @@ function debateHtml(ms, planned) {
 }
 const NOTE = { [L("Uzlaştı")]: L("uzlaştı"), [L("İtirazı var")]: L("itiraz etti"), [L("Düzeltme gerekiyor")]: L("düzeltme istedi"), [L("Açık sorunlar var")]: L("açık sorunlar var"), [L("Plan denetimi")]: L("planı denetledi") };
 function msgHtml(m) {
-  if (m.author === 'user') return `<div class="user"><div>${esc(m.text)}</div></div>`;
+  if (m.author === 'user') return `<div class="user">${filesHtml(m)}${m.text ? `<div>${esc(m.text)}</div>` : ''}</div>`;
   if (m.plan) return planHtml(m);
   if (m.question) return questionHtml(m);
   if (m.kind === 'notice') return `<div class="notice">${md(m.text)}</div>`;
@@ -288,7 +289,7 @@ function drawTop() {
   $('stop').hidden = !on || st === 'approval'; $('mode').hidden = on; $('resume').hidden = st !== 'interrupted'; $('folder').hidden = !p;
   $('folder').innerHTML = ic('folder') + `<span class="clip">${esc(p?.name)}</span>`; $('folder').dataset.tip = p?.path ?? '';
   $('mode').innerHTML = ic(S.mode === 'team' ? 'team' : 'bolt') + MODE[S.mode][0] + ic('down');
-  $('send').disabled = !p || !$('input').value.trim();
+  $('send').disabled = !canSend();
   const activeRun = S.conversations.find(c => c.id === S.conv?.id)?.run;
   const r = S.runs.get(activeRun), asks = S.conv?.messages.filter(m => m.question?.state === 'open').length ?? 0;
   const act = [...S.agents.values()].filter(a => a.runId === activeRun && ['thinking', 'debating', 'coding', 'reviewing'].includes(a.state)).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
@@ -612,6 +613,7 @@ const openLog = b => logDialog(b.dataset.agent, b.dataset.name);
 $('log').onclick = run(async e => {
   const b = e.target.closest('[data-act]'), act = b?.dataset.act; if (!act) return;
   if (act === 'log') return openLog(b);
+  if (act === 'attachment') return openAttachment(b);
   const url = '/api/conversations/' + S.conv.id, box = b.closest('[data-msg]'), m = box && S.conv.messages.find(x => x.id === box.dataset.msg);
   if (act === 'approve' || act === 'reject') await api('POST', url + '/decide', { ok: act === 'approve', feedback: '' });
   if (act === 'choose') {
@@ -642,18 +644,20 @@ $('msgs').addEventListener('click', e => { const d = e.target.closest('summary')
 $('composer').onsubmit = run(async e => {
   e.preventDefault();
   const text = $('input').value.trim(), p = project();
-  if (!text || !p || S.sending) return;
+  if (!canSend() || S.sending) return;
   S.sending = true;
   try {
+    const files = await uploaded();
     if (!S.conv) await openConv(await api('POST', '/api/conversations', { projectId: p.id }));
-    await api('POST', `/api/conversations/${S.conv.id}/messages`, { text, mode: S.mode });
+    await api('POST', `/api/conversations/${S.conv.id}/messages`, { text, mode: S.mode, files });
+    clearAttached(files);
     $('input').value = ''; $('input').style.height = '';
     drawTop(); drawLog(true);
   } finally { S.sending = false; }
 });
 $('composer').onclick = e => { if (e.target === $('composer') || e.target.classList.contains('grow')) $('input').focus(); };
 $('input').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); } };
-$('input').oninput = e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(220, e.target.scrollHeight) + 'px'; $('send').disabled = !project() || !e.target.value.trim(); };
+$('input').oninput = e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(220, e.target.scrollHeight) + 'px'; $('send').disabled = !canSend(); };
 $('stop').onclick = run(() => api('POST', `/api/conversations/${S.conv.id}/stop`));
 $('resume').onclick = run(() => api('POST', `/api/conversations/${S.conv.id}/resume`));
 setInterval(() => { if (!menuFor) drawAccounts(); }, 60000);

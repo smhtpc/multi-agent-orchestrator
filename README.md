@@ -51,6 +51,7 @@ Plan her görev için bir seviye (hafif, standart, güçlü) ve efor önerir, ne
 ### Çalışma sürerken
 
 - Mesaj yazabilirsiniz. Tartışma ve planda liderlere, onayda plana, uygulamada çalışan ajana iletilir; gerekirse yeni görev açılır ya da görev iptal edilir. Antigravity CLI çalışırken mesaj alamaz; mesajınız iş bitince ek görev olur.
+- Mesaja resim ve dosya ekleyebilirsiniz: ataş düğmesiyle, Ctrl+V ile ya da sürükleyip bırakarak (mesaj başına 20 dosya, dosya başına 100 MB). Dosyalar bu bilgisayardaki veri klasörüne kopyalanır ve sohbet silinince silinir.
 - Ajanlar yalnızca sizin verebileceğiniz bir karar varsa soru sorar. Soru sohbette görünür, bağımsız görevler sürer, yanıtınızla ajan kaldığı yerden devam eder.
 - *Döküm* bir ajanın talimatını, adımlarını, komut çıktılarını ve token kullanımını gösterir.
 

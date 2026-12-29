@@ -653,6 +653,14 @@
     "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "已列为 {0}。要添加其他账号，请先在浏览器中切换到该账号。",
     "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "未用于任务。点击可更改。",
     "Çalışmalarda {0} kullanılıyor.": "任务正在使用 {0}。",
-    "Bunu kullan": "使用此账号"
+    "Bunu kullan": "使用此账号",
+    "Bir dosya en çok {0} MB olabilir.": "单个文件最大为 {0} MB。",
+    "Bir mesaja en çok {0} dosya eklenebilir.": "每条消息最多可添加 {0} 个文件。",
+    "Eklemek için bırakın": "松开即可添加",
+    "Eklenen dosya bulunamadı. Yeniden ekleyin.": "找不到已添加的文件。请重新添加。",
+    "Resim ya da dosya ekle": "添加图片或文件",
+    "resim": "图片",
+    "{0} ekini kaldır": "移除 {0}",
+    "{0} eklenemedi.": "无法添加 {0}。"
   }
 }

@@ -41,7 +41,7 @@ main{display:flex;flex-direction:column;height:100%;min-height:0}
 #offline{background:var(--bad);color:var(--on);padding:5px 24px;font-size:14px}
 #log{flex:1;overflow:auto;padding:12px 24px 24px;scrollbar-width:thin;scrollbar-color:var(--line) transparent;outline-offset:-3px}
 #msgs>*,#live{max-width:740px;margin:0 auto 24px}
-.user{display:flex;justify-content:flex-end}.user>div{background:var(--soft);border-radius:18px;padding:9px 16px;max-width:82%;white-space:pre-wrap;overflow-wrap:anywhere}
+.user{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.user>div:not(.files){background:var(--soft);border-radius:18px;padding:9px 16px;max-width:82%;white-space:pre-wrap;overflow-wrap:anywhere}
 .by{display:flex;gap:8px;align-items:center;font-size:14px;height:28px}.by b{font-weight:600}.by .icon,.task .icon{opacity:0}.msg:hover .by .icon,.plan:hover>.by .icon,.ask:hover .by .icon,.task:hover .icon,.by .icon:focus-visible,.task .icon:focus-visible{opacity:1}
 .notice{color:var(--dim);font-size:14px}.error{color:var(--bad);overflow-wrap:anywhere}
 .md{overflow-wrap:anywhere}.md>:first-child{margin-top:0}.md>:last-child{margin-bottom:0}.md p,.md ul,.md ol,.md pre{margin:10px 0}.md ul,.md ol{padding-inline-start:22px}.md li{margin:3px 0}.md h4{margin:16px 0 4px;font-size:15px}.md a{color:inherit}
@@ -173,3 +173,13 @@ body:has(.grip:active) iframe{pointer-events:none}
   .officeMode main>.grip{display:none}
   #inspector{height:19vh}
 }
+
+/* Files added to a message */
+#attached,.files{display:flex;flex-wrap:wrap;gap:8px}#attached{margin-bottom:8px;max-height:190px;overflow:auto;padding:5px 5px 0 0}.files{justify-content:flex-end;align-items:flex-end;max-width:82%}
+.att{position:relative;display:inline-flex;align-items:center;gap:7px;max-width:230px;border:1px solid var(--line);border-radius:10px;padding:7px 11px;font-size:13.5px;color:var(--ink)}
+button.att:hover{background:var(--hover)}.att svg{width:16px;height:16px;color:var(--dim)}
+.att.pic{padding:0}.att.pic img{display:block;height:64px;max-width:160px;object-fit:cover;border-radius:9px}.files .att.pic img{height:auto;max-height:180px;max-width:228px;object-fit:contain}
+.att .spin{flex:none}.att.pic .spin{position:absolute;inset:0;margin:auto}
+#attached .att button{position:absolute;top:-6px;inset-inline-end:-6px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--strong);color:var(--on)}#attached .att button svg{width:11px;height:11px;color:inherit;stroke-width:2.4}
+#drop{position:fixed;inset:0;z-index:8;display:grid;place-items:center;background:light-dark(#ffffffd0,#1f1f1fd0);pointer-events:none}#drop span{border:2px dashed var(--dim);border-radius:16px;padding:26px 44px;font-size:17px;background:var(--bg)}
+.shot img{max-width:100%}

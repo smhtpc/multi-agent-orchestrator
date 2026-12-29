@@ -17,7 +17,7 @@ static class Program
     record PatchAccount(string? Label, bool? Active);
     record AddProject(string Path);
     record NewConversation(string ProjectId);
-    record NewMessage(string Text, string? Mode);
+    record NewMessage(string Text, string? Mode, List<string>? Files);
     record NewAnswer(string MessageId, string? Text);
     record EditTask(string Provider, string Tier, string? Model, string Effort);
     record Apply(string MessageId, List<string>? Paths, bool Undo);
@@ -78,6 +78,7 @@ static class Program
         string? openProject = null; // Shown by the window at its next load.
         Dictionary<string, string> oldLook = [];
         Schedules? schedules = null;
+        store.Attachments.Clean();
         var engine = new Engine(store, accounts, feed, ui) { Tools = tools, ProjectChanged = _ => projectsChanged(), ScheduleAdded = s => schedules!.Put(s) };
         var conversations = store.LoadConversations().ToDictionary(c => c.Id);
         foreach (var c in conversations.Values.Where(c => c.Busy))
@@ -261,7 +262,21 @@ static class Program
             store.DeleteConversation(c);
             ui.Publish(new { type = "conversation.removed", id });
         });
-        app.MapPost("/api/conversations/{id}/messages", (string id, NewMessage b) => { var c = Conv(id); engine.Send(c, Proj(c.ProjectId), b.Text, b.Mode ?? "team"); });
+        app.MapPost("/api/conversations/{id}/messages", (string id, NewMessage b) => { var c = Conv(id); engine.Send(c, Proj(c.ProjectId), b.Text, b.Mode ?? "team", files: b.Files); });
+        app.MapPost("/api/attachments", async (HttpContext ctx, string name) =>
+        {
+            ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = Attachments.MaxSize;
+            if (ctx.Request.ContentLength > Attachments.MaxSize) throw new UserError(I18n.T("Bir dosya en çok {0} MB olabilir.", Attachments.MaxSize >> 20));
+            return Results.Text(Json.Write(await store.Attachments.AddAsync(name, ctx.Request.Body, ctx.RequestAborted)), "application/json");
+        });
+        app.MapDelete("/api/attachments/{id}", (string id) => store.Attachments.Discard(id));
+        app.MapGet("/api/attachments/{conversation}/{id}", (string conversation, string id) =>
+            store.Attachments.Find(conversation, id) is { } full && Attachments.IsImage(full) ? Results.File(full, ProjectFiles.Types[Path.GetExtension(full)]) : Results.NotFound());
+        app.MapPost("/api/attachments/{conversation}/{id}/reveal", (string conversation, string id) =>
+        {
+            if (store.Attachments.Find(conversation, id) is not { } full) throw new UserError(I18n.T("Dosya bulunamadı."));
+            Reveal(full);
+        });
         app.MapPost("/api/conversations/{id}/resume", (string id) => { var c = Conv(id); engine.Resume(c, Proj(c.ProjectId)); });
         app.MapPost("/api/conversations/{id}/stop", (string id) => engine.Stop(id));
         app.MapPost("/api/conversations/{id}/decide", (string id, Decision b) => engine.Decide(id, b.Ok, b.Feedback ?? ""));
@@ -292,9 +307,7 @@ static class Program
         app.MapPost("/api/projects/{id}/reveal", (string id, AddProject b) =>
         {
             if (ProjectFiles.Resolve(Proj(id).Path, b.Path) is not { } full || !Path.Exists(full)) throw new UserError(I18n.T("Dosya bulunamadı."));
-            var opened = Windows.WatchExplorer();
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{full}\""))?.Dispose();
-            opened();
+            Reveal(full);
         });
         app.MapGet("/api/projects/{id}/text", (string id, string path) =>
         {
@@ -514,6 +527,13 @@ static class Program
         try { await Task.WhenAll(sources.Select(s => Pump(s.Sub.Reader, s.Prefix))); }
         catch (OperationCanceledException) { }
         finally { foreach (var s in sources) s.Hub.Unsubscribe(s.Sub.Id); }
+    }
+
+    static void Reveal(string file)
+    {
+        var opened = Windows.WatchExplorer();
+        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{file}\""))?.Dispose();
+        opened();
     }
 
     static bool ConfirmQuit(Form? window, bool agents)

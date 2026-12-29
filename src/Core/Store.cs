@@ -9,12 +9,14 @@ public partial class Store
     readonly object _gate = new(), _logGate = new();
     public string Root { get; }
     public string AccountsDir => Path.Combine(Root, "accounts");
+    public Attachments Attachments { get; }
     string LogsDir => Path.Combine(Root, "logs");
     string ConversationsDir => Path.Combine(Root, "conversations");
 
     public Store(string root)
     {
         Root = root;
+        Attachments = new(Path.Combine(root, "attachments"));
         Directory.CreateDirectory(AccountsDir);
         Directory.CreateDirectory(ConversationsDir);
         Directory.CreateDirectory(LogsDir);
@@ -32,6 +34,7 @@ public partial class Store
     public void DeleteConversation(Conversation c)
     {
         File.Delete(ConversationPath(c.Id));
+        try { Directory.Delete(Attachments.Folder(c.Id), true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // A file that is open stays behind.
         foreach (var run in c.Runs.Where(r => IdPattern().IsMatch(r)))
             foreach (var f in Directory.EnumerateFiles(LogsDir, run + "-*.jsonl").ToList()) File.Delete(f);
     }

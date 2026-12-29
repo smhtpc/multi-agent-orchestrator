@@ -139,6 +139,7 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         else args.AddRange(["--permission-mode", r.Settings.Permission == "auto" ? "auto" : "acceptEdits"]);
         if (!string.IsNullOrWhiteSpace(r.Model)) args.AddRange(["--model", r.Model]);
         if (r.Effort != null) args.AddRange(["--effort", r.Effort]);
+        if (r.Files != null) args.AddRange(["--add-dir", r.Files]);
         if (r.ResumeId != null) args.AddRange(["--resume", r.ResumeId]);
         var env = Env(r.Account);
         if (r.Tools is { } tools)

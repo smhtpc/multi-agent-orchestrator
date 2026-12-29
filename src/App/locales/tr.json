@@ -653,6 +653,14 @@
     "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.",
     "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.",
     "Çalışmalarda {0} kullanılıyor.": "Çalışmalarda {0} kullanılıyor.",
-    "Bunu kullan": "Bunu kullan"
+    "Bunu kullan": "Bunu kullan",
+    "Bir dosya en çok {0} MB olabilir.": "Bir dosya en çok {0} MB olabilir.",
+    "Bir mesaja en çok {0} dosya eklenebilir.": "Bir mesaja en çok {0} dosya eklenebilir.",
+    "Eklemek için bırakın": "Eklemek için bırakın",
+    "Eklenen dosya bulunamadı. Yeniden ekleyin.": "Eklenen dosya bulunamadı. Yeniden ekleyin.",
+    "Resim ya da dosya ekle": "Resim ya da dosya ekle",
+    "resim": "resim",
+    "{0} ekini kaldır": "{0} ekini kaldır",
+    "{0} eklenemedi.": "{0} eklenemedi."
   }
 }

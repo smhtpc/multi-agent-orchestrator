@@ -79,19 +79,29 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
 
     // ---- entry points ----
 
-    public void Send(Conversation conv, Project project, string text, string mode, bool auto = false)
+    public void Send(Conversation conv, Project project, string text, string mode, bool auto = false, IReadOnlyCollection<string>? files = null)
     {
         text = text.Trim();
-        if (text.Length == 0) throw new UserError(I18n.T("Mesaj boş."));
+        if (text.Length == 0 && files is not { Count: > 0 }) throw new UserError(I18n.T("Mesaj boş."));
+        if (!_runs.ContainsKey(conv.Id)) CheckStart(project); // Before the files leave the message box.
+        text = store.Attachments.Attach(conv.Id, text, files ?? []);
         if (_runs.TryGetValue(conv.Id, out var live) && Interject(live, text)) return;
         var run = Begin(conv, project);
         run.History = History(conv);
         run.Request = text;
         run.Auto = auto;
-        lock (conv.Gate) if (conv.Messages.Count == 0 && conv.Title == Conversation.NewTitle) conv.Title = ActivityFeed.Trim(text, 60);
-        Post(conv, new ChatMessage { Author = "user", Text = text });
+        lock (conv.Gate) if (conv.Messages.Count == 0 && conv.Title == Conversation.NewTitle) conv.Title = Title(conv, text);
+        Post(conv, FromUser(conv, text));
         Launch(run, () => mode == "quick" ? QuickAsync(run) : TeamAsync(run));
     }
+
+    /// <summary>What the user sees of a text that was put together for the agents.</summary>
+    ChatMessage FromUser(Conversation c, string text)
+    {
+        var (own, files) = store.Attachments.Split(c.Id, text);
+        return new() { Author = "user", Text = own, Files = files.Count > 0 ? files : null };
+    }
+    string Title(Conversation c, string text) => FromUser(c, text) is var m && m.Text != "" ? ActivityFeed.Trim(m.Text, 60) : ActivityFeed.Trim(m.Files![0].Name, 60);
 
     /// <summary>Continues an unfinished plan with the tasks that are not done.</summary>
     public void Resume(Conversation conv, Project project)
@@ -101,7 +111,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         lock (conv.Gate)
         {
             msg = conv.Messages.FindLast(m => m.Plan is { Approved: true });
-            request = conv.Messages.FindLast(m => m.Author == "user")?.Text ?? "";
+            request = conv.Messages.FindLast(m => m.Author == "user") is { } last ? last.Text + store.Attachments.Note(conv.Id, last.Files) : "";
         }
         if (msg?.Plan is null || msg.Plan.Tasks.All(t => t.Finished)) throw new UserError(I18n.T("Devam edilecek bir plan yok."));
         var run = Begin(conv, project);
@@ -119,7 +129,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             if (r.Closed) return false;
             if (r.Phase == "talk" && r.Asked.Count == 1) { r.Asked.Values.First().TrySetResult(text); return true; }
             if (r.Approval is { } a && a.TrySetResult((false, text))) return true; // The planning step shows it in the chat.
-            Post(r.Conv, new ChatMessage { Author = "user", Text = text });
+            Post(r.Conv, FromUser(r.Conv, text));
             if (r.Phase == "build")
             {
                 r.Later.Add(text);
@@ -214,10 +224,16 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         for (var i = 0; i < 50 && !_runs.IsEmpty; i++) await Task.Delay(100);
     }
 
-    Run Begin(Conversation conv, Project project)
+    void CheckStart(Project project)
     {
         if (!Directory.Exists(project.Path)) throw new UserError(I18n.T("Proje klasörü bulunamadı:") + " " + project.Path);
         if (accounts.ActiveReady().Count == 0) throw new UserError(I18n.T("Kullanılabilir hesap yok. Önce Hesap Ekle ile giriş yapın."));
+        if (_busyProjects.ContainsKey(project.Id)) throw new UserError(I18n.T("Bu projede zaten bir çalışma sürüyor."));
+    }
+
+    Run Begin(Conversation conv, Project project)
+    {
+        CheckStart(project);
         if (!_busyProjects.TryAdd(project.Id, 0)) throw new UserError(I18n.T("Bu projede zaten bir çalışma sürüyor."));
         var run = new Run(conv, project);
         _runs[conv.Id] = run;
@@ -299,13 +315,13 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     void Say(Run r, Lead l, string kind, string text, params string[] tags) =>
         Post(r.Conv, new ChatMessage { Author = "agent", Kind = kind, AgentId = l.AgentId, Provider = l.Account.Provider, Name = l.Name, Text = text, Tags = [.. tags.Where(t => t != "")] });
 
-    static string History(Conversation c)
+    string History(Conversation c)
     {
         lock (c.Gate)
             return string.Join("\n", c.Messages.Where(m => m.Kind is "text" or "final" or "question" or "plan" or "review").TakeLast(12).Select(m =>
             {
                 var text = m.Plan is { } p ? $"[plan] {p.Title}: {p.Summary} ({string.Join("; ", p.Tasks.Select(t => $"{t.Title}: {t.Status}"))})" : m.Text;
-                return $"{(m.Author == "user" ? "User" : "Team")}: {(text.Length > 1500 ? text[..1500] + "…" : text)}";
+                return $"{(m.Author == "user" ? "User" : "Team")}: {(text.Length > 1500 ? text[..1500] + "…" : text)}{store.Attachments.Note(c.Id, m.Files)}";
             }));
     }
 
@@ -320,7 +336,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         try
         {
             var a = await answer.Task.WaitAsync(ct);
-            lock (r.Conv.Gate) (m.Question.State, m.Question.Answer) = ("answered", a);
+            lock (r.Conv.Gate) (m.Question.State, m.Question.Answer) = ("answered", FromUser(r.Conv, a) is { Files: { } files } u ? $"{u.Text} ({string.Join(", ", files.Select(f => f.Name))})".Trim() : a);
             return a;
         }
         catch (OperationCanceledException) { lock (r.Conv.Gate) m.Question.State = "closed"; throw; }
@@ -385,7 +401,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             res = await accounts.Providers[a.Provider].RunAsync(new(a, r.Project.Path, prompt, schema, access, S)
             {
-                Model = model, Effort = effort, ResumeId = resume, Steering = steering, Tools = tools, OnActivity = x =>
+                Model = model, Effort = effort, ResumeId = resume, Files = store.Attachments.Folder(r.Conv.Id), Steering = steering, Tools = tools, OnActivity = x =>
                 {
                     if (x.Kind == "model")
                     {
@@ -647,7 +663,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             SetStatus(r.Conv, "running");
             if (ok) { lock (r.Conv.Gate) plan.Approved = true; Post(r.Conv, msg); return msg; }
             if (feedback == "") { Post(r.Conv, new ChatMessage { Kind = "notice", Text = I18n.T("Plan reddedildi.") }); return null; }
-            Post(r.Conv, new ChatMessage { Author = "user", Text = feedback });
+            Post(r.Conv, FromUser(r.Conv, feedback));
             r.Request += "\n\nAdditional instruction from the user on the plan: " + feedback;
             problem = $"The user asked for this change: {feedback}\n\nThe previous plan:\n{Prompts.Render(plan)}";
         }
@@ -941,7 +957,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 lock (r.Conv.Gate)
                 {
                     prompt = session is null
-                        ? Prompts.Work(plan, t, string.Join('\n', plan.Tasks.Where(x => t.DependsOn.Contains(x.Id)).Select(x => $"- [{x.Id}] {x.Title}: {x.Result}")))
+                        ? Prompts.Work(plan, t, string.Join('\n', plan.Tasks.Where(x => t.DependsOn.Contains(x.Id)).Select(x => $"- [{x.Id}] {x.Title}: {x.Result}")), store.Attachments.Note(r.Conv.Id, r.Conv.Messages.SelectMany(m => m.Files ?? [])))
                         : Prompts.Answered(t.Notes.Skip(told));
                     told = t.Notes.Count;
                 }

@@ -269,6 +269,7 @@ public class ChatMessage
     public string? Name { get; set; }
     public string Text { get; set; } = "";
     public List<string> Tags { get; set; } = [];
+    public List<Attachment>? Files { get; set; }
     public Plan? Plan { get; set; }
     public Question? Question { get; set; }
     public ChangeSet? Changes { get; set; }

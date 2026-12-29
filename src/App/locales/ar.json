@@ -653,6 +653,14 @@
     "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "مدرج باسم {0}. لإضافة حساب آخر، انتقل إليه أولًا في المتصفح.",
     "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "غير مستخدم في المهام. انقر للتغيير.",
     "Çalışmalarda {0} kullanılıyor.": "تستخدم المهام {0}.",
-    "Bunu kullan": "استخدام هذا"
+    "Bunu kullan": "استخدام هذا",
+    "Bir dosya en çok {0} MB olabilir.": "يمكن أن يبلغ حجم الملف {0} ميغابايت كحد أقصى.",
+    "Bir mesaja en çok {0} dosya eklenebilir.": "يمكن إضافة {0} ملفًا كحد أقصى إلى الرسالة.",
+    "Eklemek için bırakın": "أفلت للإضافة",
+    "Eklenen dosya bulunamadı. Yeniden ekleyin.": "لم يتم العثور على الملف المضاف. أضفه مرة أخرى.",
+    "Resim ya da dosya ekle": "إضافة صورة أو ملف",
+    "resim": "صورة",
+    "{0} ekini kaldır": "إزالة {0}",
+    "{0} eklenemedi.": "تعذّرت إضافة {0}."
   }
 }

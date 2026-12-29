@@ -653,6 +653,14 @@
     "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "In der Liste als {0}. Für ein anderes Konto zuerst im Browser dorthin wechseln.",
     "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "Wird nicht für Aufgaben genutzt. Zum Ändern klicken.",
     "Çalışmalarda {0} kullanılıyor.": "Aufgaben nutzen {0}.",
-    "Bunu kullan": "Dieses nutzen"
+    "Bunu kullan": "Dieses nutzen",
+    "Bir dosya en çok {0} MB olabilir.": "Eine Datei darf höchstens {0} MB groß sein.",
+    "Bir mesaja en çok {0} dosya eklenebilir.": "Einer Nachricht können höchstens {0} Dateien hinzugefügt werden.",
+    "Eklemek için bırakın": "Zum Hinzufügen ablegen",
+    "Eklenen dosya bulunamadı. Yeniden ekleyin.": "Die hinzugefügte Datei wurde nicht gefunden. Fügen Sie sie erneut hinzu.",
+    "Resim ya da dosya ekle": "Bild oder Datei hinzufügen",
+    "resim": "Bild",
+    "{0} ekini kaldır": "{0} entfernen",
+    "{0} eklenemedi.": "{0} konnte nicht hinzugefügt werden."
   }
 }

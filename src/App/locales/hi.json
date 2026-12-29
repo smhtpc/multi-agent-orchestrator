@@ -653,6 +653,14 @@
     "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "यह {0} नाम से सूची में है। दूसरा खाता जोड़ने के लिए पहले ब्राउज़र में उस पर जाएँ।",
     "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "कार्यों में उपयोग नहीं हो रहा। बदलने के लिए क्लिक करें।",
     "Çalışmalarda {0} kullanılıyor.": "कार्यों में {0} उपयोग हो रहा है।",
-    "Bunu kullan": "इसे उपयोग करें"
+    "Bunu kullan": "इसे उपयोग करें",
+    "Bir dosya en çok {0} MB olabilir.": "एक फ़ाइल अधिकतम {0} MB की हो सकती है।",
+    "Bir mesaja en çok {0} dosya eklenebilir.": "एक संदेश में अधिकतम {0} फ़ाइलें जोड़ी जा सकती हैं।",
+    "Eklemek için bırakın": "जोड़ने के लिए छोड़ें",
+    "Eklenen dosya bulunamadı. Yeniden ekleyin.": "जोड़ी गई फ़ाइल नहीं मिली। उसे फिर से जोड़ें।",
+    "Resim ya da dosya ekle": "चित्र या फ़ाइल जोड़ें",
+    "resim": "चित्र",
+    "{0} ekini kaldır": "{0} हटाएँ",
+    "{0} eklenemedi.": "{0} जोड़ा नहीं जा सका।"
   }
 }
