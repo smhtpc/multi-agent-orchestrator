@@ -693,6 +693,26 @@
     "{0} yanıtlıyor": "{0} is answering",
     "Çalışan ajanlara da acele etmeleri söylendi.": "Working agents were told to hurry too.",
     "ŞAK!": "CRACK!",
-    "Şaklatınca hızlı mod açılır": "Cracking it turns on fast mode"
+    "Şaklatınca hızlı mod açılır": "Cracking it turns on fast mode",
+    "Dosyada": "In a file",
+    "Veritabanında": "In a database",
+    "Ya da kendi yanıtınızı yazın": "Or write your own answer",
+    "**{0}** programını ekranınızda açıp kullanmak istiyor. Program sizin kullanıcınızla, korumalı alanın dışında çalışır. Ajan yalnızca bu programın pencerelerini görür; saydam bir pencerede arkasındaki kısım da görünür. Fareniz gerekirse önce durmanızı bekler, siz oynatınca bırakır.\n\n```\n{1}\n```": "Wants to open and use **{0}** on your screen. The program runs as your user, outside the sandbox. The agent sees only this program's windows; through a transparent window, what lies behind it is visible too. If it needs your mouse, it waits until you pause and lets go when you move it.\n\n```\n{1}\n```",
+    "Ajanlar program kullanabilsin": "Agents can use programs",
+    "Bir ajan fareyi ya da klavyeyi kullanıyor. Durdurmak için fareyi oynatın.": "An agent is using the mouse or keyboard. Move the mouse to stop it.",
+    "Bu iş boyunca izin ver": "Allow for this job",
+    "Eklemek istediğinizi yazın": "Add anything else",
+    "Ekranınızda program açar, pencereye bakar ve kullanır. Her program için izin ister. Fareyi siz durunca alır, oynatınca bırakır.": "They open programs on your screen, look at the window and use it. They ask permission for each program. They take the mouse when you pause and let go when you move it.",
+    "Hangi dışa aktarma biçimleri olsun?": "Which export formats should there be?",
+    "Kurulum gerekmez, tek kullanıcı için yeterli.": "Needs no setup, enough for one user.",
+    "Pencereye baktı:": "Looked at window:",
+    "Pencereyi kapattı:": "Closed window:",
+    "Program açtı:": "Opened program:",
+    "Programda sürükledi:": "Dragged in program:",
+    "Programda tıkladı:": "Clicked in program:",
+    "Programda yazdı:": "Typed in program:",
+    "{0} programında {1} kullanılacak ({2}).": "{1} will be used in {0} ({2}).",
+    "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "Faster with many records and several users.",
+    "Önce seçin ya da yazın.": "Pick or write something first."
   }
 }

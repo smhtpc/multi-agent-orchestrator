@@ -215,14 +215,16 @@ function taskHtml(t, edit) {
     <div class="body"><p>${esc(t.result || t.instructions)}</p>${t.result ? line(L("Talimat:"), t.instructions) : ''}${t.warning ? `<p class="warnt">${esc(t.warning)}</p>` : ''}${line(L("Model ve efor:"), t.why)}${line(L("Ajan:"), t.assignReason)}${line(L("Sonradan gelen:"), (t.notes ?? []).join(' '))}
     ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
 }
+const picked = new Map(); // Ticked options of open questions; the chat is redrawn while the user thinks.
 function questionHtml(m) {
   const q = m.question, open = q.state === 'open';
   if (q.choices) return `<div class="ask" data-msg="${m.id}">${byLine(m, (open ? L("soruyor") : L("sordu")) + (q.taskTitle ? ': ' + esc(q.taskTitle) : ''))}${md(m.text)}
     ${open ? `<div class="acts">${q.choices.map((c, i) => `<button class="btn ${i ? '' : 'main'}" data-act="choose" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>`
       : `<p class="why">${q.state === 'answered' ? (L("Yanıtınız:") + " ") + esc(q.choices.find(c => c.id === q.answer)?.label ?? q.answer) : L("Çalışma durduğu için yanıtlanmadı.")}</p>`}</div>`;
   return `<div class="ask" data-msg="${m.id}">${byLine(m, (open ? L("soruyor") : L("sordu")) + (q.taskTitle ? ': ' + esc(q.taskTitle) : ''))}${md(m.text)}
-    ${open ? `<div class="in"><textarea dir="auto" rows="1" data-draft="${m.id}" aria-label="${L("Yanıtınız")}" placeholder="${L("Yanıtınız")}"></textarea><button class="btn main" data-act="answer">${L("Yanıtla")}</button></div><div class="acts" style="margin-top:8px"><button class="textlink" data-act="decide">${L("Kararı ajana bırak")}</button></div>`
-      : `<p class="why">${q.state === 'answered' ? (q.answer ? (L("Yanıtınız:") + " ") + esc(q.answer) : L("Kararı ajana bıraktınız.")) : L("Çalışma durduğu için yanıtlanmadı.")}</p>`}</div>`;
+    ${open && q.options ? `<div class="options">${q.options.map((o, i) => { const text = `<span dir="auto">${esc(o.label)}${o.description ? `<small>${esc(o.description)}</small>` : ''}</span>`; return q.multiple ? `<label class="option"><input type="checkbox" data-i="${i}" ${picked.get(m.id)?.has(i) ? 'checked' : ''}>${text}</label>` : `<button class="option" data-act="option" data-i="${i}"><i>${i + 1}</i>${text}</button>`; }).join('')}</div>` : ''}
+    ${open ? `<div class="in"><textarea dir="auto" rows="1" data-draft="${m.id}" aria-label="${L("Yanıtınız")}" placeholder="${q.multiple ? L("Eklemek istediğinizi yazın") : q.options ? L("Ya da kendi yanıtınızı yazın") : L("Yanıtınız")}"></textarea><button class="btn main" data-act="answer">${L("Yanıtla")}</button></div><div class="acts" style="margin-top:8px"><button class="textlink" data-act="decide">${L("Kararı ajana bırak")}</button></div>`
+      : `<p class="why">${q.state === 'answered' ? (q.answer ? (L("Yanıtınız:") + " ") + esc(q.answer.split('\n').join(', ')) : L("Kararı ajana bıraktınız.")) : L("Çalışma durduğu için yanıtlanmadı.")}</p>`}</div>`;
 }
 function changesHtml(m) {
   const fs = m.changes.files, undone = fs.filter(f => f.undone).length, sum = k => fs.reduce((n, f) => n + (f[k] ?? 0), 0), off = busy() ? 'disabled' : '';
@@ -522,6 +524,7 @@ function settingsDialog(tab = 'general') {
       line(L("Planı önce bana göster"), L("Kapalıysa ajanlar planı onayınızı beklemeden uygular."), sw('approvePlan', L("Planı önce bana göster"))) +
       line(L("Hızlı mod"), FAST(), sw('fast', L("Hızlı mod"))) +
       line(L("Komut çalıştırma"), L("Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler."), sel('permission', L("Komut çalıştırma"), [['auto', L("Otomatik")], ['edits', L("Sınırlı")]], s.permission)) +
+      line(L("Ajanlar program kullanabilsin"), L("Ekranınızda program açar, pencereye bakar ve kullanır. Her program için izin ister. Fareyi siz durunca alır, oynatınca bırakır."), sw('desktop', L("Ajanlar program kullanabilsin"))) +
       line(L("ChatGPT internete erişebilsin"), L("Paket kurması gereken işlerde açın."), sw('codexNetwork', L("ChatGPT internete erişebilsin"))),
     connections: () => `<p class="small dim" style="margin:6px 0 4px">${L("Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.")}</p>` +
       S.connections.map(c => {
@@ -695,9 +698,11 @@ $('log').onclick = run(async e => {
     if (b.dataset.id === 'show') return void await api('POST', '/api/browser/show');
     await api('POST', url + '/answer', { messageId: m.id, text: b.dataset.id });
   }
+  if (act === 'option') { for (const o of box.querySelectorAll('.option')) o.disabled = true; try { await api('POST', url + '/answer', { messageId: m.id, text: m.question.options[b.dataset.i].label }); } catch (x) { for (const o of box.querySelectorAll('.option')) o.disabled = false; throw x; } }
   if (act === 'answer' || act === 'decide') {
-    const t = box.querySelector('textarea'), text = act === 'answer' ? t.value.trim() : '';
-    if (act === 'answer' && !text) { t.focus(); return toast(L("Önce yanıtınızı yazın.")); }
+    const t = box.querySelector('textarea'), ticks = [...box.querySelectorAll('.option input:checked')].map(x => m.question.options[x.dataset.i].label);
+    const text = act === 'answer' ? [...ticks, t.value.trim()].filter(Boolean).join('\n') : '';
+    if (act === 'answer' && !text) { t.focus(); return toast(m.question.multiple ? L("Önce seçin ya da yazın.") : L("Önce yanıtınızı yazın.")); }
     await api('POST', url + '/answer', { messageId: m.id, text });
   }
   const i = b.closest('.file')?.dataset.i, f = i && m.changes.files[i];
@@ -705,6 +710,7 @@ $('log').onclick = run(async e => {
   if (act === 'undo' || act === 'redo') applyDialog(m, act === 'undo', f ? [f] : m.changes.files.filter(x => x.undone === (act === 'redo')));
 });
 $('log').onchange = run(async e => {
+  if (e.target.matches('.option input')) return void picked.set(e.target.closest('.ask').dataset.msg, new Set([...e.target.closest('.options').querySelectorAll('input:checked')].map(x => +x.dataset.i)));
   const box = e.target.closest('.pick'); if (!box) return;
   const v = k => box.querySelector(`[data-k=${k}]`).value, t = plan().plan.tasks.find(t => t.id === box.dataset.task);
   const [kind, id] = [v('model').slice(0, v('model').indexOf(':')), v('model').slice(v('model').indexOf(':') + 1)];

@@ -307,6 +307,31 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public async Task Questions_offer_the_answers_that_the_agent_suggests()
+    {
+        await AddBoth();
+        static object Q(string text, bool multiple, params string[] labels) => new { question = text, multiple, options = labels.Select(l => new { label = l, description = "ne demek" }) };
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && r.Prompt.Contains("(t1)") ? Reply(new { status = "needs_input", summary = "", notes = "", questions = new[] { Q("Hangi biçimler?", true, "JSON", " CSV ", "", "JSON"), Q("Hangi renk?", false, "Mavi", "Yeşil") } })
+            : r.Schema == Prompts.ProposalSchema && r.ResumeId is null && r.Account.Provider == "claude" ? Reply(new { kind = "question", answer = "", questions = new[] { Q("Nerede?", true, "tek") }, summary = "", approach = "", risks = Array.Empty<string>() }) : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _conv.Messages.Any(m => m.Question?.State == "open"));
+        var first = _conv.Messages.Single(m => m.Question != null);
+        Assert.Equal((null, false), (first.Question!.Options, first.Question.Multiple)); // One option is no choice.
+        _engine.Answer(_conv.Id, first.Id, "Burada");
+        await Until(() => _conv.Messages.Count(m => m.Question?.Options != null) == 2); // Both at once.
+        var (many, one) = (_conv.Messages.Single(m => m.Text == "Hangi biçimler?"), _conv.Messages.Single(m => m.Text == "Hangi renk?"));
+        Assert.Equal([new("JSON", "ne demek"), new("CSV", "ne demek")], many.Question!.Options!);
+        Assert.Equal((true, false), (many.Question.Multiple, one.Question!.Multiple));
+        _engine.Answer(_conv.Id, many.Id, "JSON\nCSV");
+        Assert.Equal("asking", Plan.Tasks[0].Status);
+        _engine.Answer(_conv.Id, one.Id, "Kırmızı olsun"); // An own answer counts as well.
+        await Done();
+        var resumed = _claude.Requests.Concat(_codex.Requests).Single(r => r.Schema == Prompts.WorkSchema && r.ResumeId != null);
+        Assert.Contains("JSON\nCSV", resumed.Prompt); Assert.Contains("Kırmızı olsun", resumed.Prompt);
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+    }
+
+    [Fact]
     public async Task A_chat_message_during_the_build_answers_a_question_only_when_the_lead_says_so()
     {
         await AddBoth();

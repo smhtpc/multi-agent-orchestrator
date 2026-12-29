@@ -693,6 +693,26 @@
     "{0} yanıtlıyor": "{0} 正在回答",
     "Çalışan ajanlara da acele etmeleri söylendi.": "也已通知工作中的智能体加快速度。",
     "ŞAK!": "啪！",
-    "Şaklatınca hızlı mod açılır": "抽一下即开启快速模式"
+    "Şaklatınca hızlı mod açılır": "抽一下即开启快速模式",
+    "Dosyada": "存在文件中",
+    "Veritabanında": "存在数据库中",
+    "Ya da kendi yanıtınızı yazın": "或输入您自己的回答",
+    "**{0}** programını ekranınızda açıp kullanmak istiyor. Program sizin kullanıcınızla, korumalı alanın dışında çalışır. Ajan yalnızca bu programın pencerelerini görür; saydam bir pencerede arkasındaki kısım da görünür. Fareniz gerekirse önce durmanızı bekler, siz oynatınca bırakır.\n\n```\n{1}\n```": "想在您的屏幕上打开并使用 **{0}**。该程序以您的用户身份在沙盒之外运行。代理只能看到此程序的窗口；如果窗口是透明的，也会看到其后面的内容。需要鼠标时，它会等您停下来，您一移动鼠标它就会放开。\n\n```\n{1}\n```",
+    "Ajanlar program kullanabilsin": "代理可以使用程序",
+    "Bir ajan fareyi ya da klavyeyi kullanıyor. Durdurmak için fareyi oynatın.": "代理正在使用鼠标或键盘。移动鼠标即可停止。",
+    "Bu iş boyunca izin ver": "在此任务期间允许",
+    "Eklemek istediğinizi yazın": "补充其他内容",
+    "Ekranınızda program açar, pencereye bakar ve kullanır. Her program için izin ister. Fareyi siz durunca alır, oynatınca bırakır.": "在您的屏幕上打开程序、查看并使用窗口。每个程序都会请求许可。您停下时使用鼠标，您移动时放开。",
+    "Hangi dışa aktarma biçimleri olsun?": "需要哪些导出格式？",
+    "Kurulum gerekmez, tek kullanıcı için yeterli.": "无需安装，单用户足够。",
+    "Pencereye baktı:": "查看了窗口：",
+    "Pencereyi kapattı:": "关闭了窗口：",
+    "Program açtı:": "打开了程序：",
+    "Programda sürükledi:": "在程序中拖动：",
+    "Programda tıkladı:": "在程序中点击：",
+    "Programda yazdı:": "在程序中输入：",
+    "{0} programında {1} kullanılacak ({2}).": "将在 {0} 中使用 {1}（{2}）。",
+    "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "记录多、用户多时更快。",
+    "Önce seçin ya da yazın.": "请先选择或输入。"
   }
 }

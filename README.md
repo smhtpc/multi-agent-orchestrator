@@ -56,7 +56,7 @@ Plan her görev için bir seviye (hafif, standart, güçlü) ve efor önerir, ne
 - Bir ajan çalışırken diğeri boştaysa süren görevin bağımsız bir parçasını alır (*Ayarlar > Ekip çalışması*). Bir sağlayıcının kotası %8'e inince görevi, yeterli kotası olan diğer sağlayıcıya devredilir.
 - İş sürerken bilgisayar kendiliğinden uykuya geçmez. Görev çubuğu simgesindeki sayı, sizi bekleyen ve siz bakmazken biten sohbetleri gösterir.
 - Mesaja resim ve dosya ekleyebilirsiniz: ataş düğmesiyle, Ctrl+V ile ya da sürükleyip bırakarak (mesaj başına 20 dosya, dosya başına 100 MB). Dosyalar bu bilgisayardaki veri klasörüne kopyalanır ve sohbet silinince silinir.
-- Ajanlar yalnızca sizin verebileceğiniz bir karar varsa soru sorar. Soru sohbette görünür, bağımsız görevler sürer, yanıtınızla ajan kaldığı yerden devam eder.
+- Ajanlar yalnızca sizin verebileceğiniz bir karar varsa soru sorar. Soru sohbette görünür, bağımsız görevler sürer. Ajan seçenek sunduysa birine tıklarsınız, birden çoğu olabiliyorsa işaretlersiniz ya da kendi yanıtınızı yazarsınız; yanıtınızla ajan kaldığı yerden devam eder.
 - *Döküm* bir ajanın talimatını, adımlarını, komut çıktılarını ve token kullanımını gösterir.
 
 ### Değişiklikler ve geri alma
@@ -72,6 +72,16 @@ Ajanlar kendi MCP sunucusunu da yazabilir. Sınadıktan sonra bağlamak için bi
 Tarayıcıda oturum açma (OAuth) isteyen sunucular desteklenmez; erişim anahtarıyla çalışanlar desteklenir.
 
 ![Bağlantılar](docs/baglantilar.jpg)
+
+## Bilgisayardaki programlar
+
+Claude ve ChatGPT bir programı sizin ekranınızda açabilir, penceresine bakabilir, tıklayıp sürükleyebilir, yazabilir ve sonucu kontrol edebilir. Böylece yazdıkları programı size açtırmadan kendileri dener.
+
+- Her program için iş başına bir kez izin istenir. Gönderme, silme ve ödeme adımlarında ayrıca sorulur. Parola alanlarını yalnızca siz doldurursunuz.
+- Ajan yalnızca izin verdiğiniz programın pencerelerini görür ve kullanır. Saydam bir pencerede (ekranda gezen bir karakter gibi) arkasındaki kısım da görünür. Komut satırları, kayıt defteri, dosya gezgini, parola yöneticileri ve kendi tarayıcınız hiç açılamaz.
+- Pencereye bakmak ve düğmelerin çoğuna basmak farenizi kullanmaz. Fare ya da klavye gerekirse ajan üç saniye boyunca dokunmamanızı bekler, ekranın üstünde bir yazı çıkar. Fareyi oynattığınız ya da bir tuşa bastığınız anda bırakır.
+- Ajanın kendisi için açtığı program iş bitince kapanır, sizin denemeniz için açtığı açık kalır.
+- *Ayarlar > Genel > Ajanlar program kullanabilsin* ile kapatılır.
 
 ## Tarayıcıda iş yapma
 

@@ -693,6 +693,26 @@
     "{0} yanıtlıyor": "{0} yanıtlıyor",
     "Çalışan ajanlara da acele etmeleri söylendi.": "Çalışan ajanlara da acele etmeleri söylendi.",
     "ŞAK!": "ŞAK!",
-    "Şaklatınca hızlı mod açılır": "Şaklatınca hızlı mod açılır"
+    "Şaklatınca hızlı mod açılır": "Şaklatınca hızlı mod açılır",
+    "Dosyada": "Dosyada",
+    "Veritabanında": "Veritabanında",
+    "Ya da kendi yanıtınızı yazın": "Ya da kendi yanıtınızı yazın",
+    "**{0}** programını ekranınızda açıp kullanmak istiyor. Program sizin kullanıcınızla, korumalı alanın dışında çalışır. Ajan yalnızca bu programın pencerelerini görür; saydam bir pencerede arkasındaki kısım da görünür. Fareniz gerekirse önce durmanızı bekler, siz oynatınca bırakır.\n\n```\n{1}\n```": "**{0}** programını ekranınızda açıp kullanmak istiyor. Program sizin kullanıcınızla, korumalı alanın dışında çalışır. Ajan yalnızca bu programın pencerelerini görür; saydam bir pencerede arkasındaki kısım da görünür. Fareniz gerekirse önce durmanızı bekler, siz oynatınca bırakır.\n\n```\n{1}\n```",
+    "Ajanlar program kullanabilsin": "Ajanlar program kullanabilsin",
+    "Bir ajan fareyi ya da klavyeyi kullanıyor. Durdurmak için fareyi oynatın.": "Bir ajan fareyi ya da klavyeyi kullanıyor. Durdurmak için fareyi oynatın.",
+    "Bu iş boyunca izin ver": "Bu iş boyunca izin ver",
+    "Eklemek istediğinizi yazın": "Eklemek istediğinizi yazın",
+    "Ekranınızda program açar, pencereye bakar ve kullanır. Her program için izin ister. Fareyi siz durunca alır, oynatınca bırakır.": "Ekranınızda program açar, pencereye bakar ve kullanır. Her program için izin ister. Fareyi siz durunca alır, oynatınca bırakır.",
+    "Hangi dışa aktarma biçimleri olsun?": "Hangi dışa aktarma biçimleri olsun?",
+    "Kurulum gerekmez, tek kullanıcı için yeterli.": "Kurulum gerekmez, tek kullanıcı için yeterli.",
+    "Pencereye baktı:": "Pencereye baktı:",
+    "Pencereyi kapattı:": "Pencereyi kapattı:",
+    "Program açtı:": "Program açtı:",
+    "Programda sürükledi:": "Programda sürükledi:",
+    "Programda tıkladı:": "Programda tıkladı:",
+    "Programda yazdı:": "Programda yazdı:",
+    "{0} programında {1} kullanılacak ({2}).": "{0} programında {1} kullanılacak ({2}).",
+    "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.",
+    "Önce seçin ya da yazın.": "Önce seçin ya da yazın."
   }
 }

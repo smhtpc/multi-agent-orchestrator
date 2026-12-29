@@ -693,6 +693,26 @@
     "{0} yanıtlıyor": "{0} отвечает",
     "Çalışan ajanlara da acele etmeleri söylendi.": "Работающим агентам тоже велено поторопиться.",
     "ŞAK!": "ЩЁЛК!",
-    "Şaklatınca hızlı mod açılır": "Щелчок включает быстрый режим"
+    "Şaklatınca hızlı mod açılır": "Щелчок включает быстрый режим",
+    "Dosyada": "В файле",
+    "Veritabanında": "В базе данных",
+    "Ya da kendi yanıtınızı yazın": "Или напишите свой ответ",
+    "**{0}** programını ekranınızda açıp kullanmak istiyor. Program sizin kullanıcınızla, korumalı alanın dışında çalışır. Ajan yalnızca bu programın pencerelerini görür; saydam bir pencerede arkasındaki kısım da görünür. Fareniz gerekirse önce durmanızı bekler, siz oynatınca bırakır.\n\n```\n{1}\n```": "Хочет открыть и использовать **{0}** на вашем экране. Программа работает от вашего имени, вне защищённой среды. Агент видит только окна этой программы; за прозрачным окном видно и то, что находится позади. Если ему нужна мышь, он ждёт паузы и отпускает её, как только вы её сдвинете.\n\n```\n{1}\n```",
+    "Ajanlar program kullanabilsin": "Агенты могут пользоваться программами",
+    "Bir ajan fareyi ya da klavyeyi kullanıyor. Durdurmak için fareyi oynatın.": "Агент использует мышь или клавиатуру. Сдвиньте мышь, чтобы остановить его.",
+    "Bu iş boyunca izin ver": "Разрешить на время этой работы",
+    "Eklemek istediğinizi yazın": "Добавьте своё",
+    "Ekranınızda program açar, pencereye bakar ve kullanır. Her program için izin ister. Fareyi siz durunca alır, oynatınca bırakır.": "Открывают программы на вашем экране, смотрят на окно и работают с ним. Для каждой программы спрашивают разрешение. Берут мышь, когда вы делаете паузу, и отпускают, когда вы её двигаете.",
+    "Hangi dışa aktarma biçimleri olsun?": "Какие форматы экспорта нужны?",
+    "Kurulum gerekmez, tek kullanıcı için yeterli.": "Не требует установки, достаточно для одного пользователя.",
+    "Pencereye baktı:": "Посмотрел на окно:",
+    "Pencereyi kapattı:": "Закрыл окно:",
+    "Program açtı:": "Открыл программу:",
+    "Programda sürükledi:": "Перетащил в программе:",
+    "Programda tıkladı:": "Нажал в программе:",
+    "Programda yazdı:": "Ввёл текст в программе:",
+    "{0} programında {1} kullanılacak ({2}).": "В программе {0} будет использовано: {1} ({2}).",
+    "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "Быстрее при большом числе записей и пользователей.",
+    "Önce seçin ya da yazın.": "Сначала выберите или напишите."
   }
 }

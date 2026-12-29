@@ -146,6 +146,8 @@ public class Settings
     /// <summary>auto: the CLI's own safety review decides on commands. edits: file edits only, other commands are refused.</summary>
     public string Permission { get; set; } = "auto";
     public bool CodexNetwork { get; set; }
+    /// <summary>Agents may open programs on the user's screen and use them, each after a permission.</summary>
+    public bool Desktop { get; set; } = true;
     /// <summary>Agents answer sooner: ChatGPT uses its fast service, which spends quota sooner, and Claude thinks one step less.</summary>
     public bool Fast { get; set; }
     /// <summary>An idle provider takes over a part of a task that another one is working on.</summary>
@@ -227,11 +229,32 @@ public class Question
     public string State { get; set; } = "open";
     public string? Answer { get; set; }
     public string? TaskTitle { get; set; }
+    /// <summary>Answers the agent suggests. The user picks from them or writes something else.</summary>
+    public List<Option>? Options { get; set; }
+    /// <summary>More than one option can be picked.</summary>
+    public bool Multiple { get; set; }
     /// <summary>Set when the question is answered with a button. Then only these answers count.</summary>
     public List<Choice>? Choices { get; set; }
 }
 
 public record Choice(string Id, string Label);
+public record Option(string Label, string Description);
+
+/// <summary>A question as an agent wrote it.</summary>
+public record Asked(string Text, List<Option>? Options, bool Multiple)
+{
+    /// <summary>Reads "questions". The plain text is used when the agent gave only that.</summary>
+    public static List<Asked> From(JsonElement? reply, string? plain)
+    {
+        var list = (reply?.Obj("questions") is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray().ToList() : []).Where(q => !string.IsNullOrWhiteSpace(q.Str("question"))).Take(4).Select(q =>
+        {
+            var o = (q.Obj("options") is { ValueKind: JsonValueKind.Array } x ? x.EnumerateArray().ToList() : [])
+                .Select(x => new Option((x.Str("label") ?? "").Trim(), (x.Str("description") ?? "").Trim())).Where(x => x.Label != "").DistinctBy(x => x.Label).Take(6).ToList();
+            return new Asked(q.Str("question")!.Trim(), o.Count > 1 ? o : null, o.Count > 1 && q.Bool("multiple"));
+        }).ToList();
+        return list.Count > 0 || string.IsNullOrWhiteSpace(plain) ? list : [new(plain, null, false)];
+    }
+}
 
 public class FileChange
 {

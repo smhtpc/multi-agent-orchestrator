@@ -75,7 +75,7 @@ static class Program
         var projects = store.Load<List<Project>>("projects");
         var connections = new Connections(store, ui, demo ? _ => Task.FromResult(new List<Connection>()) : ct => FindServersAsync(accounts, ct));
         var browser = new Core.Tools.WebBrowser(Path.Combine(data, "browser"), Windows.RaiseProcess);
-        var tools = new TeamTools(connections, browser);
+        var tools = new TeamTools(connections, browser, new Desktop());
         Action projectsChanged = () => { };
         AppWindow? window = null;
         string? openProject = null; // Shown by the window at its next load.

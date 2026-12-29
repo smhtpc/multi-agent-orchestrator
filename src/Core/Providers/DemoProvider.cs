@@ -52,7 +52,11 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
         r.OnQuota?.Invoke(Snapshot());
         object data;
         if (r.Schema == Prompts.AnswerSchema) data = new { answer = I18n.T("Demo yanıtı: gerçek bir model çağrılmadı.") };
-        else if (r.Schema == Prompts.ProposalSchema && _ask && r.ResumeId is null) data = new { kind = "question", answer = I18n.T("Veriler dosyada mı, veritabanında mı tutulsun?"), summary = "", approach = "", risks = Array.Empty<string>() };
+        else if (r.Schema == Prompts.ProposalSchema && _ask && r.ResumeId is null) data = new { kind = "question", answer = "", questions = new[]
+        {
+            new { question = I18n.T("Veriler dosyada mı, veritabanında mı tutulsun?"), multiple = false, options = new[] { new { label = I18n.T("Dosyada"), description = I18n.T("Kurulum gerekmez, tek kullanıcı için yeterli.") }, new { label = I18n.T("Veritabanında"), description = I18n.T("Çok kayıtta ve birden fazla kullanıcıda daha hızlı.") } } },
+            new { question = I18n.T("Hangi dışa aktarma biçimleri olsun?"), multiple = true, options = new[] { new { label = "PDF", description = "" }, new { label = "Excel", description = "" }, new { label = "CSV", description = "" } } },
+        }, summary = "", approach = "", risks = Array.Empty<string>() };
         else if (r.Schema == Prompts.ProposalSchema)
             data = new
             {

@@ -20,17 +20,22 @@ public sealed class ToolSession
     public required Action<ProjectView> Pin { get; init; }
     /// <summary>False for a reviewer, which checks the work and adds nothing.</summary>
     public bool CanAdd { get; init; } = true;
+    /// <summary>False when the user does not want agents to use programs on the screen.</summary>
+    public bool Desktop { get; init; } = true;
     public CancellationToken Ct { get; init; }
 
     internal readonly SemaphoreSlim Turn = new(1);
     internal BrowserTab? Tab;
+    internal readonly Dictionary<long, DesktopView> Seen = [];
+    internal readonly List<(int Pid, long Started)> Started = [];
     internal Dictionary<string, Connections.Offered> Offered = [];
 }
 
 /// <summary>The MCP server that this app offers to its own agents: the browser, the user's connections and a few project tools.
 /// Both CLIs reach it over HTTP on this PC with a key that is valid for one agent and one run.</summary>
-public sealed class TeamTools(Connections connections, WebBrowser browser)
+public sealed class TeamTools(Connections connections, WebBrowser browser, IDesktop? desktop = null)
 {
+    readonly AppTools? _apps = desktop is null ? null : new(desktop);
     readonly ConcurrentDictionary<string, ToolSession> _sessions = new();
     /// <summary>The address of the server. Null while it is not running; then agents work without these tools.</summary>
     public string? Url { get; set; }
@@ -42,7 +47,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser)
         _sessions[token] = s;
         return new(Url, token);
     }
-    public void Close(ToolAccess? a) { if (a != null) _sessions.TryRemove(a.Token, out _); }
+    public void Close(ToolAccess? a) { if (a != null && _sessions.TryRemove(a.Token, out var s)) _apps?.Close(s); }
     public ToolSession? Find(string? token) => token != null && _sessions.TryGetValue(token, out var s) ? s : null;
 
     const string Effect = """{"type":"string","enum":["none","sends","deletes","pays","changes"],"description":"What this step does to anything outside the page. Be honest: 'none' only for looking around, filling in or navigating."}""";
@@ -112,6 +117,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser)
             ["annotations"] = new JsonObject { ["readOnlyHint"] = true, ["destructiveHint"] = false, ["openWorldHint"] = false },
         };
         return [.. Own.Where(t => s.CanAdd || !t.Add).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
+            .. (_apps != null && s.Desktop ? AppTools.All : []).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
             .. offered.Select(o => Tool(o.Name, $"[{o.Connection.Name}] {o.Tool.Description}{(o.Tool.ReadOnly || o.Trusted ? "" : " (The user is asked before this runs.)")}", JsonNode.Parse(o.Tool.Schema.GetRawText())!))];
     }
 
@@ -125,6 +131,13 @@ public sealed class TeamTools(Connections connections, WebBrowser browser)
         {
             await s.Turn.WaitAsync(ct);
             try { return await BrowseAsync(s, name, a, ct); }
+            finally { s.Turn.Release(); }
+        }
+        if (AppTools.All.Any(t => t.Name == name))
+        {
+            if (_apps is null || !s.Desktop) throw new McpException("The user has turned off the use of programs.");
+            await s.Turn.WaitAsync(ct);
+            try { return await _apps.CallAsync(s, name, a, ct); }
             finally { s.Turn.Release(); }
         }
         if (Own.Any(t => t.Name == name && t.Add) && !s.CanAdd) throw new McpException("This tool is not available to you.");
@@ -169,7 +182,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser)
     }
 
     // Text from an agent goes into a code block, which it must not be able to end.
-    static string Fenced(string text, int max) => (text.Length > max ? text[..max] + " …" : text).Replace("```", "'''");
+    internal static string Fenced(string text, int max) => (text.Length > max ? text[..max] + " …" : text).Replace("```", "'''");
 
     async Task<JsonObject> AddAsync(ToolSession s, JsonElement a, CancellationToken ct)
     {

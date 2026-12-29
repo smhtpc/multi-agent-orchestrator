@@ -693,6 +693,26 @@
     "{0} yanıtlıyor": "{0} está respondiendo",
     "Çalışan ajanlara da acele etmeleri söylendi.": "También se pidió a los agentes que trabajan que se den prisa.",
     "ŞAK!": "¡ZAS!",
-    "Şaklatınca hızlı mod açılır": "Al chasquearlo se activa el modo rápido"
+    "Şaklatınca hızlı mod açılır": "Al chasquearlo se activa el modo rápido",
+    "Dosyada": "En un archivo",
+    "Veritabanında": "En una base de datos",
+    "Ya da kendi yanıtınızı yazın": "O escriba su propia respuesta",
+    "**{0}** programını ekranınızda açıp kullanmak istiyor. Program sizin kullanıcınızla, korumalı alanın dışında çalışır. Ajan yalnızca bu programın pencerelerini görür; saydam bir pencerede arkasındaki kısım da görünür. Fareniz gerekirse önce durmanızı bekler, siz oynatınca bırakır.\n\n```\n{1}\n```": "Quiere abrir y usar **{0}** en su pantalla. El programa se ejecuta con su usuario, fuera de la zona protegida. El agente solo ve las ventanas de este programa; en una ventana transparente también se ve lo que hay detrás. Si necesita su ratón, espera a que usted haga una pausa y lo suelta cuando usted lo mueve.\n\n```\n{1}\n```",
+    "Ajanlar program kullanabilsin": "Los agentes pueden usar programas",
+    "Bir ajan fareyi ya da klavyeyi kullanıyor. Durdurmak için fareyi oynatın.": "Un agente está usando el ratón o el teclado. Mueva el ratón para detenerlo.",
+    "Bu iş boyunca izin ver": "Permitir durante este trabajo",
+    "Eklemek istediğinizi yazın": "Añada lo que quiera",
+    "Ekranınızda program açar, pencereye bakar ve kullanır. Her program için izin ister. Fareyi siz durunca alır, oynatınca bırakır.": "Abren programas en su pantalla, miran la ventana y la usan. Piden permiso para cada programa. Toman el ratón cuando usted hace una pausa y lo sueltan cuando lo mueve.",
+    "Hangi dışa aktarma biçimleri olsun?": "¿Qué formatos de exportación debe haber?",
+    "Kurulum gerekmez, tek kullanıcı için yeterli.": "No requiere instalación, basta para un usuario.",
+    "Pencereye baktı:": "Miró la ventana:",
+    "Pencereyi kapattı:": "Cerró la ventana:",
+    "Program açtı:": "Abrió el programa:",
+    "Programda sürükledi:": "Arrastró en el programa:",
+    "Programda tıkladı:": "Hizo clic en el programa:",
+    "Programda yazdı:": "Escribió en el programa:",
+    "{0} programında {1} kullanılacak ({2}).": "Se usará {1} en {0} ({2}).",
+    "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "Más rápido con muchos registros y varios usuarios.",
+    "Önce seçin ya da yazın.": "Primero elija o escriba algo."
   }
 }

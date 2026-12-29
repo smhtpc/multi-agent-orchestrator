@@ -150,4 +150,79 @@ public sealed class ToolTests : IDisposable
         tools.Close(access);
         Assert.Null(tools.Find(access.Token));
     }
+
+    sealed class FakeDesktop : IDesktop
+    {
+        public List<DesktopWindow> Open = []; public List<string> Did = []; public bool Native = true; public string Label = "Kaydet";
+        public string? Find(string program, string root) => program == "yok" ? null : program.Contains('\\') ? program : Path.Combine(root, program);
+        public Task<(int, long, int?, string?)> StartAsync(string path, IReadOnlyList<string> args, string folder, CancellationToken ct) { Did.Add("start"); Open.Add(new(Open.Count + 1, "P", path, 100 + Open.Count, 5)); return Task.FromResult((Open[^1].Pid, 5L, (int?)null, (string?)null)); }
+        public IReadOnlyList<DesktopWindow> Windows() => Open;
+        public Task<DesktopView> ViewAsync(long window, bool picture, CancellationToken ct) => Task.FromResult(new DesktopView(100, 100, [new(1, "button", Label, "", true, false, 0, 0, 20, 10), new(2, "edit", "Parola", "gizli", true, true, 0, 20, 20, 10)], picture ? "AAAA" : ""));
+        public Task<bool> PressAsync(long window, int element, CancellationToken ct) { if (Native) Did.Add("press"); return Task.FromResult(Native); }
+        public Task<bool> FillAsync(long window, int element, string text, CancellationToken ct) { Did.Add("fill"); return Task.FromResult(true); }
+        public Task MouseAsync(long window, IReadOnlyList<(int X, int Y)> points, bool right, int clicks, double seconds, Func<DesktopWindow, bool> allowed, CancellationToken ct) { Did.Add($"mouse {points[0].X},{points[0].Y} {allowed(Open[0])}"); return Task.CompletedTask; }
+        public Task TypeAsync(long window, string text, Func<DesktopWindow, bool> allowed, CancellationToken ct) { Did.Add("type"); return Task.CompletedTask; }
+        public Task KeyAsync(long window, string keys, Func<DesktopWindow, bool> allowed, CancellationToken ct) { Did.Add("key"); return Task.CompletedTask; }
+        public Task<bool> CloseAsync(long window, CancellationToken ct) { Open.RemoveAll(w => w.Id == window); return Task.FromResult(true); }
+        public Task EndAsync(int pid, long started) { lock (Did) Did.Add("end " + pid); return Task.CompletedTask; }
+    }
+
+    [Fact]
+    public async Task Programs_need_a_permission_and_only_their_windows_are_reached()
+    {
+        var desk = new FakeDesktop();
+        desk.Open.Add(new(1, "Özel", @"C:\baska\Banka.exe", 7, 1));
+        var tools = new TeamTools(new Connections(new Store(_dir), new Hub(), _ => Task.FromResult(new List<Connection>())), new WebBrowser(Path.Combine(_dir, "browser"), _ => { }), desk) { Url = "http://test" };
+        var answers = new Queue<string>(); var asked = new List<string>();
+        ToolSession Session(bool on) => new()
+        {
+            Project = new Project { Path = _dir }, Log = (_, _) => { }, Allowed = new ConcurrentDictionary<string, byte>(), Pin = _ => { }, Desktop = on,
+            Ask = (q, c) => { asked.Add(q); var a = answers.Dequeue(); Assert.Contains(c, x => x.Id == a); return Task.FromResult(a); },
+        };
+        var access = tools.Open(Session(true))!;
+        var s = tools.Find(access.Token)!;
+        async Task<string> Call(string name, object args) =>
+            (await tools.HandleAsync(s, JsonSerializer.SerializeToElement(new { id = 1, method = "tools/call", @params = new { name, arguments = args } }), default))!["result"]!.ToJsonString(Json.Options);
+        object Program(string p, bool keep = false) => new { program = p, args = Array.Empty<string>(), keep };
+        Assert.Contains("app_open", (await tools.HandleAsync(s, J("""{"id":1,"method":"tools/list"}"""), default))!.ToJsonString());
+        Assert.DoesNotContain("app_open", (await tools.HandleAsync(Session(false), J("""{"id":1,"method":"tools/list"}"""), default))!.ToJsonString());
+
+        foreach (var bad in new[] { "yok", "cmd.exe", "powershell.exe", "MultiAgentOrchestrator.exe", "msedge.exe" }) Assert.Contains("\"isError\":true", await Call("app_open", Program(bad)));
+        Assert.Empty(asked);
+        answers.Enqueue("no");
+        Assert.Contains("does not want", await Call("app_open", Program("Kedi.exe")));
+        Assert.Empty(desk.Did);
+        answers.Enqueue("yes");
+        Assert.DoesNotContain("Özel", await Call("app_open", Program("Kedi.exe")));
+        await Call("app_open", Program("Kedi.exe", true)); // Allowed for the whole job.
+        Assert.Equal(2, asked.Count);
+        Assert.Contains("no such window", await Call("app_look", new { window = 1 }));
+
+        var look = await Call("app_look", new { window = 2, pictures = 3, every = 50 });
+        Assert.DoesNotContain("gizli", look);
+        Assert.Equal(3, look.Split("\"image\"").Length - 1);
+        await Call("app_click", new { window = 2, element = 1, effect = "none" }); // The project's own program: its buttons are what is tested.
+        desk.Native = false;
+        await Call("app_click", new { window = 2, element = 1, effect = "none" });
+        Assert.Equal(["press", "mouse 10,5 False"], desk.Did.Where(d => d != "start"));
+        Assert.Contains("Only the user", await Call("app_type", new { window = 2, element = 2, text = "x", effect = "none" }));
+        answers.Enqueue("no");
+        Assert.Contains("refused", await Call("app_click", new { window = 2, element = 1, effect = "sends" }));
+
+        // In the user's other programs a button is judged by its name as well, and Enter may send.
+        answers.Enqueue("yes"); await Call("app_open", Program(@"C:\Program Files\Posta.exe", true));
+        desk.Label = "Gönder";
+        await Call("app_look", new { window = 4 });
+        answers.Enqueue("no");
+        Assert.Contains("refused", await Call("app_click", new { window = 4, x = 5, y = 5, effect = "none" }));
+        answers.Enqueue("run");
+        await Call("app_key", new { window = 4, keys = "Enter", effect = "none" });
+        await Call("app_key", new { window = 4, keys = "Enter", effect = "none" });
+        Assert.Equal(2, desk.Did.Count(d => d == "key"));
+        Assert.Empty(answers);
+
+        tools.Close(access);
+        for (var i = 0; i < 100 && !desk.Did.Contains("end 101"); i++) await Task.Delay(10);
+        Assert.Equal(["end 101"], desk.Did.Where(d => d.StartsWith("end"))); // Those kept for the user stay open.
+    }
 }

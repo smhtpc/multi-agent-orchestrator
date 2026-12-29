@@ -693,6 +693,26 @@
     "{0} yanıtlıyor": "{0} जवाब दे रहा है",
     "Çalışan ajanlara da acele etmeleri söylendi.": "काम कर रहे एजेंटों को भी जल्दी करने को कहा गया।",
     "ŞAK!": "चटाक!",
-    "Şaklatınca hızlı mod açılır": "चलाने पर तेज़ मोड चालू होता है"
+    "Şaklatınca hızlı mod açılır": "चलाने पर तेज़ मोड चालू होता है",
+    "Dosyada": "फ़ाइल में",
+    "Veritabanında": "डेटाबेस में",
+    "Ya da kendi yanıtınızı yazın": "या अपना जवाब लिखें",
+    "**{0}** programını ekranınızda açıp kullanmak istiyor. Program sizin kullanıcınızla, korumalı alanın dışında çalışır. Ajan yalnızca bu programın pencerelerini görür; saydam bir pencerede arkasındaki kısım da görünür. Fareniz gerekirse önce durmanızı bekler, siz oynatınca bırakır.\n\n```\n{1}\n```": "आपकी स्क्रीन पर **{0}** खोलकर इस्तेमाल करना चाहता है। प्रोग्राम आपके यूज़र से, सुरक्षित क्षेत्र के बाहर चलता है। एजेंट केवल इस प्रोग्राम की विंडो देखता है; पारदर्शी विंडो में उसके पीछे का हिस्सा भी दिखता है। माउस चाहिए हो तो वह आपके रुकने का इंतज़ार करता है और आपके हिलाते ही छोड़ देता है।\n\n```\n{1}\n```",
+    "Ajanlar program kullanabilsin": "एजेंट प्रोग्राम इस्तेमाल कर सकें",
+    "Bir ajan fareyi ya da klavyeyi kullanıyor. Durdurmak için fareyi oynatın.": "एक एजेंट माउस या कीबोर्ड इस्तेमाल कर रहा है। रोकने के लिए माउस हिलाएँ।",
+    "Bu iş boyunca izin ver": "इस काम के दौरान अनुमति दें",
+    "Eklemek istediğinizi yazın": "जो जोड़ना हो लिखें",
+    "Ekranınızda program açar, pencereye bakar ve kullanır. Her program için izin ister. Fareyi siz durunca alır, oynatınca bırakır.": "आपकी स्क्रीन पर प्रोग्राम खोलते, विंडो देखते और इस्तेमाल करते हैं। हर प्रोग्राम के लिए अनुमति माँगते हैं। आपके रुकने पर माउस लेते हैं और हिलाने पर छोड़ देते हैं।",
+    "Hangi dışa aktarma biçimleri olsun?": "कौन से एक्सपोर्ट प्रारूप हों?",
+    "Kurulum gerekmez, tek kullanıcı için yeterli.": "सेटअप नहीं चाहिए, एक यूज़र के लिए काफ़ी।",
+    "Pencereye baktı:": "विंडो देखी:",
+    "Pencereyi kapattı:": "विंडो बंद की:",
+    "Program açtı:": "प्रोग्राम खोला:",
+    "Programda sürükledi:": "प्रोग्राम में खींचा:",
+    "Programda tıkladı:": "प्रोग्राम में क्लिक किया:",
+    "Programda yazdı:": "प्रोग्राम में लिखा:",
+    "{0} programında {1} kullanılacak ({2}).": "{0} में {1} इस्तेमाल होगा ({2})।",
+    "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "ज़्यादा रिकॉर्ड और कई यूज़र होने पर तेज़।",
+    "Önce seçin ya da yazın.": "पहले चुनें या लिखें।"
   }
 }

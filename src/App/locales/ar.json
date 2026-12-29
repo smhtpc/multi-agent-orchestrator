@@ -693,6 +693,26 @@
     "{0} yanıtlıyor": "{0} يجيب",
     "Çalışan ajanlara da acele etmeleri söylendi.": "طُلب من الوكلاء العاملين الإسراع أيضًا.",
     "ŞAK!": "طاخ!",
-    "Şaklatınca hızlı mod açılır": "فرقعته تفعّل الوضع السريع"
+    "Şaklatınca hızlı mod açılır": "فرقعته تفعّل الوضع السريع",
+    "Dosyada": "في ملف",
+    "Veritabanında": "في قاعدة بيانات",
+    "Ya da kendi yanıtınızı yazın": "أو اكتب إجابتك",
+    "**{0}** programını ekranınızda açıp kullanmak istiyor. Program sizin kullanıcınızla, korumalı alanın dışında çalışır. Ajan yalnızca bu programın pencerelerini görür; saydam bir pencerede arkasındaki kısım da görünür. Fareniz gerekirse önce durmanızı bekler, siz oynatınca bırakır.\n\n```\n{1}\n```": "يريد فتح **{0}** واستخدامه على شاشتك. يعمل البرنامج بحسابك خارج المنطقة المحمية. يرى الوكيل نوافذ هذا البرنامج فقط، وفي النافذة الشفافة يظهر ما خلفها أيضًا. إذا احتاج إلى الفأرة ينتظر حتى تتوقف، ويتركها فور تحريكك لها.\n\n```\n{1}\n```",
+    "Ajanlar program kullanabilsin": "يمكن للوكلاء استخدام البرامج",
+    "Bir ajan fareyi ya da klavyeyi kullanıyor. Durdurmak için fareyi oynatın.": "يستخدم أحد الوكلاء الفأرة أو لوحة المفاتيح. حرّك الفأرة لإيقافه.",
+    "Bu iş boyunca izin ver": "السماح طوال هذا العمل",
+    "Eklemek istediğinizi yazın": "أضف ما تريد",
+    "Ekranınızda program açar, pencereye bakar ve kullanır. Her program için izin ister. Fareyi siz durunca alır, oynatınca bırakır.": "يفتحون البرامج على شاشتك وينظرون إلى النافذة ويستخدمونها. يطلبون الإذن لكل برنامج. يأخذون الفأرة عندما تتوقف ويتركونها عندما تحركها.",
+    "Hangi dışa aktarma biçimleri olsun?": "ما صيغ التصدير المطلوبة؟",
+    "Kurulum gerekmez, tek kullanıcı için yeterli.": "لا يحتاج إلى إعداد ويكفي لمستخدم واحد.",
+    "Pencereye baktı:": "نظر إلى النافذة:",
+    "Pencereyi kapattı:": "أغلق النافذة:",
+    "Program açtı:": "فتح البرنامج:",
+    "Programda sürükledi:": "سحب في البرنامج:",
+    "Programda tıkladı:": "نقر في البرنامج:",
+    "Programda yazdı:": "كتب في البرنامج:",
+    "{0} programında {1} kullanılacak ({2}).": "سيُستخدم {1} في {0} ({2}).",
+    "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "أسرع مع السجلات الكثيرة وتعدد المستخدمين.",
+    "Önce seçin ya da yazın.": "اختر أو اكتب أولًا."
   }
 }

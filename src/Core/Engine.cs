@@ -410,9 +410,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     }
 
     /// <summary>Shows a question in the chat and waits for the answer. Empty means that the agent should decide.</summary>
-    async Task<string> AskUserAsync(Run r, string provider, string name, string agentId, string text, string? taskTitle, CancellationToken ct, IReadOnlyList<Choice>? choices = null)
+    async Task<string> AskUserAsync(Run r, string provider, string name, string agentId, string text, string? taskTitle, CancellationToken ct, IReadOnlyList<Choice>? choices = null, Asked? asked = null)
     {
-        var m = new ChatMessage { Author = "agent", Kind = "question", Provider = provider, Name = name, AgentId = agentId, Text = text, Question = new Question { TaskTitle = taskTitle, Choices = choices?.ToList() } };
+        var m = new ChatMessage { Author = "agent", Kind = "question", Provider = provider, Name = name, AgentId = agentId, Text = text, Question = new Question { TaskTitle = taskTitle, Choices = choices?.ToList(), Options = asked?.Options, Multiple = asked?.Multiple ?? false } };
         var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (r) r.Asked[m.Id] = answer;
         Post(r.Conv, m);
@@ -466,7 +466,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         // Only agents that carry out work get tools: they can change things outside the project as well.
         var tools = access != Access.Write ? null : Tools?.Open(new ToolSession
         {
-            Project = r.Project, Allowed = r.Allowed, Ct = ct, CanAdd = taskTitle != null,
+            Project = r.Project, Allowed = r.Allowed, Ct = ct, CanAdd = taskTitle != null, Desktop = S.Desktop,
             Ask = async (text, choices) =>
             {
                 onActivity(new("text", I18n.T("Yanıtınızı bekliyor")));
@@ -641,7 +641,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     /// <summary>Gets a lead's proposal. While the reply is a question, passes it to the user and asks the lead again.</summary>
     async Task<JsonElement?> SettleAsync(Run r, Lead l, Box box, CancellationToken ct)
     {
-        for (var asked = 0; await box.Reply is { } d && d.Str("kind") == "question" && d.Str("answer") is { Length: > 0 } q; )
+        for (var asked = 0; await box.Reply is { } d && d.Str("kind") == "question" && Asked.From(d, d.Str("answer")) is { Count: > 0 } questions; )
         {
             bool news;
             lock (r) news = r.Notes.Count > l.Seen; // What the user said meanwhile may already answer it.
@@ -649,8 +649,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             {
                 if (asked++ == 3) return d;
                 Show(r, l, "idle", I18n.T("Yanıtınızı bekliyor"));
-                var a = await AskUserAsync(r, l.Account.Provider, l.Name, l.AgentId, q, null, ct);
-                lock (r) r.Notes.Add(Prompts.Note(q, a));
+                var answers = await Task.WhenAll(questions.Select(q => AskUserAsync(r, l.Account.Provider, l.Name, l.AgentId, q.Text, null, ct, asked: q)));
+                lock (r) r.Notes.AddRange(questions.Zip(answers, (q, a) => Prompts.Note(q.Text, a)));
             }
             box.Reply = AskLeadAsync(r, l, "thinking", Prompts.GoOn, Prompts.ProposalSchema, ct);
         }
@@ -673,9 +673,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                     if (d.Str("revisedApproach") is { Length: > 0 } rev) l.Position = rev;
                     Say(r, l, "critique", d.Str("critique") ?? "", I18n.T("{0}. tur", round), d.Bool("agree") ? I18n.T("Uzlaştı") : I18n.T("İtirazı var"));
                 }
-            var questions = replies.Where(x => x.Data?.Str("question") is { Length: > 0 }).Select(x => (x.Lead, Text: x.Data!.Value.Str("question")!)).ToList();
-            var answers = await Task.WhenAll(questions.Select(q => AskUserAsync(r, q.Lead.Account.Provider, q.Lead.Name, q.Lead.AgentId, q.Text, null, r.Ct)));
-            lock (r) r.Notes.AddRange(questions.Zip(answers, (q, a) => Prompts.Note(q.Text, a)));
+            var questions = replies.SelectMany(x => Asked.From(x.Data, x.Data?.Str("question")).Select(q => (x.Lead, Asked: q))).ToList();
+            var answers = await Task.WhenAll(questions.Select(q => AskUserAsync(r, q.Lead.Account.Provider, q.Lead.Name, q.Lead.AgentId, q.Asked.Text, null, r.Ct, asked: q.Asked)));
+            lock (r) r.Notes.AddRange(questions.Zip(answers, (q, a) => Prompts.Note(q.Asked.Text, a)));
             if (replies.All(x => x.Data is null || x.Data.Value.Bool("agree"))) return;
         }
     }
@@ -881,7 +881,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         foreach (var l in r.Leads) if (l.Account.Status == "ready" && l.Account.Quota?.Exhausted(DateTimeOffset.UtcNow) != true) l.Out = false;
         string OpenQuestions()
         {
-            lock (r.Conv.Gate) return string.Join('\n', r.Conv.Messages.Where(m => m.Question is { State: "open", Choices: null } && r.Asked.ContainsKey(m.Id)).Select(m => $"- task {plan.Tasks.Find(t => t.AgentId == m.AgentId)?.Id}: {m.Text}"));
+            lock (r.Conv.Gate) return string.Join('\n', r.Conv.Messages.Where(m => m.Question is { State: "open", Choices: null } && r.Asked.ContainsKey(m.Id)).Select(m => $"- task {plan.Tasks.Find(t => t.AgentId == m.AgentId)?.Id}: {m.Text}{(m.Question!.Options is { } o ? $" (offered: {string.Join(" | ", o.Select(x => x.Label))})" : "")}"));
         }
         string? problem = null;
         for (var attempt = 0; attempt < 2; attempt++)
@@ -1138,7 +1138,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 }
                 res = await CallAsync(r, agentId, account, prompt, Prompts.WorkSchema, Access.Write, model, effort, session, OnActivity, ct, r.Steer[t.Id], t.Title);
                 lock (r.Conv.Gate) if (res.Usage is { } u) t.Usage += u;
-                if (!res.Ok || res.Data?.Str("status") != "needs_input" || res.Data?.Str("question") is not { Length: > 0 } question || res.SessionId is null || t.Questions >= 3) break;
+                if (!res.Ok || res.Data?.Str("status") != "needs_input" || Asked.From(res.Data, res.Data?.Str("question")) is not { Count: > 0 } questions || res.SessionId is null || t.Questions >= 3) break;
 
                 // Waiting for a person can take hours, so the slot goes to other tasks meanwhile.
                 session = res.SessionId;
@@ -1147,11 +1147,11 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 Agent("idle", I18n.T("Yanıtınızı bekliyor"));
                 Post(r.Conv, msg);
                 Pulse();
-                var answer = await AskUserAsync(r, account.Provider, Name(account.Provider), agentId, question, t.Title, ct);
+                var answers = await Task.WhenAll(questions.Select(q => AskUserAsync(r, account.Provider, Name(account.Provider), agentId, q.Text, t.Title, ct, asked: q)));
                 lock (r.Conv.Gate)
                 {
                     ct.ThrowIfCancellationRequested();
-                    t.Notes.Add(Prompts.Note(question, answer));
+                    t.Notes.AddRange(questions.Zip(answers, (q, a) => Prompts.Note(q.Text, a)));
                     t.Status = "running";
                     r.Steer[t.Id] = new();
                 }
