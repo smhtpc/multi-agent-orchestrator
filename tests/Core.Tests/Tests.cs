@@ -246,10 +246,25 @@ public sealed class EngineTests : IDisposable
         _engine.Stop(_conv.Id);
         await Done();
         Assert.Equal("interrupted", _conv.Status);
+        _conv.Messages.Add(new ChatMessage { Author = "user", Text = "Gerek yok" });
+        _claude.Requests.Clear(); _codex.Requests.Clear();
         _engine.Resume(_conv, _project);
         await Until(() => Plan.Tasks.All(t => t.Status == "done"));
         await Done();
         Assert.Equal("idle", _conv.Status);
+        // The review after a continued run still knows what was asked, and what came later.
+        void Reviewed()
+        {
+            var prompt = _claude.Requests.Concat(_codex.Requests).Last(r => r.Schema == Prompts.ReviewSchema).Prompt;
+            foreach (var said in new[] { "Uygulama yap", "Daha basit olsun", "Gerek yok" }) Assert.Contains(said, prompt);
+        }
+        Reviewed();
+        // A plan from before the request was kept with it.
+        (Plan.Request, Plan.Tasks[2].Status) = (null, "pending");
+        _claude.Requests.Clear(); _codex.Requests.Clear();
+        _engine.Resume(_conv, _project);
+        await Done();
+        Reviewed();
     }
 
     [Fact]

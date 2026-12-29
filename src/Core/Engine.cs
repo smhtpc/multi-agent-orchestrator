@@ -190,15 +190,25 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     public void Resume(Conversation conv, Project project)
     {
         ChatMessage? msg;
-        string request;
+        var request = "";
+        List<string> later = [];
         lock (conv.Gate)
         {
-            msg = conv.Messages.FindLast(m => m.Plan is { Approved: true });
-            request = conv.Messages.FindLast(m => m.Author == "user" && m.Target is null) is { } last ? last.Text + store.Attachments.Note(conv.Id, last.Files) : "";
+            var at = conv.Messages.FindLastIndex(m => m.Plan is { Approved: true });
+            msg = at < 0 ? null : conv.Messages[at];
+            List<string> Said(IEnumerable<ChatMessage> part) => [.. part.Where(m => m.Author == "user" && m.Target is null).Select(m => m.Text + store.Attachments.Note(conv.Id, m.Files))];
+            if (msg != null)
+            {
+                // Plans of earlier versions do not hold the request; then it is what the user wrote since the plan before.
+                var before = conv.Messages.FindLastIndex(at, m => m != msg && m.Plan is { Approved: true });
+                request = msg.Plan!.Request ?? string.Join("\n\n", Said(conv.Messages.Skip(before + 1).Take(at - before - 1)));
+                later = Said(conv.Messages.Skip(at + 1));
+            }
         }
         if (msg?.Plan is null || msg.Plan.Tasks.All(t => t.Finished)) throw new UserError(I18n.T("Devam edilecek bir plan yok."));
         var run = Begin(conv, project);
         run.Request = request;
+        run.Later.AddRange(later);
         foreach (var t in msg.Plan.Tasks.Where(t => !t.Finished)) (t.Status, t.Result) = ("pending", null);
         Post(conv, new ChatMessage { Kind = "notice", Text = I18n.T("Kalan görevlere devam ediliyor.") });
         Launch(run, async () => { run.Leads = MakeLeads(run); await BuildAsync(run, msg); });
@@ -723,6 +733,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             }
             if (plan is null) throw new RunFailed(I18n.T("Geçerli bir plan çıkarılamadı:") + " " + problem);
 
+            lock (r) plan.Request = r.FullRequest;
             Preview(plan);
             foreach (var l in r.Leads.Where(l => !l.Out)) Show(r, l, "idle", "");
             var msg = new ChatMessage { Author = "agent", Kind = "plan", AgentId = author!.AgentId, Provider = author!.Account.Provider, Name = author.Name, Text = plan.Summary, Plan = plan };

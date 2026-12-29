@@ -284,6 +284,8 @@ public class Plan
     public List<PlanTask> Tasks { get; set; } = [];
     public List<string> Verification { get; set; } = [];
     public bool Approved { get; set; }
+    /// <summary>What the user asked for, with everything said before the plan. Kept for a run that is continued later.</summary>
+    public string? Request { get; set; }
 }
 
 public class ChatMessage
