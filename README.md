@@ -83,6 +83,16 @@ Claude ve ChatGPT bir programı sizin ekranınızda açabilir, penceresine bakab
 - Ajanın kendisi için açtığı program iş bitince kapanır, sizin denemeniz için açtığı açık kalır.
 - *Ayarlar > Genel > Ajanlar program kullanabilsin* ile kapatılır.
 
+## Birden çok bilgisayar
+
+*Ayarlar > Eşitleme*'ye boş ve özel bir GitHub deposunun adresini yazın. Sohbetler, planlar ve ekler bu depoda eşitlenir. Hesap girişleri, ayarlar ve ajanların ayrıntılı adım kayıtları her bilgisayarda ayrı kalır. Herkese açık bir depoya sohbet gönderilmez.
+
+- Bir projede aynı anda tek bilgisayar çalışır, diğerleri sohbeti yalnızca okur.
+- *Öbür bilgisayarda devam et* çalışmayı durdurur, bitmemiş dosyaları projenin kendi deposunda `orchestrator/devam` dalına gönderir ve projeyi bırakır. Kendi dallarınıza ve commit'lerinize dokunulmaz.
+- Öbür bilgisayarda aynı depoyu bağlayın, listedeki projeye tıklayıp klasör seçin. Yarım kalan iş *Devam et* ile sürer. Orada farklı dosyalar varsa önce `orchestrator/yedek-…` dalında saklanır.
+- `.gitignore` ile dışarıda bırakılanlar, `.env` gibi şifre dosyaları ve 95 MB'tan büyük dosyalar gönderilmez.
+- İki bilgisayarda da Git kurulu olmalıdır.
+
 ## Tarayıcıda iş yapma
 
 Ajanlar ayrı profilli bir tarayıcı penceresinde sayfa açar, okur ve form doldurur. Girişleri siz yaparsınız; parola, kod ve kart alanlarını ajan dolduramaz. Göndermeden, silmeden ve ödemeden önce izin istenir. Bu adımlar düğmenin adı, form gönderimi ve ajanın kendi bildirimiyle tanınır. Bu tanıma kusursuz değildir; önemli hesaplarda pencereyi izleyin.

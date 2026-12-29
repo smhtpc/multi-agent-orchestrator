@@ -74,8 +74,17 @@ public class Snapshots(string root)
         return new ChangeSet { Before = before, After = after, Files = [.. files.Values.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase)] };
     }
 
+    /// <summary>The copies stay on the PC where the work was done.</summary>
+    async Task RequireAsync(Project p, ChangeSet c)
+    {
+        try { if (File.Exists(Path.Combine(Dir(p), "HEAD"))) { await GitAsync(p, null, "cat-file", "-e", c.Before); await GitAsync(p, null, "cat-file", "-e", c.After); return; } }
+        catch (IOException) { }
+        throw new UserError(I18n.T("Bu değişiklikler başka bir bilgisayarda yapıldı. Farkları ve geri alma yalnızca orada var."));
+    }
+
     public async Task<string> DiffAsync(Project p, ChangeSet c, string path)
     {
+        await RequireAsync(p, c);
         if (c.Files.All(f => f.Path != path)) throw new UserError(I18n.T("Dosya bu değişikliklerde yok."));
         var text = await GitAsync(p, null, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", c.Before, c.After, "--", path);
         return text.Length > 400_000 ? text[..400_000] + "\n" + I18n.T("… (fark çok uzun, kısaltıldı)") : text;
@@ -84,6 +93,7 @@ public class Snapshots(string root)
     /// <summary>Brings files from one side of a change set to the other. Files edited since then are left alone and returned.</summary>
     public async Task<List<string>> ApplyAsync(Project p, ChangeSet c, IReadOnlyCollection<string> paths, bool undo)
     {
+        await RequireAsync(p, c);
         var (from, to) = undo ? (c.After, c.Before) : (c.Before, c.After);
         // Taking a snapshot first also means that the undo itself never loses anything.
         var now = await TakeAsync(p);

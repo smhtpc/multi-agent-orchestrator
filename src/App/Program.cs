@@ -28,6 +28,10 @@ static class Program
     record PatchConnection(bool? Enabled, bool? Trusted);
     record PatchProject(string? Instructions, List<string>? Pinned);
     record AddView(string Path, string? Title);
+    record Connect(string Url, string? Name);
+    record HandOver(string? Repo, bool AllowPublic);
+    record Take(bool Force);
+    record Fetch(string? Path);
 
     [STAThread]
     static void Main(string[] args)
@@ -86,10 +90,7 @@ static class Program
         var conversations = store.LoadConversations().ToDictionary(c => c.Id);
         foreach (var c in conversations.Values.Where(c => c.Busy))
         {
-            // The app closed in the middle of this run.
-            foreach (var t in c.Messages.Where(m => m.Plan is { Approved: true }).SelectMany(m => m.Plan!.Tasks).Where(t => t.Status is "running" or "waiting" or "asking")) t.Status = "pending";
-            foreach (var m in c.Messages.Where(m => m.Question is { State: "open" })) m.Question!.State = "closed";
-            c.Status = c.Messages.FindLast(m => m.Plan != null)?.Plan is { Approved: true } p && p.Tasks.Any(t => !t.Finished) ? "interrupted" : "idle";
+            c.Settle(); // The app closed in the middle of this run.
             store.Save(c);
         }
         var gate = new object();
@@ -134,6 +135,7 @@ static class Program
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.Headers.XContentTypeOptions = "nosniff";
             try { await next(); }
+            catch (SyncQuestion e) when (!ctx.Response.HasStarted) { ctx.Response.StatusCode = 409; await ctx.Response.WriteAsJsonAsync(new { error = e.Message, need = e.Kind }, Json.Options); }
             catch (UserError e) when (!ctx.Response.HasStarted) { await Fail(ctx, 400, e.Message); }
             catch (Exception e) when (!ctx.Response.HasStarted && e is not OperationCanceledException) { await Fail(ctx, 500, e.Message); }
         });
@@ -204,6 +206,46 @@ static class Program
             }
         }
 
+        var sync = new Sync(store, ui, new SyncHost(
+            () => { lock (gate) return [.. projects]; },
+            id => { lock (gate) return [.. conversations.Values.Where(c => c.ProjectId == id)]; },
+            id => { lock (gate) return conversations.Values.Any(c => c.ProjectId == id && (c.Busy || engine.Asking(c.Id))); },
+            async id =>
+            {
+                List<Conversation> all; lock (gate) all = [.. conversations.Values.Where(c => c.ProjectId == id)];
+                foreach (var c in all) engine.Stop(c.Id);
+                for (var i = 0; i < 400 && all.Any(c => c.Busy || engine.Asking(c.Id)); i++) await Task.Delay(100);
+                if (all.Any(c => c.Busy || engine.Asking(c.Id))) throw new UserError(I18n.T("Bu projede çalışma sürüyor."));
+            },
+            c =>
+            {
+                lock (gate) conversations[c.Id] = c;
+                store.Save(c);
+                ui.Publish(new { type = "conversation.replaced", conversation = Summary(c) });
+            },
+            c =>
+            {
+                lock (gate) conversations.Remove(c.Id);
+                store.DeleteConversation(c);
+                ui.Publish(new { type = "conversation.removed", id = c.Id });
+            },
+            p =>
+            {
+                lock (gate)
+                    if (projects.All(x => x.Id != p.Id))
+                    {
+                        // The same folder may have been added here before. Its chats join the project.
+                        if (projects.Find(x => x.Path.Equals(p.Path, StringComparison.OrdinalIgnoreCase)) is { } twin)
+                        {
+                            foreach (var c in conversations.Values.Where(c => c.ProjectId == twin.Id)) { c.ProjectId = p.Id; store.Save(c); }
+                            projects.Remove(twin);
+                        }
+                        projects.Add(p);
+                    }
+                ProjectsChanged();
+            })) { AnyPlace = demo };
+        engine.Blocked = sync.Blocked;
+
         app.MapGet("/api/state", () =>
         {
             lock (gate)
@@ -211,7 +253,7 @@ static class Program
                 {
                     demo, hasOffice, open = Interlocked.Exchange(ref openProject, null), accounts = accounts.All, projects, settings = accounts.Settings, models = accounts.CatalogsCopy(),
                     providers = accounts.Providers.Values.Select(p => new { p.Id, p.Name, p.MultipleAccounts, install = installer.State(p.Id), console = p.LoginNeedsConsole, installed = p.FindExecutable(accounts.Settings) != null }),
-                    conversations = conversations.Values.Select(Summary).ToList(), connections = connections.View(), schedules = schedules.All,
+                    conversations = conversations.Values.Select(Summary).ToList(), connections = connections.View(), schedules = schedules.All, sync = sync.View(),
                 }), "application/json");
         });
         app.MapGet("/api/stream", ctx => Stream(ctx, (ui.Subscribe(() => [new { type = "hello" }]), ui, ""), (feed.SubscribeWithSnapshot(), feed, "event: activity\n")));
@@ -254,12 +296,14 @@ static class Program
 
         app.MapPost("/api/conversations", (NewConversation b) =>
         {
+            if (sync.Blocked(b.ProjectId) is { } why) throw new UserError(why);
             return NewChat(b.ProjectId).Id;
         });
         app.MapGet("/api/conversations/{id}", (string id) => { var c = Conv(id); store.RestoreModels(c); lock (c.Gate) return Results.Text(Json.Write(c), "application/json"); });
         app.MapDelete("/api/conversations/{id}", (string id) =>
         {
             var c = Conv(id);
+            if (sync.Blocked(c.ProjectId) is { } why) throw new UserError(why);
             if (c.Busy || engine.Asking(id)) throw new UserError(I18n.T("Çalışan bir sohbet silinemez. Önce durdurun."));
             lock (gate) conversations.Remove(id);
             store.DeleteConversation(c);
@@ -310,10 +354,23 @@ static class Program
             accounts.Settings.CliPath[id] = path;
             accounts.SaveSettings(accounts.Settings);
         });
+        // ---- other PCs ----
+        app.MapPut("/api/sync", (Connect b) => sync.ConnectAsync(b.Url, b.Name));
+        app.MapDelete("/api/sync", () => sync.DisconnectAsync());
+        app.MapPost("/api/sync/now", () => sync.NowAsync());
+        app.MapPost("/api/projects/{id}/hand-over", async (string id, HandOver b) => Results.Text(Json.Write(new { left = await sync.HandOverAsync(id, b.Repo, b.AllowPublic) }), "application/json"));
+        app.MapPost("/api/projects/{id}/take", async (string id, Take b) => Results.Text(Json.Write(new { kept = await sync.TakeAsync(id, b.Force) }), "application/json"));
+        app.MapPost("/api/sync/projects/{id}", async (string id, Fetch b) =>
+        {
+            if ((b.Path ?? PickFolder(window)) is not { } path) return Results.NoContent();
+            var (p, kept) = await sync.GetAsync(id, path);
+            return Results.Text(Json.Write(new { p.Id, kept }), "application/json");
+        });
         // ---- the project's panel ----
         app.MapPatch("/api/projects/{id}", (string id, PatchProject b) =>
         {
             var p = Proj(id);
+            if (sync.Blocked(id) is { } why) throw new UserError(why);
             if (b.Instructions is { } i) p.Instructions = i.Trim() is { Length: <= 20000 } t ? t : throw new UserError(I18n.T("Talimatlar en çok 20.000 karakter olabilir."));
             if (b.Pinned is { } pins) p.Pinned = [.. pins.Where(x => ProjectFiles.Resolve(p.Path, x) != null).Distinct().Take(50)];
             ProjectsChanged();
@@ -383,6 +440,9 @@ static class Program
         _ = accounts.RefreshAllAsync();
         _ = Task.Run(async () => { try { await connections.RefreshAsync(); } catch (Exception e) { ui.Publish(new { type = "toast", text = I18n.T("Bağlantılar okunamadı:") + " " + e.Message }); } });
         using var clock = new System.Threading.Timer(_ => { try { schedules.Tick(DateTimeOffset.UtcNow); } catch (Exception e) { ui.Publish(new { type = "toast", text = I18n.T("Zamanlanmış iş başlatılamadı:") + " " + e.Message }); } }, null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(20));
+        // While somebody looks or something runs, other PCs hear of it within a minute.
+        var ticks = 0;
+        using var syncing = new System.Threading.Timer(_ => { if (ui.Count > 0 || engine.AnyRunning || ticks++ % 10 == 0) _ = sync.TickAsync(); }, null, TimeSpan.FromSeconds(2), TimeSpan.FromMinutes(1));
         // Quotas also change through use outside this app. Reading them costs nothing.
         using var refresh = new System.Threading.Timer(_ => { if (ui.Count > 0) _ = accounts.RefreshAllAsync(); }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
 
@@ -457,8 +517,20 @@ static class Program
         Application.Run();
         tray.Visible = false;
         engine.StopAllAsync().Wait(TimeSpan.FromSeconds(6));
+        sync.TickAsync(wait: true).Wait(TimeSpan.FromSeconds(15));
         browser.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
         app.StopAsync().Wait(TimeSpan.FromSeconds(3));
+    }
+
+    sealed class SyncHost(Func<List<Project>> projects, Func<string, List<Conversation>> chats, Func<string, bool> busy, Func<string, Task> stop, Action<Conversation> put, Action<Conversation> remove, Action<Project> add) : ISyncHost
+    {
+        public List<Project> Projects() => projects();
+        public List<Conversation> Chats(string projectId) => chats(projectId);
+        public bool Busy(string projectId) => busy(projectId);
+        public Task StopAsync(string projectId) => stop(projectId);
+        public void Put(Conversation chat) => put(chat);
+        public void Remove(Conversation chat) => remove(chat);
+        public void Put(Project project) => add(project);
     }
 
     /// <summary>Collects the MCP servers that the tools on this PC already have.</summary>

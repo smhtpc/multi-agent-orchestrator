@@ -333,6 +333,15 @@ public class Conversation
     public List<string> Runs { get; set; } = [];
     [JsonIgnore] public bool Busy => Status is "running" or "approval" or "question";
     [JsonIgnore] public object Gate { get; } = new();
+
+    /// <summary>Puts a run that nobody carries on any more into the state from which it can be continued.</summary>
+    public void Settle()
+    {
+        if (!Busy) return;
+        foreach (var t in Messages.Where(m => m.Plan is { Approved: true }).SelectMany(m => m.Plan!.Tasks).Where(t => t.Status is "running" or "waiting" or "asking")) t.Status = "pending";
+        foreach (var m in Messages.Where(m => m.Question is { State: "open" })) m.Question!.State = "closed";
+        Status = Messages.FindLast(m => m.Plan != null)?.Plan is { Approved: true } p && p.Tasks.Any(t => !t.Finished) ? "interrupted" : "idle";
+    }
 }
 
 public static class NewId

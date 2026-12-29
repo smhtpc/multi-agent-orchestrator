@@ -1,0 +1,64 @@
+// Work on several PCs: whose turn it is, handing over and taking over.
+const syncOf = p => p && S.sync?.enabled ? S.sync.projects[p.id] : null;
+const away = () => { const p = project(), o = syncOf(p); return !!o && (!o.mine || S.sync.moving.includes(p.id)); };
+function drawSync() {
+  const p = project(), o = syncOf(p), moving = p && S.sync?.moving.includes(p.id), off = away();
+  $('syncBtn').hidden = !o || off;
+  $('syncBtn').innerHTML = ic('refresh') + `<span class="clip">${L("Öbür bilgisayarda devam et")}</span>`;
+  $('syncBtn').dataset.tip = L("Çalışmayı durdurur, sohbeti ve dosyaları gönderir");
+  document.body.classList.toggle('away', off);
+  $('away').hidden = !off;
+  if (!off) return;
+  if ($('resume')) $('resume').hidden = true;
+  const text = moving ? L("Aktarılıyor. Dosyaların boyutuna göre birkaç dakika sürebilir.") : o.own ? L("Bu proje öbür bilgisayara bırakıldı.") : o.handed ? L("Bu projeyi {0} bilgisayarı size bıraktı.", o.name) : L("Bu proje şu anda {0} bilgisayarında. Sohbeti buradan okuyabilirsiniz.", o.name);
+  $('away').innerHTML = `${moving ? '<span class="spin"></span>' : ''}<span class="grow">${esc(text)}</span>${moving ? '' : `<button type="button" class="btn ${o.handed ? 'main' : ''}">${L("Burada devam et")}</button>`}`;
+}
+const kept = r => { if (r?.kept) toast(L("Bu klasördeki farklı dosyalar git'te {0} dalında saklandı.", r.kept)); };
+$('away').onclick = run(async e => {
+  if (!e.target.closest('button')) return;
+  const p = project(), o = syncOf(p), take = async force => kept(await api('POST', `/api/projects/${p.id}/take`, { force }));
+  if (o.handed) return take(false);
+  confirmDialog(L("Buradan devam edilsin mi?"), L("{0} bilgisayarı projeyi bırakmadı. Oradaki son dosya değişiklikleri buraya gelmez, orada süren çalışma durdurulur.", o.name), L("Burada devam et"), () => take(true));
+});
+$('syncBtn').onclick = run(() => {
+  const p = project();
+  const send = async body => {
+    dlg.close();
+    try { const { left } = await api('POST', `/api/projects/${p.id}/hand-over`, { allowPublic: false, ...body }); toast(L("Hazır. Öbür bilgisayarda projeyi açıp Burada devam et düğmesine basın.") + (left.length ? ' ' + L("Gönderilmeyenler:") + ' ' + left.join(', ') : '')); }
+    catch (x) {
+      if (x.need === 'repo') return repoDialog(x.message, repo => send({ ...body, repo }));
+      if (x.need === 'public') return confirmDialog(L("Yine de gönderilsin mi?"), x.message, L("Gönder"), () => send({ ...body, allowPublic: true }));
+      throw x;
+    }
+  };
+  dialog(`<header><h2>${L("Öbür bilgisayarda devam edilsin mi?")}</h2></header><p class="dim">${esc(L("Bu projedeki çalışma durur. Sohbetler, plan ve bitmemiş dosyalar GitHub'daki özel depolarınıza gönderilir. Öbür bilgisayarda Burada devam et düğmesine basınca sürer."))}</p><p class="dim">${esc(L(".gitignore ile dışarıda bırakılan dosyalar ve şifre dosyaları gönderilmez."))}</p><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn main" data-act="ok">${L("Gönder")}</button></div>`, { ok: () => send({}) });
+});
+function repoDialog(text, ok) {
+  dialog(`<header><h2>${L("Projenin GitHub deposu")}</h2></header><p class="dim">${esc(text)}</p><input dir="ltr" type="text" id="repoUrl" placeholder="https://github.com/ad/depo" aria-label="${L("Depo adresi")}"><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn main" data-act="ok">${L("Gönder")}</button></div>`, { ok: () => ok($('repoUrl').value) });
+  $('repoUrl').focus();
+}
+// Projects of the other PCs that have no folder here yet.
+const remoteHtml = () => !S.sync?.enabled ? '' : S.sync.available.map(p => `<div class="item proj remote"><button data-act="getProject" data-id="${esc(p.id)}" data-side="right" data-tip="${esc(L("{0} bilgisayarından. Bu bilgisayara almak için tıklayın.", p.owner ?? '?'))}">${ic('plus')}<span class="clip">${esc(p.name)}</span></button></div>`).join('');
+function getProject(id) {
+  const p = S.sync.available.find(p => p.id === id); if (!p) return;
+  dialog(`<header><h2>${esc(L("{0} bu bilgisayara alınsın mı?", p.name))}</h2></header><p class="dim">${esc(p.repo ? L("Bir klasör seçin. Proje GitHub'dan bu klasörün içine indirilir. Zaten indirdiyseniz projenin kendi klasörünü seçin.") : L("Proje dosyaları henüz GitHub'da değil, yalnızca sohbetler gelir. Projenin bu bilgisayardaki klasörünü seçin."))}</p><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn main" data-act="ok">${L("Klasör seç")}</button></div>`, {
+    async ok(b) { b.disabled = true; b.innerHTML = '<span class="spin"></span>'; try { const r = await api('POST', '/api/sync/projects/' + id, {}); dlg.close(); if (r) { await load(); fresh(r.id); kept(r); } } catch (x) { dlg.close(); throw x; } }
+  });
+}
+const syncSettings = () => {
+  const s = S.sync ?? {}, when = s.last ? new Date(s.last).toLocaleTimeString(uiLocale, { hour: '2-digit', minute: '2-digit' }) : '';
+  return `<p class="small dim" style="margin:6px 0 10px">${esc(L("Sohbetler, planlar ve ekler özel bir GitHub deposunda eşitlenir. Hesap girişleri ve bu ayarlar her bilgisayarda ayrı kalır."))}</p>` + (s.enabled
+    ? `<div class="set1"><div>${esc(s.url)}<div class="sub">${s.error ? `<span class="err">${esc(s.error)}</span>` : esc(when ? L("Son eşitleme: {0}", when) : L("Eşitleniyor"))}</div></div><button class="btn" data-act="syncNow">${L("Şimdi eşitle")}</button></div><div class="set1"><div>${L("Bu bilgisayarın adı")}</div><div class="dim">${esc(s.name)}</div></div>
+      <div class="acts" style="justify-content:flex-start"><button class="btn" data-act="syncOff">${L("Bağlantıyı kes")}</button></div>`
+    : `<label class="small">${L("Sohbet deposunun adresi")}<input dir="ltr" type="text" id="syncUrl" placeholder="https://github.com/ad/depo"></label><label class="small" style="display:block;margin-top:10px">${L("Bu bilgisayarın adı")}<input dir="auto" type="text" id="syncName" maxlength="40" value="${esc(s.name ?? '')}"></label>
+      <p class="small dim">${esc(L("GitHub girişi istenirse açılan pencerede tamamlayın. Herkese açık bir depoya sohbet gönderilmez."))}</p><div class="acts" style="justify-content:flex-start"><button class="btn main" data-act="syncOn">${L("Bağla")}</button></div>`);
+};
+const syncActs = {
+  async syncOn(b) { b.disabled = true; try { await api('PUT', '/api/sync', { url: $('syncUrl').value, name: $('syncName').value }); await load(); settingsDialog('sync'); } finally { b.disabled = false; } },
+  async syncNow(b) { b.disabled = true; try { await api('POST', '/api/sync/now'); } finally { b.disabled = false; } },
+  syncOff: () => confirmDialog(L("Bağlantı kesilsin mi?"), L("Hiçbir sohbet silinmez, yalnızca eşitleme durur."), L("Bağlantıyı kes"), async () => { await api('DELETE', '/api/sync'); await load(); }),
+};
+function onSync(m) {
+  S.sync = m.sync; drawProjects(); drawTop();
+  if (dlg.open && S.section === 'sync' && S.sync.enabled) settingsDialog('sync');
+}

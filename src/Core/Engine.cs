@@ -115,6 +115,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     /// <summary>Puts a question to one member, on its own quota. It runs beside the work and does not touch it. Returns the question's id.</summary>
     public string Ask(Conversation conv, Project project, string text, string provider, string? agentId, IReadOnlyCollection<string>? files = null)
     {
+        CheckOwner(project);
         text = text.Trim();
         if (text.Length == 0 && files is not { Count: > 0 }) throw new UserError(I18n.T("Mesaj boş."));
         if (!Directory.Exists(project.Path)) throw new UserError(I18n.T("Proje klasörü bulunamadı:") + " " + project.Path);
@@ -287,6 +288,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     /// <summary>Undoes or redoes the file changes of a run. Returns the files that were edited since and therefore left alone.</summary>
     public async Task<List<string>> ApplyChangesAsync(Conversation conv, Project project, string messageId, List<string>? paths, bool undo)
     {
+        CheckOwner(project);
         var msg = Changes(conv, messageId);
         if (!_busyProjects.TryAdd(project.Id, 0)) throw new UserError(I18n.T("Bu projede bir çalışma sürüyor. Bitince yeniden deneyin."));
         try
@@ -318,8 +320,13 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         for (var i = 0; i < 50 && AnyRunning; i++) await Task.Delay(100);
     }
 
+    /// <summary>Why a project may not be worked on now, or null.</summary>
+    public Func<string, string?> Blocked { get; set; } = _ => null;
+    void CheckOwner(Project project) { if (Blocked(project.Id) is { } why) throw new UserError(why); }
+
     void CheckStart(Project project)
     {
+        CheckOwner(project);
         if (!Directory.Exists(project.Path)) throw new UserError(I18n.T("Proje klasörü bulunamadı:") + " " + project.Path);
         if (accounts.ActiveReady().Count == 0) throw new UserError(I18n.T("Kullanılabilir hesap yok. Önce Hesap Ekle ile giriş yapın."));
         if (_busyProjects.ContainsKey(project.Id)) throw new UserError(I18n.T("Bu projede zaten bir çalışma sürüyor."));

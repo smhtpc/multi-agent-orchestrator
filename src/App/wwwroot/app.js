@@ -42,7 +42,7 @@ async function api(method, url, body) {
   const text = await r.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!r.ok) throw new Error(data?.error ?? L("İşlem başarısız oldu (") + r.status + ')');
+  if (!r.ok) throw Object.assign(new Error(data?.error ?? L("İşlem başarısız oldu (") + r.status + ')'), { need: data?.need });
   return data;
 }
 let toastTimer;
@@ -172,7 +172,7 @@ function drawProjects() {
     const cs = S.conversations.filter(c => c.projectId === p.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return `<div class="item proj" data-project="${p.id}"><button data-act="new" data-side="right" data-tip="${esc(p.path)}">${ic('folder')}<span class="clip">${esc(p.name)}</span></button><button class="icon" data-act="pmenu" aria-label="${esc(p.name)} ${L("menüsü")}" aria-haspopup="menu">${ic('dots')}</button></div>` +
       cs.map(c => `<div class="item conv ${S.conv?.id === c.id ? 'on' : ''}" data-conv="${c.id}"><button data-act="open"><span class="clip">${esc(c.title)}</span>${live(c) ? `<span class="dot ${c.status === 'running' ? '' : 'wait'}"></span>` : unseen.has(c.id) ? `<span class="dot new" role="img" aria-label="${L("Yeni sonuç var")}"></span>` : ''}</button>${live(c) ? '' : `<button class="icon" data-act="rmconv" data-tip="${L("Sohbeti sil")}" aria-label="${L("Sohbeti sil")}">${ic('trash')}</button>`}</div>`).join('');
-  }).join('') || `<p class="small dim" style="padding:0 8px;margin:4px 0">${L("Bir klasör ekleyin.")}</p>`;
+  }).join('') + remoteHtml() || `<p class="small dim" style="padding:0 8px;margin:4px 0">${L("Bir klasör ekleyin.")}</p>`;
 }
 
 // ---- conversation ----
@@ -305,6 +305,7 @@ function drawTop() {
   $('live').hidden = !on || st === 'approval' || (st === 'question' && !act);
   if (!$('live').hidden) $('live').innerHTML = `<span class="spin"></span><span class="clip">${esc(r?.text ?? L("Çalışıyor"))}${act?.text && act.text !== r?.text ? ` <span class="dim">${esc(' · ' + [act.name, modelInfo(act)].filter(Boolean).join(' · ') + ': ' + act.text)}</span>` : ''}</span>`;
   $('input').placeholder = to ? L("{0} için sorunuzu yazın", pname(to)) : on && asks === 1 && !plan()?.plan.approved ? L("Ajanın sorusunu yanıtlayın") : st === 'approval' ? L("Planda ne değişsin?") : on ? L("Çalışan ekibe mesaj yazın") : S.conv ? L("Yanıtlayın ya da yeni bir iş verin") : L("Ne yapılmasını istediğinizi yazın");
+  drawSync();
   drawPanel();
 }
 function draw() { drawProjects(); drawAccounts(); drawLog(); drawTop(); }
@@ -354,6 +355,13 @@ function onUi(e) {
   if (m.type === 'settings') { S.settings = m.settings; drawTop(); }
   if (m.type === 'models') { S.models[m.provider] = m.catalog; drawLog(); drawTop(); }
   if (m.type === 'open') return load();
+  if (m.type === 'sync') return onSync(m);
+  if (m.type === 'conversation.replaced') {
+    const c = S.conversations.find(c => c.id === m.conversation.id);
+    if (c) Object.assign(c, m.conversation); else S.conversations.push(m.conversation);
+    if (S.conv?.id === m.conversation.id) return openConv(S.conv.id);
+    return drawProjects();
+  }
   if (m.type === 'install') return onInstall(m.install);
   if (m.type === 'toast') toast(m.text);
   if (m.type === 'connections') { S.connections = m.connections; if (dlg.open && S.section === 'connections') settingsDialog('connections'); }
@@ -388,7 +396,7 @@ function onActivity(e) {
 }
 async function load() {
   const s = await api('GET', '/api/state');
-  Object.assign(S, { accounts: s.accounts, projects: s.projects, conversations: s.conversations, providers: s.providers, settings: s.settings, models: s.models, hasOffice: s.hasOffice, connections: s.connections, schedules: s.schedules });
+  Object.assign(S, { accounts: s.accounts, projects: s.projects, conversations: s.conversations, providers: s.providers, settings: s.settings, models: s.models, hasOffice: s.hasOffice, connections: s.connections, schedules: s.schedules, sync: s.sync });
   document.title = 'Multi-Agent Orchestrator' + (s.demo ? ' (demo)' : '');
   const restore = JSON.parse(sessionStorage.getItem('languageSwitch') || 'null');
   if (restore) {
@@ -510,7 +518,7 @@ function drawLogin() {
       : `<div class="big" style="color:var(--bad)">${ic('x')}</div><h2>${L("Giriş tamamlanmadı")}</h2><p class="dim">${esc((a.error ?? '').replace(L("Giriş tamamlanmadı."), '').trim())}${a.status === 'ready' ? (" " + L("Önceki oturum açık kaldı.")) : ''}</p><div class="acts"><button class="btn" data-act="close">${L("Kapat")}</button><button class="btn main" data-act="retry">${L("Yeniden dene")}</button></div>`;
 }
 
-const SECTIONS = { general: L("Genel"), connections: L("Bağlantılar"), models: L("Modeller"), team: L("Ekip çalışması") };
+const SECTIONS = { general: L("Genel"), connections: L("Bağlantılar"), models: L("Modeller"), team: L("Ekip çalışması"), sync: L("Eşitleme") };
 const SOURCE = { claude: L("Claude ayarından"), desktop: L("Claude uygulamasından"), codex: L("ChatGPT ayarından"), custom: L("Sizin eklediğiniz"), agent: L("Ajanların yazdığı") };
 const ADVISED = { debateRounds: 2, reviewRounds: 1, maxParallel: 3, maxPerProvider: 2 };
 function settingsDialog(tab = 'general') {
@@ -521,6 +529,7 @@ function settingsDialog(tab = 'general') {
   const level = (k, t, sub, names) => line(t, sub, sel(k, t, names.map((n, i) => [i, n + (i === ADVISED[k] ? (" " + L("(önerilen)")) : '')]).filter(Boolean), s[k]));
   const models = p => { const c = S.models[p.id], own = [...Object.entries(s.tierModel).filter(([k]) => k.startsWith(p.id + ':')).map(([, v]) => v), s.leadModel[p.id]].filter(Boolean); return [...new Set([...(c?.models.map(m => m.id) ?? []), ...own])].map(id => [id, mname(p.id, id)]); };
   const body = {
+    sync: syncSettings,
     general: () => line(L("Dil"), '', sel('language', L("Dil"), [['', L("Windows ile aynı")], ...Object.entries(languages)], s.language || '')) +
       line(L("Görünüm"), '', `<select id="themeSel" aria-label="${L("Görünüm")}">${[['', L("Windows ile aynı")], ['light', L("Açık")], ['dark', L("Koyu")]].map(([v, l]) => `<option value="${v}" ${pref('theme') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`) +
       line(L("Planı önce bana göster"), L("Kapalıysa ajanlar planı onayınızı beklemeden uygular."), sw('approvePlan', L("Planı önce bana göster"))) +
@@ -550,6 +559,7 @@ function settingsDialog(tab = 'general') {
         : `<div class="row"><button class="btn" data-act="install" data-id="${p.id}">${L("Kur")}</button><button class="btn" data-act="pick" data-id="${p.id}">${L("Dosyayı seç")}</button></div>`)).join(''),
   };
   dialog(`<div class="setnav" role="tablist"><h2>${L("Ayarlar")}</h2>${Object.entries(SECTIONS).map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div><div class="setbody"><header><h2>${SECTIONS[tab]}</h2>${closeBtn}</header>${body[tab]()}</div>`, {
+    ...syncActs,
     tab: b => settingsDialog(b.dataset.k),
     addConn: () => connectionDialog(),
     async scanConn() { await api('POST', '/api/connections/refresh'); },
@@ -686,6 +696,7 @@ $('projectList').onclick = run(async e => {
   const b = e.target.closest('[data-act]'), act = b?.dataset.act, pid = e.target.closest('[data-project]')?.dataset.project, cid = e.target.closest('[data-conv]')?.dataset.conv;
   if (act === 'open') await openConv(cid);
   if (act === 'new') fresh(pid);
+  if (act === 'getProject') getProject(b.dataset.id);
   if (act === 'pmenu') openMenu(b, () => [{ icon: 'edit', label: L("Yeni sohbet"), act: () => fresh(pid) }, { icon: 'open', label: L("Klasörü aç"), act: () => openFolder(pid) },
     { icon: 'trash', label: L("Listeden kaldır"), danger: true, act: () => confirmDialog(L("Proje listeden kaldırılsın mı?"), L("Sohbetleri ve geri alma kayıtları silinir. Klasördeki dosyalara dokunulmaz."), L("Kaldır"), () => api('DELETE', '/api/projects/' + pid)) }]);
   if (act === 'rmconv') confirmDialog(L("Sohbet silinsin mi?"), L("Geri getirilemez. Proje dosyaları etkilenmez."), L("Sil"), () => api('DELETE', '/api/conversations/' + cid));

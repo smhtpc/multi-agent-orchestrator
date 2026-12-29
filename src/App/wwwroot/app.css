@@ -72,7 +72,9 @@ main{display:flex;flex-direction:column;height:100%;min-height:0}
 .fresh #log{display:none}.fresh main{justify-content:center}.fresh main{position:relative}.fresh #top{position:absolute;right:0;left:0;top:0}.fresh #title{visibility:hidden}.fresh #offline{position:absolute;inset-inline:0;top:48px}
 #hello{display:none}.fresh #hello{display:block;width:calc(100% - 48px);max-width:764px;margin:0 auto 22px}#hello h2{font-size:26px;font-weight:600;line-height:1.25;text-align:center;letter-spacing:-.01em}#hello p{text-align:center;color:var(--dim);margin:8px 0 0}
 #under{display:flex;flex-wrap:wrap;gap:2px 4px;width:calc(100% - 48px);max-width:764px;margin:6px auto 12px;padding:0 6px;flex:none;box-sizing:border-box}#under .quiet{min-height:28px}#under .sep{color:var(--line)}
-.setup #composer,.setup #under{display:none}#hello .choices{max-width:420px;margin:22px auto 0}
+.setup #composer,.setup #under,.away #composer,.away #under{display:none}
+#away{display:flex;gap:12px;align-items:center;width:calc(100% - 48px);max-width:764px;box-sizing:border-box;margin:0 auto 20px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;flex:none}#away[hidden]{display:none}#away .btn{flex:none}
+#syncBtn{white-space:nowrap;max-width:none}.officeMode #syncBtn .clip{display:none}.remote{opacity:.75}#syncUrl,#syncName{width:100%;margin-top:5px}#hello .choices{max-width:420px;margin:22px auto 0}
 .choice{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:0 12px;align-items:center;width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:10px;margin-top:8px}.choice:hover:not(:disabled){background:var(--soft)}.choice .sub{grid-column:2;font-size:13px;color:var(--dim)}.choice>svg:last-child{grid-row:1;grid-column:3;color:var(--dim);width:16px}
 
 /* panel */
@@ -144,7 +146,7 @@ body.officeMode{grid-template-columns:minmax(0,1fr) clamp(320px,var(--chatSize,3
 .officeMode #side,.officeMode #panel,.officeMode #panelBtn{display:none}
 .officeMode main{border-inline-start:1px solid var(--line)}
 .officeMode main>.grip{display:block}
-.officeMode #composer,.officeMode #under{width:calc(100% - 24px)}
+.officeMode #composer,.officeMode #under,.officeMode #away{width:calc(100% - 24px)}
 .officeMode #log{padding-inline:16px}
 .officeMode #title{font-size:14px}
 .officeMode .pick{flex-wrap:wrap}
