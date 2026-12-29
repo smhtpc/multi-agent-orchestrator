@@ -8,6 +8,12 @@ Claude Code, Codex ve (kuruluysa) Gemini'nin yerini alan Antigravity CLI'yi tek 
 
 Görüntüler `--demo` modundandır.
 
+## İndirme
+
+[Son sürümü indirin](https://github.com/smhtpc/multi-agent-orchestrator/releases/latest), zip'in tamamını ayıklayın ve `MultiAgentOrchestrator.exe` dosyasını açın. .NET kurmanız gerekmez. Program imzalı olmadığı için Windows ilk açılışta uyarı gösterebilir.
+
+*[Download the latest release](https://github.com/smhtpc/multi-agent-orchestrator/releases/latest), extract the whole zip and open `MultiAgentOrchestrator.exe`. .NET is included.*
+
 ## Dil seçimi
 
 **Ayarlar → Genel → Dil** üzerinden Türkçe, İngilizce, Almanca, İspanyolca, Fransızca, Rusça, Basitleştirilmiş Çince, Hintçe veya Arapça seçebilirsiniz. Varsayılan olarak Windows görüntüleme dili kullanılır. Eşleşme yoksa İngilizce açılır. Seçim kaydedilir ve pencere yenilenir. Geçmiş mesajlar, proje içeriği ve dış araçların yanıtları özgün dilinde kalır. Uygulama içindeki ofis seçilen dili izler. Ayrı açılan ofis demosu Türkçe çalışır.
@@ -16,7 +22,9 @@ Görüntüler `--demo` modundandır.
 
 ## Başlatma
 
-Windows ve .NET 10 SDK gerekir. Pencere Microsoft WebView2 kullanır; eksikse uygulama kurar. Ajanların tarayıcıda iş yapması için Microsoft Edge ya da Chrome gerekir. Claude Code, Codex ya da Antigravity CLI kurulu değilse uygulama kurar. Derleyip açın:
+64 bit Windows gerekir. Pencere Microsoft WebView2 kullanır; eksikse uygulama kurar. Ajanların tarayıcıda iş yapması için Microsoft Edge ya da Chrome gerekir. Claude Code, Codex ya da Antigravity CLI kurulu değilse uygulama kurar.
+
+Kendiniz derlemek isterseniz .NET 10 SDK ile:
 
 ```powershell
 dotnet publish src/App -c Release -o dist
@@ -140,3 +148,7 @@ dotnet test tests/Core.Tests
 - `src/Core`: motor, sağlayıcılar, kota ve görev dağıtımı. Yeni sağlayıcı için `IProvider` uygulayıp `src/App/Program.cs` listesine ekleyin.
 - `src/App`: yerel sunucu, pencere ve arayüz (`wwwroot`).
 - `office-sim`: pixel-art ofis; canlı akışı okur ([docs/EVENTS.md](docs/EVENTS.md)).
+
+## Lisans
+
+[MIT](LICENSE). `office-sim/fonts` içindeki yazı tipleri SIL Open Font License ile dağıtılır.
