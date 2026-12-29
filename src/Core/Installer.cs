@@ -15,6 +15,7 @@ public class Installer(AccountService accounts, Hub ui)
     readonly Dictionary<string, CancellationTokenSource> _running = [];
     readonly Dictionary<string, Install> _state = [];
 
+    public bool AnyRunning { get { lock (_gate) return _running.Count > 0; } }
     public Install? State(string provider) { lock (_gate) return _state.GetValueOrDefault(provider); }
 
     void Set(Install i) { lock (_gate) _state[i.Provider] = i; ui.Publish(new { type = "install", install = i }); }

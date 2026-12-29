@@ -41,17 +41,20 @@ static class Program
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(data.ToLowerInvariant())))[..16];
         using var mutex = new Mutex(true, "Local\\MultiAgentOrchestrator-" + key, out var first);
         using var show = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\MultiAgentOrchestrator-show-" + key);
+        using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\MultiAgentOrchestrator-quit-" + key);
+        // "--quit" does what the tray icon's exit does, e.g. before the files are updated.
+        if (args.Contains("--quit")) { if (!first) quit.Set(); return; }
         if (!first) { show.Set(); return; }
 
         ApplicationConfiguration.Initialize();
-        try { Run(data, demo, headless, show); }
+        try { Run(data, demo, headless, show, quit); }
         catch (Exception e) when (!headless)
         {
             MessageBox.Show(e.Message, "Multi-Agent Orchestrator", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
-    static void Run(string data, bool demo, bool headless, EventWaitHandle show)
+    static void Run(string data, bool demo, bool headless, EventWaitHandle show, EventWaitHandle quit)
     {
         var store = new Store(data);
         var ui = new Hub();
@@ -353,16 +356,31 @@ static class Program
         }
 
         using var tray = new NotifyIcon { Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "app.ico")), Text = "Multi-Agent Orchestrator", Visible = true };
-        void OpenWindow() => Browser.Open(OpenUrl(), Path.Combine(data, "webview"));
+        var profile = Path.Combine(data, "webview");
+        void OpenWindow() => Browser.Open(OpenUrl(), profile);
+        var asking = false;
+        void Quit()
+        {
+            if (asking) return;
+            if (engine.AnyRunning || installer.AnyRunning)
+            {
+                asking = true;
+                try { if (!ConfirmQuit(engine.AnyRunning)) return; }
+                finally { asking = false; }
+            }
+            Application.Exit();
+        }
         tray.ContextMenuStrip = new ContextMenuStrip();
         tray.ContextMenuStrip.Items.Add(I18n.T("Aç"), null, (_, _) => OpenWindow());
-        tray.ContextMenuStrip.Items.Add(I18n.T("Çık"), null, (_, _) => Application.Exit());
+        tray.ContextMenuStrip.Items.Add(I18n.T("Çık"), null, (_, _) => Quit());
         tray.ContextMenuStrip.Opening += (_, _) =>
         {
             tray.ContextMenuStrip.Items[0].Text = I18n.T("Aç");
             tray.ContextMenuStrip.Items[1].Text = I18n.T("Çık");
         };
         tray.DoubleClick += (_, _) => OpenWindow();
+        // A window that outlived a crash belongs to a server that no longer exists.
+        Windows.CloseProfile(profile);
         OpenWindow();
 
         var seen = false;
@@ -371,16 +389,18 @@ static class Program
         using var timer = new System.Windows.Forms.Timer { Interval = 1000 };
         timer.Tick += (_, _) =>
         {
+            if (quit.WaitOne(0)) { Quit(); return; }
             if (show.WaitOne(0)) { lonely = 0; OpenWindow(); }
             if (ui.Count > 0) { seen = true; told = false; lonely = 0; return; }
             // Window closed: finish running work from the tray, otherwise exit.
             if (!seen || ++lonely < 5) return;
-            if (!engine.AnyRunning && !schedules.Any) { Application.Exit(); return; }
-            if (!told) { told = true; tray.ShowBalloonTip(5000, engine.AnyRunning ? I18n.T("Ajanlar çalışmaya devam ediyor") : I18n.T("Zamanlanmış işler için açık kalıyor"), I18n.T("Pencereyi açmak için simgeye çift tıklayın. Kapatmak için sağ tıklayıp Çık'ı seçin."), ToolTipIcon.Info); }
+            if (!engine.AnyRunning && !installer.AnyRunning && !schedules.Any) { Application.Exit(); return; }
+            if (!told) { told = true; tray.ShowBalloonTip(5000, engine.AnyRunning ? I18n.T("Ajanlar çalışmaya devam ediyor") : installer.AnyRunning ? I18n.T("Kurulum sürüyor") : I18n.T("Zamanlanmış işler için açık kalıyor"), I18n.T("Pencereyi açmak için simgeye çift tıklayın. Kapatmak için sağ tıklayıp Çık'ı seçin."), ToolTipIcon.Info); }
         };
         timer.Start();
         Application.Run();
         tray.Visible = false;
+        Windows.CloseProfile(profile);
         engine.StopAllAsync().Wait(TimeSpan.FromSeconds(6));
         browser.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
         app.StopAsync().Wait(TimeSpan.FromSeconds(3));
@@ -468,6 +488,22 @@ static class Program
         try { await Task.WhenAll(sources.Select(s => Pump(s.Sub.Reader, s.Prefix))); }
         catch (OperationCanceledException) { }
         finally { foreach (var s in sources) s.Hub.Unsubscribe(s.Sub.Id); }
+    }
+
+    static bool ConfirmQuit(bool agents)
+    {
+        var exit = new TaskDialogButton(I18n.T("Çık"));
+        var stay = new TaskDialogButton(I18n.T("Vazgeç"));
+        var page = new TaskDialogPage
+        {
+            Caption = "Multi-Agent Orchestrator", Icon = TaskDialogIcon.Warning, AllowCancel = true,
+            Heading = agents ? I18n.T("Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?") : I18n.T("Kurulum sürüyor. Yine de çıkılsın mı?"),
+            Text = agents ? I18n.T("Çıkarsanız süren işler durur.") : I18n.T("Çıkarsanız kurulum iptal edilir."),
+            Buttons = { exit, stay }, DefaultButton = stay,
+        };
+        Windows.RaiseDialog();
+        var app = Windows.App();
+        return (app != IntPtr.Zero ? TaskDialog.ShowDialog(app, page) : TaskDialog.ShowDialog(page)) == exit;
     }
 
     static string? PickFolder() => Pick(owner =>

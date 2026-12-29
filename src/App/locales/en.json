@@ -633,6 +633,14 @@
     "Kurulum bitti, ancak program bulunamadı.": "Installation finished, but the program was not found.",
     "Kurulum tamamlanmadı.": "Installation incomplete.",
     "Kurulum bir saat içinde bitmedi.": "Installation timed out after one hour.",
-    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "{0} is not signed in on this computer. Add the account by signing in through the browser."
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "{0} is not signed in on this computer. Add the account by signing in through the browser.",
+    "Kurulum sürüyor": "Installation in progress",
+    "Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?": "Agents are still working. Exit anyway?",
+    "Kurulum sürüyor. Yine de çıkılsın mı?": "Installation is in progress. Exit anyway?",
+    "Çıkarsanız süren işler durur.": "Running work will stop.",
+    "Çıkarsanız kurulum iptal edilir.": "The installation will be cancelled.",
+    "Uygulama kapandı": "The app has closed",
+    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "This window no longer works. Close it and open the app again.",
+    "Pencereyi kapat": "Close window"
   }
 }

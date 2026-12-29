@@ -364,7 +364,15 @@ async function load() {
 function connect() {
   const es = new EventSource('/api/stream'), on = fn => e => { try { Promise.resolve(fn(e)).catch(x => toast(x.message)); } catch (x) { toast(x.message); } };
   es.onmessage = on(onUi); es.addEventListener('activity', on(onActivity));
-  es.onopen = () => $('offline').hidden = true; es.onerror = () => $('offline').hidden = false;
+  let gone;
+  es.onopen = () => { $('offline').hidden = true; clearTimeout(gone); gone = null; if (S.gone) dlg.close(); };
+  // The app comes back on another address after a restart, so a window that stays cut off is of no use.
+  es.onerror = () => { $('offline').hidden = false; gone ??= setTimeout(goneDialog, 10000); };
+}
+
+function goneDialog() {
+  dialog(`<div class="login"><div class="big" style="color:var(--bad)">${ic('x')}</div><h2>${L("Uygulama kapandı")}</h2><p class="dim">${L("Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.")}</p><div class="acts"><button class="btn main" data-act="shut">${L("Pencereyi kapat")}</button></div></div>`, { shut: () => window.close() });
+  S.gone = true;
 }
 
 // ---- dialogs ----
@@ -376,7 +384,7 @@ function dialog(html, handlers, cls) {
   dlg.onclick = run(async e => { const b = e.target.closest('[data-act]'); if (e.target === dlg) return dlg.close(); if (!b) return; if (b.dataset.act === 'close') return dlg.close(); await handlers[b.dataset.act]?.(b); });
   if (!dlg.open) dlg.showModal();
 }
-dlg.addEventListener('close', () => { S.log = null; S.login = null; S.install = null; S.section = null; });
+dlg.addEventListener('close', () => { S.log = null; S.login = null; S.install = null; S.section = null; S.gone = null; });
 function confirmDialog(title, text, label, fn) {
   dialog(`<header><h2>${esc(title)}</h2></header><p class="dim">${esc(text)}</p><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn bad" data-act="ok">${esc(label)}</button></div>`, { async ok() { dlg.close(); await fn(); } });
 }

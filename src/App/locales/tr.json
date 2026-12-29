@@ -633,6 +633,14 @@
     "Kurulum bitti, ancak program bulunamadı.": "Kurulum bitti, ancak program bulunamadı.",
     "Kurulum tamamlanmadı.": "Kurulum tamamlanmadı.",
     "Kurulum bir saat içinde bitmedi.": "Kurulum bir saat içinde bitmedi.",
-    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin."
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.",
+    "Kurulum sürüyor": "Kurulum sürüyor",
+    "Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?": "Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?",
+    "Kurulum sürüyor. Yine de çıkılsın mı?": "Kurulum sürüyor. Yine de çıkılsın mı?",
+    "Çıkarsanız süren işler durur.": "Çıkarsanız süren işler durur.",
+    "Çıkarsanız kurulum iptal edilir.": "Çıkarsanız kurulum iptal edilir.",
+    "Uygulama kapandı": "Uygulama kapandı",
+    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.",
+    "Pencereyi kapat": "Pencereyi kapat"
   }
 }

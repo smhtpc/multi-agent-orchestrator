@@ -633,6 +633,14 @@
     "Kurulum bitti, ancak program bulunamadı.": "La instalación terminó, pero no se encontró el programa.",
     "Kurulum tamamlanmadı.": "Instalación incompleta.",
     "Kurulum bir saat içinde bitmedi.": "Tiempo de instalación agotado tras una hora.",
-    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "No hay una sesión de {0} abierta en este equipo. Añade la cuenta iniciando sesión en el navegador."
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "No hay una sesión de {0} abierta en este equipo. Añade la cuenta iniciando sesión en el navegador.",
+    "Kurulum sürüyor": "Instalación en curso",
+    "Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?": "Los agentes siguen trabajando. ¿Salir de todos modos?",
+    "Kurulum sürüyor. Yine de çıkılsın mı?": "La instalación está en curso. ¿Salir de todos modos?",
+    "Çıkarsanız süren işler durur.": "El trabajo en curso se detendrá.",
+    "Çıkarsanız kurulum iptal edilir.": "La instalación se cancelará.",
+    "Uygulama kapandı": "La aplicación se cerró",
+    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "Esta ventana ya no funciona. Ciérrala y vuelve a abrir la aplicación.",
+    "Pencereyi kapat": "Cerrar ventana"
   }
 }

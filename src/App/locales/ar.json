@@ -633,6 +633,14 @@
     "Kurulum bitti, ancak program bulunamadı.": "انتهى التثبيت، لكن لم يُعثر على البرنامج.",
     "Kurulum tamamlanmadı.": "لم يكتمل التثبيت.",
     "Kurulum bir saat içinde bitmedi.": "انتهت مهلة التثبيت بعد ساعة.",
-    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "لا توجد جلسة {0} مفتوحة على هذا الكمبيوتر. أضف الحساب بتسجيل الدخول عبر المتصفح."
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "لا توجد جلسة {0} مفتوحة على هذا الكمبيوتر. أضف الحساب بتسجيل الدخول عبر المتصفح.",
+    "Kurulum sürüyor": "التثبيت جارٍ",
+    "Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?": "لا يزال الوكلاء يعملون. هل تريد الخروج على أي حال؟",
+    "Kurulum sürüyor. Yine de çıkılsın mı?": "التثبيت جارٍ. هل تريد الخروج على أي حال؟",
+    "Çıkarsanız süren işler durur.": "سيتوقف العمل الجاري.",
+    "Çıkarsanız kurulum iptal edilir.": "سيُلغى التثبيت.",
+    "Uygulama kapandı": "أُغلق التطبيق",
+    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "لم تعد هذه النافذة تعمل. أغلقها وافتح التطبيق من جديد.",
+    "Pencereyi kapat": "إغلاق النافذة"
   }
 }

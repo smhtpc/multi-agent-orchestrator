@@ -633,6 +633,14 @@
     "Kurulum bitti, ancak program bulunamadı.": "Installation beendet, aber das Programm wurde nicht gefunden.",
     "Kurulum tamamlanmadı.": "Installation unvollständig.",
     "Kurulum bir saat içinde bitmedi.": "Installation nach einer Stunde abgebrochen.",
-    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "{0} ist auf diesem PC nicht angemeldet. Fügen Sie das Konto per Browser-Anmeldung hinzu."
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "{0} ist auf diesem PC nicht angemeldet. Fügen Sie das Konto per Browser-Anmeldung hinzu.",
+    "Kurulum sürüyor": "Installation läuft",
+    "Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?": "Agenten arbeiten noch. Trotzdem beenden?",
+    "Kurulum sürüyor. Yine de çıkılsın mı?": "Die Installation läuft noch. Trotzdem beenden?",
+    "Çıkarsanız süren işler durur.": "Laufende Arbeiten werden angehalten.",
+    "Çıkarsanız kurulum iptal edilir.": "Die Installation wird abgebrochen.",
+    "Uygulama kapandı": "Die App wurde beendet",
+    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "Dieses Fenster funktioniert nicht mehr. Schließen Sie es und starten Sie die App neu.",
+    "Pencereyi kapat": "Fenster schließen"
   }
 }

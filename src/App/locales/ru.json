@@ -633,6 +633,14 @@
     "Kurulum bitti, ancak program bulunamadı.": "Установка завершена, но программа не найдена.",
     "Kurulum tamamlanmadı.": "Установка не завершена.",
     "Kurulum bir saat içinde bitmedi.": "Время установки истекло через час.",
-    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "На этом компьютере нет активного входа в {0}. Добавьте аккаунт, войдя через браузер."
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "На этом компьютере нет активного входа в {0}. Добавьте аккаунт, войдя через браузер.",
+    "Kurulum sürüyor": "Идёт установка",
+    "Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?": "Агенты ещё работают. Всё равно выйти?",
+    "Kurulum sürüyor. Yine de çıkılsın mı?": "Идёт установка. Всё равно выйти?",
+    "Çıkarsanız süren işler durur.": "Текущая работа остановится.",
+    "Çıkarsanız kurulum iptal edilir.": "Установка будет отменена.",
+    "Uygulama kapandı": "Приложение закрыто",
+    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "Это окно больше не работает. Закройте его и откройте приложение снова.",
+    "Pencereyi kapat": "Закрыть окно"
   }
 }

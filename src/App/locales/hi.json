@@ -633,6 +633,14 @@
     "Kurulum bitti, ancak program bulunamadı.": "इंस्टॉलेशन पूरा हुआ, लेकिन प्रोग्राम नहीं मिला।",
     "Kurulum tamamlanmadı.": "इंस्टॉलेशन अधूरा है।",
     "Kurulum bir saat içinde bitmedi.": "एक घंटे में इंस्टॉलेशन पूरा नहीं हुआ।",
-    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "इस कंप्यूटर पर {0} में साइन इन नहीं है। ब्राउज़र से साइन इन करके खाता जोड़ें।"
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "इस कंप्यूटर पर {0} में साइन इन नहीं है। ब्राउज़र से साइन इन करके खाता जोड़ें।",
+    "Kurulum sürüyor": "इंस्टॉलेशन जारी है",
+    "Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?": "एजेंट अभी काम कर रहे हैं। फिर भी बाहर निकलें?",
+    "Kurulum sürüyor. Yine de çıkılsın mı?": "इंस्टॉलेशन जारी है। फिर भी बाहर निकलें?",
+    "Çıkarsanız süren işler durur.": "चल रहा काम रुक जाएगा।",
+    "Çıkarsanız kurulum iptal edilir.": "इंस्टॉलेशन रद्द हो जाएगा।",
+    "Uygulama kapandı": "ऐप बंद हो गया है",
+    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "यह विंडो अब काम नहीं करेगी। इसे बंद करके ऐप फिर से खोलें।",
+    "Pencereyi kapat": "विंडो बंद करें"
   }
 }

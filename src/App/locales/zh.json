@@ -633,6 +633,14 @@
     "Kurulum bitti, ancak program bulunamadı.": "安装已结束，但未找到该程序。",
     "Kurulum tamamlanmadı.": "安装未完成。",
     "Kurulum bir saat içinde bitmedi.": "安装已超时（1 小时）。",
-    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "此电脑上没有已登录的 {0} 会话。请通过浏览器登录来添加账号。"
+    "Bu bilgisayarda açık bir {0} oturumu yok. Tarayıcıda giriş yaparak ekleyin.": "此电脑上没有已登录的 {0} 会话。请通过浏览器登录来添加账号。",
+    "Kurulum sürüyor": "安装进行中",
+    "Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?": "代理仍在工作。仍要退出吗？",
+    "Kurulum sürüyor. Yine de çıkılsın mı?": "安装正在进行。仍要退出吗？",
+    "Çıkarsanız süren işler durur.": "正在进行的工作将停止。",
+    "Çıkarsanız kurulum iptal edilir.": "安装将被取消。",
+    "Uygulama kapandı": "应用已关闭",
+    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "此窗口已失效。请关闭后重新打开应用。",
+    "Pencereyi kapat": "关闭窗口"
   }
 }
