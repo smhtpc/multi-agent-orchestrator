@@ -6,8 +6,6 @@ A Windows desktop app that puts Claude and ChatGPT to work on the same project a
 
 The pictures come from the built-in demo (`--demo`), which calls no real model.
 
-> **Version 1.1 is on its way.** The pictures show it, and the parts marked *(1.1)* are not in the current download yet.
-
 ## Install
 
 1. [Download the latest release](https://github.com/smhtpc/multi-agent-orchestrator/releases/latest) and extract the whole zip.
@@ -37,7 +35,7 @@ If one provider runs out of quota, its tasks go to the other. If both do, the ap
 
 ## Features
 
-### You see what everyone is doing *(1.1)*
+### You see what everyone is doing
 
 Every agent has a name in the language you chose, and a rank. While they work you see whether they are thinking, searching the web, reading a file or running a command, on what, and for how long. Click a name to see all steps.
 
@@ -48,7 +46,7 @@ When Claude or ChatGPT hands part of a task to its own subagents, they appear as
 ![The Changes tab: branch, commit, sync, and what the agents changed](docs/changes.jpg)
 
 - Every run keeps a copy of the files from before. See each change line by line, and undo or redo one file or all of them. Files you edited afterwards are not touched.
-- Connect the folder to a GitHub repository, choose files, commit, pull, push, and create or switch branches from the *Changes* tab *(1.1)*. The app uses the Git and the GitHub sign-in of your PC.
+- Connect the folder to a GitHub repository, choose files, commit, pull, push, and create or switch branches from the *Changes* tab. The app uses the Git and the GitHub sign-in of your PC.
 - Connecting never overwrites your files. If the same lines changed on both sides, nothing is changed and you are told which files. Files that may hold passwords are never committed without asking.
 
 ### Talk to the team at any time
@@ -61,12 +59,12 @@ When Claude or ChatGPT hands part of a task to its own subagents, they appear as
 
 ### Web, files and programs
 
-- Both agents search the live web and open pages at every stage *(1.1)*.
-- They can look into zip, rar, 7z and tar archives *(1.1)*.
+- Both agents search the live web and open pages at every stage.
+- They can look into zip, rar, 7z and tar archives.
 - They can work in a separate browser window. You do the sign-ins yourself, and you are asked before anything is sent, deleted or paid.
 - With your permission they can open a program on your PC, look at its window and try it out. Command lines, password managers and your own browser are off limits.
 - Connect [MCP](https://modelcontextprotocol.io) servers once and both agents can use them. Servers that need a browser sign-in (OAuth) are not supported.
-- Your own skills, commands and instruction files from `.claude` and `.codex` work in every account you add *(1.1)*.
+- Your own skills, commands and instruction files from `.claude` and `.codex` work in every account you add.
 
 ### Several PCs
 
