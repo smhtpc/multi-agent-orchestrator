@@ -638,10 +638,10 @@
     "Kurulum sürüyor. Yine de çıkılsın mı?": "安装正在进行。仍要退出吗？",
     "Çıkarsanız süren işler durur.": "正在进行的工作将停止。",
     "Çıkarsanız kurulum iptal edilir.": "安装将被取消。",
-    "Uygulama kapandı": "应用已关闭",
-    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "此窗口已失效。请关闭后重新打开应用。",
-    "Pencereyi kapat": "关闭窗口",
     "Bu bilgisayardaki oturum aranıyor": "正在查找此电脑上的会话",
-    "Hemen eklenir": "立即添加"
+    "Hemen eklenir": "立即添加",
+    "Son projeler": "最近的项目",
+    "Pencere için gereken Microsoft WebView2 kuruluyor…": "正在安装窗口所需的 Microsoft WebView2…",
+    "Microsoft WebView2 kurulamadı.": "无法安装 Microsoft WebView2。"
   }
 }

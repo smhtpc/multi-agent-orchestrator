@@ -3,6 +3,12 @@
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
+    <!-- Only for its taskbar jump list. -->
+    <UseWPF>true</UseWPF>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <!-- The name Windows shows for the program. -->
+    <AssemblyTitle>Multi-Agent Orchestrator</AssemblyTitle>
+    <Product>Multi-Agent Orchestrator</Product>
     <RootNamespace>Orchestrator.App</RootNamespace>
     <AssemblyName>MultiAgentOrchestrator</AssemblyName>
     <ApplicationIcon>app.ico</ApplicationIcon>
@@ -14,6 +20,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Core\Core.csproj" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
     <Content Update="locales\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\office-sim\**" Exclude="..\..\office-sim\**\node_modules\**" LinkBase="office-sim" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

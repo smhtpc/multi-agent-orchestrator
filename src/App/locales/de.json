@@ -638,10 +638,10 @@
     "Kurulum sürüyor. Yine de çıkılsın mı?": "Die Installation läuft noch. Trotzdem beenden?",
     "Çıkarsanız süren işler durur.": "Laufende Arbeiten werden angehalten.",
     "Çıkarsanız kurulum iptal edilir.": "Die Installation wird abgebrochen.",
-    "Uygulama kapandı": "Die App wurde beendet",
-    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "Dieses Fenster funktioniert nicht mehr. Schließen Sie es und starten Sie die App neu.",
-    "Pencereyi kapat": "Fenster schließen",
     "Bu bilgisayardaki oturum aranıyor": "Sitzung auf diesem PC wird gesucht",
-    "Hemen eklenir": "Wird sofort hinzugefügt"
+    "Hemen eklenir": "Wird sofort hinzugefügt",
+    "Son projeler": "Zuletzt verwendete Projekte",
+    "Pencere için gereken Microsoft WebView2 kuruluyor…": "Microsoft WebView2 wird für das Fenster installiert…",
+    "Microsoft WebView2 kurulamadı.": "Microsoft WebView2 konnte nicht installiert werden."
   }
 }

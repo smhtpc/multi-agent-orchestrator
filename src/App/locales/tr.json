@@ -638,10 +638,10 @@
     "Kurulum sürüyor. Yine de çıkılsın mı?": "Kurulum sürüyor. Yine de çıkılsın mı?",
     "Çıkarsanız süren işler durur.": "Çıkarsanız süren işler durur.",
     "Çıkarsanız kurulum iptal edilir.": "Çıkarsanız kurulum iptal edilir.",
-    "Uygulama kapandı": "Uygulama kapandı",
-    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.",
-    "Pencereyi kapat": "Pencereyi kapat",
     "Bu bilgisayardaki oturum aranıyor": "Bu bilgisayardaki oturum aranıyor",
-    "Hemen eklenir": "Hemen eklenir"
+    "Hemen eklenir": "Hemen eklenir",
+    "Son projeler": "Son projeler",
+    "Pencere için gereken Microsoft WebView2 kuruluyor…": "Pencere için gereken Microsoft WebView2 kuruluyor…",
+    "Microsoft WebView2 kurulamadı.": "Microsoft WebView2 kurulamadı."
   }
 }

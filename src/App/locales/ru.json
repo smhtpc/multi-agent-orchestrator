@@ -638,10 +638,10 @@
     "Kurulum sürüyor. Yine de çıkılsın mı?": "Идёт установка. Всё равно выйти?",
     "Çıkarsanız süren işler durur.": "Текущая работа остановится.",
     "Çıkarsanız kurulum iptal edilir.": "Установка будет отменена.",
-    "Uygulama kapandı": "Приложение закрыто",
-    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "Это окно больше не работает. Закройте его и откройте приложение снова.",
-    "Pencereyi kapat": "Закрыть окно",
     "Bu bilgisayardaki oturum aranıyor": "Поиск сеанса на этом компьютере",
-    "Hemen eklenir": "Добавится сразу"
+    "Hemen eklenir": "Добавится сразу",
+    "Son projeler": "Недавние проекты",
+    "Pencere için gereken Microsoft WebView2 kuruluyor…": "Устанавливается Microsoft WebView2, необходимый для окна…",
+    "Microsoft WebView2 kurulamadı.": "Не удалось установить Microsoft WebView2."
   }
 }

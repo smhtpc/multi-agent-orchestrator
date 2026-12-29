@@ -303,6 +303,7 @@ function onUi(e) {
   if (m.type === 'accounts') { S.accounts = m.accounts; drawAccounts(); if (!S.conv) drawLog(); drawTop(); }
   if (m.type === 'settings') { S.settings = m.settings; drawTop(); }
   if (m.type === 'models') { S.models[m.provider] = m.catalog; drawLog(); drawTop(); }
+  if (m.type === 'open') return load();
   if (m.type === 'install') return onInstall(m.install);
   if (m.type === 'toast') toast(m.text);
   if (m.type === 'connections') { S.connections = m.connections; if (dlg.open && S.section === 'connections') settingsDialog('connections'); }
@@ -350,6 +351,7 @@ async function load() {
     sessionStorage.removeItem('languageSwitch');
     S.projectId = restore.projectId;
   }
+  if (s.open) { S.projectId = s.open; S.conv = null; } // Chosen in the taskbar menu.
   S.projectId ??= S.projects.at(-1)?.id;
   const activeId = restore?.id ?? S.conv?.id;
   if (activeId) await openConv(activeId).catch(() => { S.conv = null; draw(); }); else draw();
@@ -364,15 +366,7 @@ async function load() {
 function connect() {
   const es = new EventSource('/api/stream'), on = fn => e => { try { Promise.resolve(fn(e)).catch(x => toast(x.message)); } catch (x) { toast(x.message); } };
   es.onmessage = on(onUi); es.addEventListener('activity', on(onActivity));
-  let gone;
-  es.onopen = () => { $('offline').hidden = true; clearTimeout(gone); gone = null; if (S.gone) dlg.close(); };
-  // The app comes back on another address after a restart, so a window that stays cut off is of no use.
-  es.onerror = () => { $('offline').hidden = false; gone ??= setTimeout(goneDialog, 10000); };
-}
-
-function goneDialog() {
-  dialog(`<div class="login"><div class="big" style="color:var(--bad)">${ic('x')}</div><h2>${L("Uygulama kapandı")}</h2><p class="dim">${L("Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.")}</p><div class="acts"><button class="btn main" data-act="shut">${L("Pencereyi kapat")}</button></div></div>`, { shut: () => window.close() });
-  S.gone = true;
+  es.onopen = () => $('offline').hidden = true; es.onerror = () => $('offline').hidden = false;
 }
 
 // ---- dialogs ----
@@ -384,7 +378,7 @@ function dialog(html, handlers, cls) {
   dlg.onclick = run(async e => { const b = e.target.closest('[data-act]'); if (e.target === dlg) return dlg.close(); if (!b) return; if (b.dataset.act === 'close') return dlg.close(); await handlers[b.dataset.act]?.(b); });
   if (!dlg.open) dlg.showModal();
 }
-dlg.addEventListener('close', () => { S.log = null; S.login = null; S.install = null; S.section = null; S.gone = null; });
+dlg.addEventListener('close', () => { S.log = null; S.login = null; S.install = null; S.section = null; });
 function confirmDialog(title, text, label, fn) {
   dialog(`<header><h2>${esc(title)}</h2></header><p class="dim">${esc(text)}</p><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn bad" data-act="ok">${esc(label)}</button></div>`, { async ok() { dlg.close(); await fn(); } });
 }

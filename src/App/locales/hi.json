@@ -638,10 +638,10 @@
     "Kurulum sürüyor. Yine de çıkılsın mı?": "इंस्टॉलेशन जारी है। फिर भी बाहर निकलें?",
     "Çıkarsanız süren işler durur.": "चल रहा काम रुक जाएगा।",
     "Çıkarsanız kurulum iptal edilir.": "इंस्टॉलेशन रद्द हो जाएगा।",
-    "Uygulama kapandı": "ऐप बंद हो गया है",
-    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "यह विंडो अब काम नहीं करेगी। इसे बंद करके ऐप फिर से खोलें।",
-    "Pencereyi kapat": "विंडो बंद करें",
     "Bu bilgisayardaki oturum aranıyor": "इस कंप्यूटर पर सत्र खोजा जा रहा है",
-    "Hemen eklenir": "तुरंत जुड़ जाएगा"
+    "Hemen eklenir": "तुरंत जुड़ जाएगा",
+    "Son projeler": "हाल के प्रोजेक्ट",
+    "Pencere için gereken Microsoft WebView2 kuruluyor…": "विंडो के लिए ज़रूरी Microsoft WebView2 इंस्टॉल हो रहा है…",
+    "Microsoft WebView2 kurulamadı.": "Microsoft WebView2 इंस्टॉल नहीं हो सका।"
   }
 }

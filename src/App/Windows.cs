@@ -4,21 +4,15 @@ using System.Text;
 
 namespace Orchestrator.App;
 
-/// <summary>Brings windows to the front. The interface runs in a browser process, so Windows treats this app as a background
-/// program and opens everything it starts behind the window in use.</summary>
+/// <summary>Brings windows to the front. Windows opens what a program starts behind the window in use when that program is not in front itself.</summary>
 static class Windows
 {
     record Window(IntPtr Handle, string Title);
 
-    /// <summary>The app's own window, or zero.</summary>
-    public static IntPtr App()
-    {
-        var front = GetForegroundWindow();
-        if (IsApp(Title(front))) return front;
-        return List(_ => true).Find(w => IsApp(w.Title))?.Handle ?? IntPtr.Zero;
-    }
-
     static bool IsApp(string title) => title is "Multi-Agent Orchestrator" or "Multi-Agent Orchestrator (demo)";
+
+    /// <summary>Hands the right to come to the front, which this just started program has, to the one that is already open.</summary>
+    public static void LetOthersRaise() => AllowSetForegroundWindow(-1);
 
     public static void Raise(IntPtr h)
     {
@@ -79,25 +73,6 @@ static class Windows
         }
     });
 
-    /// <summary>The browser that runs with this profile folder, whoever started it. Chromium names a hidden window after the folder to find it again.</summary>
-    static Process? ProfileBrowser(string profile)
-    {
-        var h = FindWindowEx(new IntPtr(-3), IntPtr.Zero, "Chrome_MessageWindow", profile); // -3: message-only windows.
-        if (h == IntPtr.Zero || GetWindowThreadProcessId(h, out var pid) == 0) return null;
-        try { return Process.GetProcessById((int)pid); }
-        catch (ArgumentException) { return null; }
-    }
-
-    /// <summary>Closes every window of the browser with this profile and waits until it has ended.</summary>
-    public static void CloseProfile(string profile)
-    {
-        using var p = ProfileBrowser(profile);
-        if (p is null) return;
-        EnumWindows((h, _) => { if (IsWindowVisible(h) && GetWindowThreadProcessId(h, out var pid) != 0 && pid == p.Id) PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); return true; }, IntPtr.Zero); // WM_CLOSE
-        // A closed browser still saves its profile for a moment.
-        if (!p.WaitForExit(4000)) Core.Processes.Kill(p);
-    }
-
     /// <summary>Visible top-level windows with a title, front to back.</summary>
     static List<Window> List(Func<IntPtr, bool> match)
     {
@@ -123,13 +98,12 @@ static class Windows
 
     delegate bool EnumProc(IntPtr h, IntPtr l);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc f, IntPtr l);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
-    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
     [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint from, uint to, bool attach);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);

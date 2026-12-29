@@ -16,7 +16,7 @@ Görüntüler `--demo` modundandır.
 
 ## Başlatma
 
-Windows, .NET 10 SDK ve Microsoft Edge (ya da Chrome) gerekir. Claude Code, Codex ya da Antigravity CLI kurulu değilse uygulama kurar. Derleyip açın:
+Windows ve .NET 10 SDK gerekir. Pencere Microsoft WebView2 kullanır; eksikse uygulama kurar. Ajanların tarayıcıda iş yapması için Microsoft Edge ya da Chrome gerekir. Claude Code, Codex ya da Antigravity CLI kurulu değilse uygulama kurar. Derleyip açın:
 
 ```powershell
 dotnet publish src/App -c Release -o dist

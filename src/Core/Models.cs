@@ -87,6 +87,8 @@ public class Project
     /// <summary>Project-relative files the agents are pointed to.</summary>
     public List<string> Pinned { get; set; } = [];
     public List<ProjectView> Views { get; set; } = [];
+    /// <summary>When the project was last added, opened from the taskbar or given work.</summary>
+    public DateTimeOffset? UsedAt { get; set; }
 }
 
 /// <summary>A file of the project shown in the side panel.</summary>

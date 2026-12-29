@@ -21,7 +21,6 @@ static class Program
     record NewAnswer(string MessageId, string? Text);
     record EditTask(string Provider, string Tier, string? Model, string Effort);
     record Apply(string MessageId, List<string>? Paths, bool Undo);
-    record Owner(IntPtr Handle) : IWin32Window;
     record Decision(bool Ok, string? Feedback);
     record AddConnection(string? Name, string Target, string? Key);
     record PatchConnection(bool? Enabled, bool? Trusted);
@@ -44,17 +43,21 @@ static class Program
         using var quit = new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\MultiAgentOrchestrator-quit-" + key);
         // "--quit" does what the tray icon's exit does, e.g. before the files are updated.
         if (args.Contains("--quit")) { if (!first) quit.Set(); return; }
-        if (!first) { show.Set(); return; }
+        // A click on a project in the taskbar menu.
+        var projectId = args.FirstOrDefault(a => a.StartsWith("--project="))?["--project=".Length..];
+        var request = Path.Combine(data, "open-project.txt");
+        if (projectId != null) File.WriteAllText(request, projectId);
+        if (!first) { Windows.LetOthersRaise(); show.Set(); return; }
 
         ApplicationConfiguration.Initialize();
-        try { Run(data, demo, headless, show, quit); }
+        try { Run(data, demo, headless, show, quit, dataArg is null ? "" : $"\"--data={data}\" "); }
         catch (Exception e) when (!headless)
         {
             MessageBox.Show(e.Message, "Multi-Agent Orchestrator", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
-    static void Run(string data, bool demo, bool headless, EventWaitHandle show, EventWaitHandle quit)
+    static void Run(string data, bool demo, bool headless, EventWaitHandle show, EventWaitHandle quit, string dataArgument)
     {
         var store = new Store(data);
         var ui = new Hub();
@@ -71,6 +74,9 @@ static class Program
         var browser = new Core.Tools.WebBrowser(Path.Combine(data, "browser"), Windows.RaiseProcess);
         var tools = new TeamTools(connections, browser);
         Action projectsChanged = () => { };
+        AppWindow? window = null;
+        string? openProject = null; // Shown by the window at its next load.
+        Dictionary<string, string> oldLook = [];
         Schedules? schedules = null;
         var engine = new Engine(store, accounts, feed, ui) { Tools = tools, ProjectChanged = _ => projectsChanged(), ScheduleAdded = s => schedules!.Put(s) };
         var conversations = store.LoadConversations().ToDictionary(c => c.Id);
@@ -110,6 +116,9 @@ static class Program
                 lock (nonces) ok = nonces.Remove(k);
                 if (!ok) { ctx.Response.StatusCode = 403; return; }
                 ctx.Response.Cookies.Append(cookie, session, new CookieOptions { HttpOnly = true, SameSite = SameSiteMode.Strict });
+                if (ctx.Request.Query.ContainsKey("look")) { oldLook = ctx.Request.Cookies.Where(c => !c.Key.StartsWith("mao")).ToDictionary(c => c.Key, c => c.Value); return; }
+                foreach (var (name, value) in oldLook) ctx.Response.Cookies.Append(name, value, new CookieOptions { MaxAge = TimeSpan.FromDays(365), SameSite = SameSiteMode.Strict });
+                oldLook = [];
                 ctx.Response.Redirect("/");
                 return;
             }
@@ -177,7 +186,7 @@ static class Program
             lock (gate)
             {
                 if (projects.Find(x => x.Path.Equals(path, StringComparison.OrdinalIgnoreCase)) is { } old) return old;
-                projects.Add(p = new Project { Name = Path.GetFileName(path), Path = path });
+                projects.Add(p = new Project { Name = Path.GetFileName(path), Path = path, UsedAt = DateTimeOffset.UtcNow });
             }
             ProjectsChanged();
             return p;
@@ -196,7 +205,7 @@ static class Program
             lock (gate)
                 return Results.Text(Json.Write(new
                 {
-                    demo, hasOffice, accounts = accounts.All, projects, settings = accounts.Settings, models = accounts.CatalogsCopy(),
+                    demo, hasOffice, open = Interlocked.Exchange(ref openProject, null), accounts = accounts.All, projects, settings = accounts.Settings, models = accounts.CatalogsCopy(),
                     providers = accounts.Providers.Values.Select(p => new { p.Id, p.Name, p.MultipleAccounts, install = installer.State(p.Id), console = p.LoginNeedsConsole, installed = p.FindExecutable(accounts.Settings) != null }),
                     conversations = conversations.Values.Select(Summary).ToList(), connections = connections.View(), schedules = schedules.All,
                 }), "application/json");
@@ -221,7 +230,7 @@ static class Program
         });
         app.MapDelete("/api/accounts/{id}", (string id) => engine.AnyRunning ? throw new UserError(I18n.T("Çalışma sürerken hesap kaldırılamaz.")) : accounts.RemoveAsync(id));
 
-        app.MapPost("/api/projects/pick", () => PickFolder() is { } path ? Results.Text(Json.Write(AddFolder(path)), "application/json") : Results.NoContent());
+        app.MapPost("/api/projects/pick", () => PickFolder(window) is { } path ? Results.Text(Json.Write(AddFolder(path)), "application/json") : Results.NoContent());
         app.MapPost("/api/projects", (AddProject b) => Results.Text(Json.Write(AddFolder(b.Path)), "application/json"));
         app.MapPost("/api/projects/{id}/open", (string id) => { var opened = Windows.WatchExplorer(); Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { Proj(id).Path } })?.Dispose(); opened(); });
         app.MapDelete("/api/projects/{id}", (string id) =>
@@ -266,7 +275,7 @@ static class Program
         app.MapPost("/api/providers/{id}/pick", (string id) =>
         {
             if (!accounts.Providers.TryGetValue(id, out var p)) throw new UserError(I18n.T("Bilinmeyen sağlayıcı."));
-            if (PickProgram(p.Name) is not { } path) return;
+            if (PickProgram(window, p.Name) is not { } path) return;
             accounts.Settings.CliPath[id] = path;
             accounts.SaveSettings(accounts.Settings);
         });
@@ -357,8 +366,26 @@ static class Program
         }
 
         using var tray = new NotifyIcon { Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "app.ico")), Text = "Multi-Agent Orchestrator", Visible = true };
-        var profile = Path.Combine(data, "webview");
-        void OpenWindow() => Browser.Open(OpenUrl(), profile);
+        void OpenWindow()
+        {
+            var request = Path.Combine(data, "open-project.txt");
+            if (File.Exists(request))
+            {
+                var id = File.ReadAllText(request).Trim();
+                File.Delete(request);
+                lock (gate)
+                    if (projects.Find(p => p.Id == id) is { } p) { p.UsedAt = DateTimeOffset.UtcNow; store.Save("projects", projects); openProject = id; }
+                if (window != null && openProject != null) ui.Publish(new { type = "open" });
+            }
+            if (window is null)
+            {
+                window = new AppWindow(data, OpenUrl, origin, url => { var opened = Windows.WatchBrowser(); Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); opened(); });
+                window.FormClosed += (_, _) => window = null;
+                window.Lost += () => { window?.Dispose(); window = null; OpenWindow(); };
+                window.Show();
+            }
+            window.Front();
+        }
         var asking = false;
         void Quit()
         {
@@ -366,7 +393,7 @@ static class Program
             if (engine.AnyRunning || installer.AnyRunning)
             {
                 asking = true;
-                try { if (!ConfirmQuit(engine.AnyRunning)) return; }
+                try { if (!ConfirmQuit(window, engine.AnyRunning)) return; }
                 finally { asking = false; }
             }
             Application.Exit();
@@ -380,28 +407,25 @@ static class Program
             tray.ContextMenuStrip.Items[1].Text = I18n.T("Çık");
         };
         tray.DoubleClick += (_, _) => OpenWindow();
-        // A window that outlived a crash belongs to a server that no longer exists.
-        Windows.CloseProfile(profile);
+        AppWindow.ImportLook(data, () => OpenUrl() + "&look");
+        var recent = new RecentProjects(dataArgument + (demo ? "--demo " : ""));
         OpenWindow();
 
-        var seen = false;
         var told = false;
-        var lonely = 0;
         using var timer = new System.Windows.Forms.Timer { Interval = 1000 };
         timer.Tick += (_, _) =>
         {
             if (quit.WaitOne(0)) { Quit(); return; }
-            if (show.WaitOne(0)) { lonely = 0; OpenWindow(); }
-            if (ui.Count > 0) { seen = true; told = false; lonely = 0; return; }
+            if (show.WaitOne(0)) OpenWindow();
+            lock (gate) recent.Show(projects.OrderByDescending(p => conversations.Values.Where(c => c.ProjectId == p.Id).Select(c => (DateTimeOffset?)c.UpdatedAt).Append(p.UsedAt).Max() ?? DateTimeOffset.MinValue));
+            if (window != null) { told = false; return; }
             // Window closed: finish running work from the tray, otherwise exit.
-            if (!seen || ++lonely < 5) return;
             if (!engine.AnyRunning && !installer.AnyRunning && !schedules.Any) { Application.Exit(); return; }
             if (!told) { told = true; tray.ShowBalloonTip(5000, engine.AnyRunning ? I18n.T("Ajanlar çalışmaya devam ediyor") : installer.AnyRunning ? I18n.T("Kurulum sürüyor") : I18n.T("Zamanlanmış işler için açık kalıyor"), I18n.T("Pencereyi açmak için simgeye çift tıklayın. Kapatmak için sağ tıklayıp Çık'ı seçin."), ToolTipIcon.Info); }
         };
         timer.Start();
         Application.Run();
         tray.Visible = false;
-        Windows.CloseProfile(profile);
         engine.StopAllAsync().Wait(TimeSpan.FromSeconds(6));
         browser.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
         app.StopAsync().Wait(TimeSpan.FromSeconds(3));
@@ -491,7 +515,7 @@ static class Program
         finally { foreach (var s in sources) s.Hub.Unsubscribe(s.Sub.Id); }
     }
 
-    static bool ConfirmQuit(bool agents)
+    static bool ConfirmQuit(Form? window, bool agents)
     {
         var exit = new TaskDialogButton(I18n.T("Çık"));
         var stay = new TaskDialogButton(I18n.T("Vazgeç"));
@@ -503,52 +527,21 @@ static class Program
             Buttons = { exit, stay }, DefaultButton = stay,
         };
         Windows.RaiseDialog();
-        var app = Windows.App();
-        return (app != IntPtr.Zero ? TaskDialog.ShowDialog(app, page) : TaskDialog.ShowDialog(page)) == exit;
+        return (window != null ? TaskDialog.ShowDialog(window, page) : TaskDialog.ShowDialog(page)) == exit;
     }
 
-    static string? PickFolder() => Pick(owner =>
+    static string? PickFolder(Form? window) => Pick(window, owner =>
     {
         using var d = new FolderBrowserDialog { Description = I18n.T("Proje klasörünü seçin"), UseDescriptionForTitle = true, ShowNewFolderButton = true };
         return d.ShowDialog(owner) == DialogResult.OK ? d.SelectedPath : null;
     });
 
-    static string? PickProgram(string name) => Pick(owner =>
+    static string? PickProgram(Form? window, string name) => Pick(window, owner =>
     {
         using var d = new OpenFileDialog { Title = I18n.T("{0} programını seçin", name), Filter = I18n.T("Program (*.exe)|*.exe"), CheckFileExists = true };
         return d.ShowDialog(owner) == DialogResult.OK ? d.FileName : null;
     });
 
-    /// <summary>Shows a dialog owned by the app's window, so that it always stays in front of it.</summary>
-    static string? Pick(Func<IWin32Window?, string?> show)
-    {
-        string? path = null;
-        var t = new Thread(() =>
-        {
-            var app = Windows.App();
-            Windows.RaiseDialog();
-            path = show(app != IntPtr.Zero ? new Owner(app) : null);
-            Windows.Raise(app);
-        });
-        t.SetApartmentState(ApartmentState.STA);
-        t.Start();
-        t.Join();
-        return path;
-    }
-}
-
-/// <summary>Shows the interface in a chromeless Edge (or Chrome) window with its own profile.</summary>
-static class Browser
-{
-    public static void Open(string url, string profile)
-    {
-        var roots = new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.LocalApplicationData }.Select(Environment.GetFolderPath);
-        var exe = new[] { @"Microsoft\Edge\Application\msedge.exe", @"Google\Chrome\Application\chrome.exe" }
-            .SelectMany(rel => roots.Select(r => Path.Combine(r, rel))).FirstOrDefault(File.Exists);
-        if (exe is null) { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); return; }
-        var psi = new ProcessStartInfo(exe) { UseShellExecute = false };
-        foreach (var a in new[] { "--app=" + url, "--user-data-dir=" + profile, "--window-size=1440,920", "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-extensions" })
-            psi.ArgumentList.Add(a);
-        Process.Start(psi)?.Dispose();
-    }
+    /// <summary>Shows a dialog on top of the app's window.</summary>
+    static string? Pick(Form? window, Func<IWin32Window, string?> show) => window is { IsDisposed: false } ? window.Invoke(() => show(window)) : null;
 }

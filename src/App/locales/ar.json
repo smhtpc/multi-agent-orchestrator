@@ -638,10 +638,10 @@
     "Kurulum sürüyor. Yine de çıkılsın mı?": "التثبيت جارٍ. هل تريد الخروج على أي حال؟",
     "Çıkarsanız süren işler durur.": "سيتوقف العمل الجاري.",
     "Çıkarsanız kurulum iptal edilir.": "سيُلغى التثبيت.",
-    "Uygulama kapandı": "أُغلق التطبيق",
-    "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "لم تعد هذه النافذة تعمل. أغلقها وافتح التطبيق من جديد.",
-    "Pencereyi kapat": "إغلاق النافذة",
     "Bu bilgisayardaki oturum aranıyor": "جارٍ البحث عن جلسة على هذا الكمبيوتر",
-    "Hemen eklenir": "يُضاف فورًا"
+    "Hemen eklenir": "يُضاف فورًا",
+    "Son projeler": "المشاريع الأخيرة",
+    "Pencere için gereken Microsoft WebView2 kuruluyor…": "جارٍ تثبيت Microsoft WebView2 اللازم للنافذة…",
+    "Microsoft WebView2 kurulamadı.": "تعذّر تثبيت Microsoft WebView2."
   }
 }
