@@ -53,6 +53,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         public TaskCompletionSource<(bool Ok, string Feedback)>? Approval;
         public List<Lead> Leads = [];
         public string Request = "", History = "";
+        public int Helpers;
 
         // The fields below are guarded by locking the run. Lock order: run, then conversation.
         /// <summary>talk: messages become notes for the leads. build: a lead sorts them into the running plan.</summary>
@@ -470,12 +471,16 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         return leads;
     }
 
-    void Show(Run r, Lead l, string state, string text) => feed.Agent(new(r.Id, l.AgentId, l.Name, l.Account.Provider, "lead", state, text, null));
+    void Show(Run r, Lead l, string state, string text, Activity? now = null) =>
+        feed.Agent(Now(new(r.Id, l.AgentId, l.Name, l.Account.Provider, "lead", state, text, null) { Seat = People.Lead(l.Account.Provider) }, now));
+
+    /// <summary>Adds what the agent does at this moment. Between its steps it is the model that works.</summary>
+    static AgentState Now(AgentState a, Activity? now) => now is null ? a with { Act = "think" } : a with { Act = Doing.Act(now), On = now.On != "" || now.Act != "" ? now.On : now.Text, Text = now.Text };
 
     async Task<AgentResult> CallAsync(Run r, string agentId, Account a, string prompt, string schema, Access access, string? model, string? effort, string? resume,
         Action<Activity> onActivity, CancellationToken ct, Steering? steering = null, string? taskTitle = null)
     {
-        if (resume is null) prompt = Prompts.Project(r.Project) + prompt;
+        if (resume is null) prompt = Prompts.Project(r.Project) + (taskTitle is null ? People.Note(accounts.ActiveReady().Select(x => x.Provider)) : "") + prompt;
         r.Invocations[agentId] = (model, effort);
         feed.SetModel(agentId, model, effort);
         Log(agentId, "prompt", prompt);
@@ -502,24 +507,59 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             },
         };
         var tools = Tools?.Open(session);
+        // What the agent's own helpers do is shown and logged under names of their own.
+        var helpers = new Dictionary<string, AgentState>();
+        void Helper(string key, Activity x)
+        {
+            lock (helpers)
+            {
+                if (x.Kind == "helper-end") { if (helpers.Remove(key, out var gone)) feed.Remove(gone.AgentId); return; }
+                if (!helpers.TryGetValue(key, out var h))
+                {
+                    var n = Interlocked.Increment(ref r.Helpers);
+                    h = new(r.Id, $"{agentId}-h{n}", "", a.Provider, "helper", "coding", "", null) { Seat = People.Helper(n - 1), Parent = agentId };
+                }
+                switch (x.Kind)
+                {
+                    case "helper":
+                        h = h with { Name = x.Text };
+                        Log(agentId, "tool", I18n.T("Yardımcı çağırdı: {0}, {1}", h.Person, x.Text));
+                        if (x.On != "") Log(h.AgentId, "prompt", x.On);
+                        break;
+                    case "model": h = h with { Model = x.Text }; Log(h.AgentId, x.Kind, x.Text); break;
+                    default: if (x.Kind != "now") Log(h.AgentId, x.Kind, x.Text); break;
+                }
+                if (x.Kind is not ("helper" or "model" or "output")) h = Now(h, Spoken(x)); else if (h.Act == "") h = h with { Act = "think" };
+                helpers[key] = h;
+                feed.Agent(h);
+            }
+            if (x.Path != null) onActivity(x);
+        }
+        static Activity Spoken(Activity x) => x with { Text = x.Act == "" ? x.Text : Doing.Phrase(x.Act, x.On) };
         try
         {
             res = await accounts.Providers[a.Provider].RunAsync(new(a, r.Project.Path, prompt, schema, access, S)
             {
-                Model = model, Effort = effort, ResumeId = resume, Files = store.Attachments.Folder(r.Conv.Id), Steering = steering, Tools = tools, Permit = (kind, detail, _) => TeamTools.PermitAsync(session, kind, detail), OnActivity = x =>
+                Model = model, Effort = effort, ResumeId = resume, Helpers = taskTitle != null, Files = store.Attachments.Folder(r.Conv.Id), Steering = steering, Tools = tools, Permit = (kind, detail, _) => TeamTools.PermitAsync(session, kind, detail), OnActivity = x =>
                 {
+                    if (x.Helper is { } key) { Helper(key, x); return; }
                     if (x.Kind == "model")
                     {
                         r.Invocations[agentId] = (x.Text, effort);
                         feed.SetModel(agentId, x.Text, effort);
                     }
-                    Log(agentId, x.Kind, x.Text);
-                    if (x.Kind != "output") onActivity(x);
+                    if (x.Kind != "now") Log(agentId, x.Kind, x.Text);
+                    if (x.Kind != "output") onActivity(Spoken(x));
                 }, OnQuota = q => { accounts.UpdateQuota(a, q); if (a.Quota?.Remaining(DateTimeOffset.UtcNow) <= Allocator.Low) Pulse(); },
             }, ct);
         }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { res = new(Failure.Other, e.Message); }
-        finally { steering?.Close(); Tools?.Close(tools); }
+        finally
+        {
+            steering?.Close();
+            Tools?.Close(tools);
+            lock (helpers) { foreach (var h in helpers.Values) feed.Remove(h.AgentId); helpers.Clear(); }
+        }
         if (res.Ok) Log(agentId, "result", Json.Write(res.Data!)); else Log(agentId, "error", res.Text);
         if (res.Usage is { } u)
         {
@@ -542,7 +582,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             string notes;
             lock (r) { notes = Prompts.UserNotes(r.Notes.Skip(l.Seen).ToList()); l.Seen = r.Notes.Count; }
-            var res = await CallAsync(r, l.AgentId, l.Account, notes + prompt, schema, Access.ReadOnly, model, effort, l.Session, a => { if (a.Kind != "model") Show(r, l, state, a.Text); }, ct);
+            var res = await CallAsync(r, l.AgentId, l.Account, notes + prompt, schema, Access.ReadOnly, model, effort, l.Session, a => { if (a.Kind != "model") Show(r, l, state, a.Text, a); }, ct);
             l.Session = res.SessionId ?? l.Session;
             if (res.Ok) return res.Data;
             if (res.Failure == Failure.Other && attempt == 0) { (l.Session, l.Seen) = (null, 0); continue; }
@@ -909,7 +949,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var (lead, d) = await AskAnyAsync(r, "thinking",
-                _ => Prompts.Interject(r.Request, plan, Models(), text, OpenQuestions()) + (problem is null ? "" : "\nYour previous reply was rejected for this reason: " + problem),
+                _ => People.Note(accounts.ActiveReady().Select(x => x.Provider), plan) + Prompts.Interject(r.Request, plan, Models(), text, OpenQuestions()) + (problem is null ? "" : "\nYour previous reply was rejected for this reason: " + problem),
                 Prompts.InterjectSchema(accounts.ActiveReady().Select(a => a.Provider)));
             var added = d.Obj("newTasks")?.Deserialize<List<PlanTask>>(Json.Options) ?? [];
             foreach (var t in added) t.Files = [.. t.Files.Select(f => Relative(r.Project.Path, f))];
@@ -997,7 +1037,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                         else foreach (var t in ready.Where(t => t.Status != "waiting"))
                         {
                             lock (r.Conv.Gate) (t.Status, t.Result) = ("waiting", I18n.T("Kota bekleniyor, {0}", wake.Value.ToLocalTime().ToString("g", I18n.Culture)));
-                            feed.Agent(new(r.Id, $"{r.Id}-{t.Id}", t.Title, pool[0].Provider, "worker", "waiting_quota", t.Result!, t.Id));
+                            feed.Agent(new(r.Id, $"{r.Id}-{t.Id}", t.Title, pool[0].Provider, "worker", "waiting_quota", t.Result!, t.Id) { Seat = People.Worker(plan, t), Tier = t.Tier });
                             changed = true;
                         }
                         break;
@@ -1076,7 +1116,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         var name = Name(helper.Provider);
         var agentId = $"{r.Id}-help-{t.Id}";
         var seat = r.Leads.Find(l => l.Account.Provider == helper.Provider)?.AgentId ?? agentId;
-        void Agent(string state, string text) => feed.Agent(new(r.Id, seat, name, helper.Provider, "lead", state, text, null));
+        void Agent(string state, string text, Activity? now = null) => feed.Agent(Now(new(r.Id, seat, name, helper.Provider, "lead", state, text, null) { Seat = People.Lead(helper.Provider) }, now));
         Agent("thinking", I18n.T("\"{0}\" için yardım edebileceği bir parça arıyor", t.Title));
         PlanTask part;
         try
@@ -1084,7 +1124,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             var model = accounts.ModelFor(helper.Provider, new PlanTask());
             var states = string.Join("; ", plan.Tasks.Select(x => $"{x.Id}: {x.Status}"));
             var res = await CallAsync(r, agentId, helper, Prompts.Split(plan, t, states, Models()), Prompts.SplitSchema, Access.ReadOnly, model,
-                accounts.EffortFor(helper.Provider, model, "medium", chosen: false), null, a => { if (a.Kind != "model") Agent("thinking", a.Text); }, ct);
+                accounts.EffortFor(helper.Provider, model, "medium", chosen: false), null, a => { if (a.Kind != "model") Agent("thinking", a.Text, a); }, ct);
             if (!res.Ok || res.Data is not { } d || !d.Bool("possible") || d.Str("title") is not { Length: > 0 } title || d.Str("instructions") is not { Length: > 0 } instructions) return;
             part = new PlanTask
             {
@@ -1131,13 +1171,13 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         var effort = accounts.EffortFor(account.Provider, model, t.Effort, t.ChosenByUser);
         if (!t.ChosenByUser) effort = accounts.Speed(account.Provider, effort)!;
         (t.UsedModel, t.UsedEffort) = (model, effort);
-        void Agent(string state, string text) => feed.Agent(new(r.Id, agentId, t.Title, account.Provider, "worker", state, text, t.Id, t.UsedModel, effort));
+        void Agent(string state, string text, Activity? now = null) => feed.Agent(Now(new(r.Id, agentId, t.Title, account.Provider, "worker", state, text, t.Id, t.UsedModel, effort) { Seat = People.Worker(plan, t), Tier = t.Tier }, now));
         Agent("coding", t.Title);
         var outside = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void OnActivity(Activity a)
         {
             if (a.Kind == "model") { if (t.UsedModel != a.Text) { t.UsedModel = a.Text; Post(r.Conv, msg); } return; }
-            Agent("coding", a.Text);
+            if (a.Helper is null) Agent("coding", a.Text, a);
             if (a.Path is null) return;
             var rel = Path.GetRelativePath(r.Project.Path, Path.GetFullPath(a.Path, r.Project.Path)).Replace('\\', '/');
             if (!Allocator.InScope(t, rel)) lock (outside) outside.Add(rel);
@@ -1244,7 +1284,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         foreach (var a in order)
         {
             var name = accounts.Providers[a.Provider].Name;
-            void Agent(string state, string text) => feed.Agent(new(r.Id, r.Id + "-review", name, a.Provider, "reviewer", state, text, null));
+            void Agent(string state, string text, Activity? now = null) => feed.Agent(Now(new(r.Id, r.Id + "-review", name, a.Provider, "reviewer", state, text, null) { Seat = People.Reviewer(a.Provider) }, now));
             Agent("reviewing", I18n.T("Sonucu denetliyor"));
             S.LeadModel.TryGetValue(a.Provider, out var model);
             S.LeadEffort.TryGetValue(a.Provider, out var effort);
@@ -1254,7 +1294,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             try
             {
                 // Checks such as builds and tests write files, so the reviewer needs write access to run them.
-                var res = await CallAsync(r, r.Id + "-review", a, prompt, Prompts.ReviewSchema, Access.Write, model, effort, null, x => { if (x.Kind != "model") Agent("reviewing", x.Text); }, r.Ct);
+                var res = await CallAsync(r, r.Id + "-review", a, prompt, Prompts.ReviewSchema, Access.Write, model, effort, null, x => { if (x.Kind != "model") Agent("reviewing", x.Text, x); }, r.Ct);
                 if (res is { Ok: true, Data: { } d }) { Agent("done", d.Bool("ok") ? I18n.T("Onaylandı") : I18n.T("Düzeltme gerekiyor")); return (a, d); }
                 Agent(res.Failure == Failure.Quota ? "waiting_quota" : "error", res.Text);
             }

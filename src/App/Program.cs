@@ -31,6 +31,7 @@ static class Program
     record Connect(string Url, string? Name);
     record HandOver(string? Repo, bool AllowPublic);
     record Take(bool Force);
+    record Git(string? Url, string? Message, List<string>? Files, string? Name, string? Email, bool Secrets, string? Branch, bool Create);
     record Fetch(string? Path);
 
     [STAThread]
@@ -365,6 +366,30 @@ static class Program
             if ((b.Path ?? PickFolder(window)) is not { } path) return Results.NoContent();
             var (p, kept) = await sync.GetAsync(id, path);
             return Results.Text(Json.Write(new { p.Id, kept }), "application/json");
+        });
+        // ---- the project's own repository ----
+        var repo = new Repo { AnyPlace = demo };
+        app.MapGet("/api/projects/{id}/git", async (string id, bool? look) => Results.Text(Json.Write(await repo.StateAsync(Proj(id).Path, look == true)), "application/json"));
+        app.MapGet("/api/projects/{id}/git/diff", async (string id, string path) => Results.Text(Json.Write(new { diff = await repo.DiffAsync(Proj(id).Path, path) }), "application/json"));
+        app.MapPost("/api/projects/{id}/git/{what}", async (string id, string what, Git b) =>
+        {
+            var path = Proj(id).Path;
+            if (sync.Blocked(id) is { } why) throw new UserError(why);
+            // These change files under the hands of the agents.
+            if (what is "connect" or "pull" or "sync" or "switch")
+                lock (gate) if (conversations.Values.Any(c => c.ProjectId == id && c.Status is "running" or "question")) throw new UserError(I18n.T("Ajanlar bu klasörde çalışıyor. Bitince ya da durdurunca yeniden deneyin."));
+            await (what switch
+            {
+                "connect" => repo.ConnectAsync(path, b.Url ?? ""),
+                "disconnect" => repo.DisconnectAsync(path),
+                "commit" => repo.CommitAsync(path, b.Message ?? "", b.Files ?? [], b.Name, b.Email, b.Secrets),
+                "push" => repo.PushAsync(path),
+                "pull" => repo.PullAsync(path, b.Name, b.Email),
+                "sync" => repo.SyncAsync(path, b.Name, b.Email),
+                "switch" => repo.SwitchAsync(path, b.Branch ?? "", b.Create),
+                _ => throw new UserError("?"),
+            });
+            return Results.Text(Json.Write(await repo.StateAsync(path, false)), "application/json");
         });
         // ---- the project's panel ----
         app.MapPatch("/api/projects/{id}", (string id, PatchProject b) =>

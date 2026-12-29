@@ -571,5 +571,5 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
     [GeneratedRegex(@"^https://github\.com/[\w.-]+/[\w.-]+$", RegexOptions.IgnoreCase)] private static partial Regex GitHub();
     [GeneratedRegex(@"(https?://)[^/@\s]+@")] private static partial Regex Login();
     [GeneratedRegex("rejected|fetch first|non-fast-forward|cannot lock ref|failed to update ref", RegexOptions.IgnoreCase)] private static partial Regex Second();
-    [GeneratedRegex(@"(^|/)(\.env(\.(?!example|sample|template)[^/]*)?|id_(rsa|dsa|ecdsa|ed25519)|credentials\.json|\.credentials[^/]*|[^/]+\.(pem|pfx|p12|key|keystore|jks))$", RegexOptions.IgnoreCase)] private static partial Regex Secret();
+    [GeneratedRegex(@"(^|/)(\.env(\.(?!example|sample|template)[^/]*)?|id_(rsa|dsa|ecdsa|ed25519)|credentials\.json|\.credentials[^/]*|[^/]+\.(pem|pfx|p12|key|keystore|jks))$", RegexOptions.IgnoreCase)] internal static partial Regex Secret();
 }

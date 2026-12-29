@@ -28,7 +28,7 @@ const STATE_COLOR = {
   idle: '#8fa3b8', thinking: '#f2c14e', debating: '#e86a92', coding: '#4cc9a0', reviewing: '#6aa9ff',
   waiting_quota: '#ff9f43', done: '#8bd450', error: '#ff5a5f', offline: '#5b6577'
 };
-const ROLE_LABEL = { lead: window.officeText("Lider"), worker: window.officeText("Alt ajan"), reviewer: window.officeText("Denetçi") };
+const ROLE_LABEL = { lead: window.officeText("Lider"), worker: window.officeText("Alt ajan"), reviewer: window.officeText("Denetçi"), helper: window.officeText("Yardımcı") };
 const PHASES = ['propose', 'debate', 'plan', 'approval', 'build', 'review', 'done'];
 const PHASE_LABEL = { propose: window.officeText("Öneriler"), debate: window.officeText("Tartışma"), plan: window.officeText("Planlama"), approval: window.officeText("Onay"), build: window.officeText("Geliştirme"), review: window.officeText("Denetim"), done: window.officeText("Tamamlandı"), cancelled: window.officeText("İptal edildi"), failed: window.officeText("Başarısız") };
 const PROVIDERS = {
@@ -483,7 +483,7 @@ class OfficeSim {
     for (const a of all) if (a.member && !this.members.some(m => m.provider === a.provider)) this._setState(a, 'offline');
     for (const m of this.members) if (!busy(m.provider)) {
       const a = this.agents.get('member-' + m.provider);
-      if (a && a.state !== 'offline') { Object.assign(a, { name: m.name, model: m.model, effort: m.effort }); this._emit('change'); }
+      if (a && a.state !== 'offline') { Object.assign(a, { name: m.name, rank: m.rank, model: m.model, effort: m.effort }); this._emit('change'); }
       else this._agentEvent({ ...m, agentId: 'member-' + m.provider, role: '', state: 'idle' }, true);
     }
   }
@@ -499,7 +499,7 @@ class OfficeSim {
     const id = String(ev.agentId), state = STATES.includes(ev.state) ? ev.state : null, text = String(ev.text || '');
     let a = this.agents.get(id); if (a && a.state === 'offline') { this._drop(a); a = null; }
     if (!a) { a = this._spawn(id, ev); a.member = !!member; }
-    a.stale = false; if (ev.model) a.model = String(ev.model); if (ev.effort) a.effort = String(ev.effort); if (ev.name) a.name = String(ev.name); if (ROLE_LABEL[ev.role]) a.role = ev.role; a.taskId = ev.taskId == null ? null : String(ev.taskId);
+    a.stale = false; if (ev.model) a.model = String(ev.model); if (ev.effort) a.effort = String(ev.effort); if (ev.person || ev.name) a.name = String(ev.person || ev.name); if (ev.person) a.task = String(ev.name || ''); if (ev.rank) a.rank = String(ev.rank); if (ROLE_LABEL[ev.role]) a.role = ev.role; a.taskId = ev.taskId == null ? null : String(ev.taskId);
     if (state && (state !== a.state || a.fresh)) this._setState(a, state); else if (a.fresh) this._route(a);
     if (a.fresh && performance.now() < this.settled) this._seat(a);
     if (text !== a.said) { a.said = text; if (text) this._say(a, text, a.state === 'thinking' ? 'think' : 'say'); else a.textT = 0; }   // tam durum tekrar gelirse balon yinelenmez
@@ -508,7 +508,7 @@ class OfficeSim {
   _spawn(id, ev) {
     const prov = String(ev.provider || 'other').toLowerCase(), h = hash(id), known = Object.prototype.hasOwnProperty.call(PROVIDERS, prov) ? PROVIDERS[prov] : null, runId = ev.runId == null ? '' : String(ev.runId);
     const col = known ? known.color : EXTRA_COLORS[hash(prov) % EXTRA_COLORS.length], p = known || { label: String(ev.provider || window.officeText("Ajan")), color: col, cloth: col, hat: '', mark: 'dot' };
-    const small = ev.role === 'worker', leads = small ? [...this.agents.values()].filter(b => b.role === 'lead' && b.runId === runId && b.state !== 'offline') : [], parent = leads.find(b => b.provider === prov) || leads[0] || null;
+    const small = ev.role === 'worker' || ev.role === 'helper', leads = small ? [...this.agents.values()].filter(b => b.role === 'lead' && b.runId === runId && b.state !== 'offline') : [], parent = (ev.parent && this.agents.get(String(ev.parent))) || leads.find(b => b.provider === prov) || leads[0] || null;
     // Bekleyen ekip üyesi işi üstlenir: yerinden kalkar, kapıdan ikinci biri girmez.
     const waiting = small ? null : this.agents.get('member-' + prov), start = waiting || (parent ? this._nearFree(parent) : DOOR);
     const a = { id, provider: prov, providerLabel: p.label, color: p.color, name: p.label, role: '', runId, taskId: null, said: '', parent: parent ? parent.id : null,

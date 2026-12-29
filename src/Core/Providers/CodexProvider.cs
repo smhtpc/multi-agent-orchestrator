@@ -105,7 +105,7 @@ public class CodexProvider(string scratchDir) : IProvider
         };
         if (!string.IsNullOrWhiteSpace(r.Model)) thread["model"] = r.Model;
         // The user's servers reach the agent through the app, which asks before changes. The CLI's own copies would bypass that.
-        var config = new JsonObject { ["features.plugins"] = false, ["features.apps"] = false, ["web_search"] = "live" };
+        var config = new JsonObject { ["features.plugins"] = false, ["features.apps"] = false, ["features.multi_agent"] = r.Helpers, ["web_search"] = "live" };
         if (r.Tools is { } tools)
             config["mcp_servers.team"] = new JsonObject
             {
@@ -145,34 +145,88 @@ public class CodexProvider(string scratchDir) : IProvider
                 "item/fileChange/requestApproval" => await permit(I18n.T("Dosya değişikliği"), string.Join("\n\n", new[] { p.Str("grantRoot"), p.Str("reason") }.Where(x => !string.IsNullOrWhiteSpace(x))), ct),
                 _ => false,
             };
+            var steps = new OpenSteps(r.OnActivity);
+            // Helpers of the agent are threads of their own that report through the same pipe.
+            var helpers = new Dictionary<string, OpenSteps>();
+            OpenSteps Helper(string id, string title = "", string prompt = "", string? uses = null)
+            {
+                if (!helpers.TryGetValue(id, out var open))
+                {
+                    helpers[id] = open = new(x => r.OnActivity?.Invoke(x with { Helper = id }));
+                    r.OnActivity?.Invoke(new("helper", title, On: prompt, Helper: id));
+                }
+                else if (title != "") r.OnActivity?.Invoke(new("helper", title, On: prompt, Helper: id));
+                if (uses != null) r.OnActivity?.Invoke(new("model", uses, Helper: id));
+                return open;
+            }
+            void End(string id) { if (helpers.Remove(id)) r.OnActivity?.Invoke(new("helper-end", "", Helper: id)); }
+            void Item(bool begins, JsonElement i, string? helper)
+            {
+                void Report(Activity x) => r.OnActivity?.Invoke(x with { Helper = helper });
+                var open = helper is null ? steps : Helper(helper);
+                var id = i.Str("id") ?? "";
+                void Step(string act, string on, string? log)
+                {
+                    open.Start(id, act, on);
+                    Report(new(log is null ? "now" : "tool", log ?? "", Act: act, On: on));
+                }
+                switch (i.Str("type"))
+                {
+                    case "reasoning" when begins: Report(new("now", "", Act: "think")); break;
+                    case "contextCompaction" when begins: Step("compact", "", null); break;
+                    case "contextCompaction": open.End(id); break;
+                    case "commandExecution" when begins:
+                        var command = ShortCommand(i.Str("command"));
+                        var (act, on) = Purpose(i, command);
+                        Step(act, on, I18n.T("Komut:") + " " + command);
+                        break;
+                    case "commandExecution":
+                        Report(new("output", I18n.T("{0}\n[çıkış kodu {1}]", i.Str("aggregatedOutput"), i.Num("exitCode")).Trim()));
+                        open.End(id);
+                        break;
+                    case "imageGeneration" when begins: Step("image", "", I18n.T("Resim üretiyor")); break;
+                    case "webSearch" when begins: Step("web", i.Str("query") ?? "", null); break;
+                    case "webSearch":
+                        Report(new("tool", I18n.T("Webde aradı:") + " " + i.Str("query"), Act: i.Obj("action")?.Str("type") == "openPage" ? "page" : "web", On: i.Obj("action")?.Str("url") ?? i.Str("query") ?? ""));
+                        open.End(id);
+                        break;
+                    case "imageGeneration" or "mcpToolCall" when !begins: open.End(id); break;
+                    case "fileChange" when i.Obj("changes") is { ValueKind: JsonValueKind.Array } ch:
+                        var paths = ch.EnumerateArray().Select(f => f.Str("path")).OfType<string>().ToList();
+                        if (begins) { Step("edit", string.Join(", ", paths.Select(Path.GetFileName)), null); break; }
+                        foreach (var path in paths) Report(new("edit", I18n.T("Düzenledi:") + " " + Path.GetFileName(path), path, "edit", Path.GetFileName(path)));
+                        open.End(id);
+                        break;
+                    case "agentMessage" when !begins:
+                        var final = i.Str("phase") != "commentary";
+                        if (final && helper is null) text = i.Str("text") ?? ""; else Report(new("text", i.Str("text") ?? ""));
+                        break;
+                    case "subAgentActivity" when i.Str("agentThreadId") is { } thread && i.Str("kind") is { } kind:
+                        if (kind is "completed" or "interrupted") End(thread);
+                        else if (kind == "started") Helper(thread, (i.Str("agentPath") ?? "").Split('/')[^1].Replace('_', ' '), uses: i.Str("model"));
+                        break;
+                    case "collabAgentToolCall":
+                        var ids = i.Strings("receiverThreadIds").ToList();
+                        if (!begins && i.Str("tool") == "spawnAgent") foreach (var x in ids) Helper(x, ActivityFeed.Trim(i.Str("prompt"), 70), i.Str("prompt") ?? "", i.Str("model"));
+                        if (begins && i.Str("tool") == "wait") Step("team", "", null); else if (!begins) open.End(id);
+                        if (i.Obj("agentsStates") is { ValueKind: JsonValueKind.Object } states)
+                            foreach (var x in states.EnumerateObject().Where(x => x.Value.Str("status") is "completed" or "errored" or "shutdown" or "interrupted")) End(x.Name);
+                        break;
+                }
+            }
             c.OnNotification = (method, p) =>
             {
-                // Sub-threads would report through the same pipe.
-                if (p.Str("threadId") is { } t && t != session) return;
+                var helper = p.Str("threadId") is { } t && t != session ? t : null;
                 switch (method)
                 {
-                    case "item/started" when p.Obj("item") is { } i && i.Str("type") == "commandExecution":
-                        r.OnActivity?.Invoke(new("tool", "Komut: " + ShortCommand(i.Str("command"))));
-                        break;
-                    case "item/started" when p.Obj("item") is { } i && i.Str("type") == "imageGeneration": r.OnActivity?.Invoke(new("tool", I18n.T("Resim üretiyor"))); break;
+                    case "item/started" when p.Obj("item") is { } i: Item(true, i, helper); break;
+                    case "item/completed" when p.Obj("item") is { } i: Item(false, i, helper); break;
                     // "last" covers one model request; "total" would also count earlier turns of a resumed thread.
                     case "thread/tokenUsage/updated" when p.Obj("tokenUsage")?.Obj("last") is { } u:
                         usage += new TokenUsage((long)(u.Num("inputTokens") ?? 0), (long)(u.Num("cachedInputTokens") ?? 0), (long)(u.Num("outputTokens") ?? 0));
                         break;
-                    case "item/completed" when p.Obj("item") is { } i:
-                        if (i.Str("type") == "commandExecution")
-                            r.OnActivity?.Invoke(new("output", I18n.T("{0}\n[çıkış kodu {1}]", i.Str("aggregatedOutput"), i.Num("exitCode")).Trim()));
-                        if (i.Str("type") == "webSearch") r.OnActivity?.Invoke(new("tool", I18n.T("Webde aradı:") + " " + i.Str("query")));
-                        if (i.Str("type") == "agentMessage")
-                        {
-                            var final = i.Str("phase") != "commentary";
-                            if (final) text = i.Str("text") ?? ""; else r.OnActivity?.Invoke(new("text", i.Str("text") ?? ""));
-                        }
-                        else if (i.Str("type") == "fileChange" && i.Obj("changes") is { ValueKind: JsonValueKind.Array } ch)
-                            foreach (var f in ch.EnumerateArray())
-                                if (f.Str("path") is { } path) r.OnActivity?.Invoke(new("edit", I18n.T("Düzenledi:") + " " + Path.GetFileName(path), path));
-                        break;
                     case "account/rateLimits/updated" when p.Obj("rateLimits") is { } rl && ParseLimits(rl) is { } q: r.OnQuota?.Invoke(q); break;
+                    case "turn/completed" when helper != null: End(helper); break;
                     case "turn/completed" when p.Obj("turn") is { } tn: done.TrySetResult(tn.Clone()); break;
                 }
             };
@@ -212,6 +266,15 @@ public class CodexProvider(string scratchDir) : IProvider
     {
         var (code, output, error) = await Processes.CaptureAsync(Processes.Info(this.Require(s), ["mcp", "list", "--json"], scratchDir, Env(a)), null, TimeSpan.FromSeconds(30), ct);
         return code == 0 && output.TrimStart().StartsWith('[') ? output : throw new IOException(I18n.T("ChatGPT bağlantı listesi okunamadı.") + " " + ActivityFeed.Trim(error, 200));
+    }
+
+    /// <summary>Most commands only look at files. The CLI says so, and that tells the user more than the command itself.</summary>
+    static (string Act, string On) Purpose(JsonElement item, string command)
+    {
+        var actions = item.Obj("commandActions") is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray().ToList() : [];
+        if (actions.Count == 0 || actions.Any(x => x.Str("type") is not ("read" or "search" or "listFiles"))) return ("run", command);
+        var reads = actions.Where(x => x.Str("type") == "read").Select(x => x.Str("name")).OfType<string>().Distinct().ToList();
+        return reads.Count > 0 ? ("read", string.Join(", ", reads)) : ("find", actions.Select(x => x.Str("query") ?? x.Str("path")).OfType<string>().FirstOrDefault() ?? "");
     }
 
     static string ShortCommand(string? command)

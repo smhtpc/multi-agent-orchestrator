@@ -61,7 +61,15 @@ main{display:flex;flex-direction:column;height:100%;min-height:0}
 .changes{margin-top:14px;border-top:1px solid var(--line);font-size:14px}.changes .head{display:flex;gap:10px;align-items:center;padding:8px 0 4px}.changes .head b{font-weight:500}
 .file{display:grid;grid-template-columns:minmax(0,1fr) auto auto 28px;gap:12px;align-items:center;height:30px;border-radius:7px;margin:0 -8px;padding:0 4px 0 8px}.file:hover{background:var(--soft)}.file .icon{width:26px;height:26px;opacity:0}.file:hover .icon,.file .icon:focus-visible{opacity:1}.file .d{font-size:13px;font-variant-numeric:tabular-nums}.undone .name{text-decoration:line-through;color:var(--dim)}
 .add{color:var(--good)}.del{color:var(--bad)}.usage{display:inline-block;margin-top:12px;font-size:13px;color:var(--dim)}
-#live{display:flex;gap:10px;align-items:center;color:var(--dim);font-size:14px}
+#live{display:grid;gap:2px;color:var(--dim);font-size:14px}
+.now{display:grid;grid-template-columns:14px minmax(0,1fr);gap:0 11px;align-items:center;width:calc(100% + 20px);margin:0 -10px;padding:5px 10px;border-radius:9px}button.now:hover{background:var(--soft)}.now.sub{padding-inline-start:38px;width:calc(100% + 20px)}
+.now .who{display:flex;gap:8px;align-items:center}.now .who strong{font-weight:600;color:var(--ink);flex:none}.now .doing{grid-column:2;display:flex;gap:7px;align-items:center}.now .doing svg{width:14px;height:14px}.now .doing b{font-weight:500;color:var(--ink)}.now time{flex:none;font-size:12.5px;font-variant-numeric:tabular-nums}
+.rank{font-size:12px;line-height:18px;color:var(--dim);background:var(--soft);border-radius:6px;padding:0 6px;white-space:nowrap;flex:none}button.now:hover .rank{background:var(--hover)}
+.agent.sub{padding-inline-start:36px}
+.repoBar{display:flex;align-items:center;gap:4px;margin:4px 0 2px -8px}.repoBar .quiet{color:var(--ink);white-space:nowrap}.repoNone{display:block}.repoNone span{color:var(--dim)}.repoNone:hover{background:none}#commitText{margin-top:12px;font-size:14px}.agentsHead{border-top:1px solid var(--line);padding-top:16px;margin-top:22px!important}
+.pickAll{display:flex;gap:10px;align-items:center;cursor:pointer}.gfile{display:grid;grid-template-columns:16px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:30px;border-radius:7px;margin:0 -8px;padding:0 8px;font-size:14px}.gfile:hover{background:var(--soft)}.gfile input,.pickAll input{accent-color:var(--strong);margin:0;width:15px;height:15px}
+.count{font-style:normal;font-size:11.5px;line-height:17px;min-width:17px;text-align:center;border-radius:9px;padding:0 5px;background:var(--strong);color:var(--on)}
+.tab .changes{margin-top:0;border-top:0;margin-bottom:14px}
 .spin{width:14px;height:14px;border-radius:50%;border:1.8px solid var(--line);border-top-color:var(--p,var(--dim));animation:spin .9s linear infinite;flex:none}@keyframes spin{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.spin{animation-duration:4s}*{transition:none!important}}
 

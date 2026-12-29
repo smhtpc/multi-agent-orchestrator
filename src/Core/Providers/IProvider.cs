@@ -3,8 +3,10 @@ namespace Orchestrator.Core.Providers;
 public enum Access { ReadOnly, Write }
 public enum Failure { None, Quota, Auth, Other }
 
-/// <param name="Kind">text, tool, edit, output, model. "output" goes to the log only; "model" reports the model in use.</param>
-public record Activity(string Kind, string Text, string? Path = null);
+/// <param name="Kind">text, tool, edit, output, model, now. "output" goes to the log only; "model" reports the model in use; "now" is shown but not logged.</param>
+/// <param name="Act">What the agent does at this moment, see <see cref="Doing"/>, and <paramref name="On"/> what it does it with.</param>
+/// <param name="Helper">The helper that the agent called itself, when this comes from it. Its first activity has the kind "helper" and the task as text, its last one "helper-end".</param>
+public record Activity(string Kind, string Text, string? Path = null, string Act = "", string On = "", string? Helper = null);
 
 /// <param name="Efforts">Empty when the model takes no effort setting.</param>
 public record ModelInfo(string Id, string Label, string Description, List<string> Efforts);
@@ -38,6 +40,8 @@ public record AgentRequest(Account Account, string Cwd, string Prompt, string Sc
     public Steering? Steering { get; init; }
     /// <summary>The app's own tool server. Null when the agent gets no tools beyond the CLI's.</summary>
     public Tools.ToolAccess? Tools { get; init; }
+    /// <summary>The agent may call helpers of its own. They work under the same account and rules.</summary>
+    public bool Helpers { get; init; }
     /// <summary>Asks the user whether a step that the CLI does not allow by itself may run: the kind of step, and what exactly. Null when nobody can be asked.</summary>
     public Func<string, string, CancellationToken, Task<bool>>? Permit { get; init; }
 }

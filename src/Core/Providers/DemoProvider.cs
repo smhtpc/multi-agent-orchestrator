@@ -44,10 +44,22 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
         r.Steering?.Open(m => { lock (Steered) Steered.Add(m); return Task.FromResult(true); });
         if (r.Schema == Prompts.ProposalSchema && r.ResumeId is null)
             (_ask, Permission) = (r.Prompt.Contains("soru sor", StringComparison.OrdinalIgnoreCase), r.Prompt.Contains("izin iste", StringComparison.OrdinalIgnoreCase));
-        foreach (var step in new[] { I18n.T("Proje dosyalarını okuyor"), I18n.T("Seçenekleri tartıyor"), I18n.T("Yanıtı yazıyor") })
+        var work = r.Schema == Prompts.WorkSchema;
+        foreach (var (kind, act, on) in work
+            ? new[] { ("tool", "read", "README.md"), ("text", "say", I18n.T("Proje dosyalarını okuyor")), ("tool", "run", "npm test") }
+            : id == "claude" ? [("tool", "find", "src/**"), ("text", "say", I18n.T("Seçenekleri tartıyor")), ("now", "think", "")] : [("tool", "web", "offline first storage"), ("tool", "page", "https://sqlite.org/whentouse.html"), ("now", "think", "")])
         {
-            r.OnActivity?.Invoke(new("text", step));
+            r.OnActivity?.Invoke(new(kind, on, Act: act, On: on));
             await Task.Delay(pace, ct);
+        }
+        if (work && r.Helpers && id == "claude")
+        {
+            r.OnActivity?.Invoke(new("helper", I18n.T("Örnek kayıtları incele"), On: I18n.T("Örnek kayıtları incele"), Helper: "demo"));
+            r.OnActivity?.Invoke(new("model", id + "-small", Helper: "demo"));
+            r.OnActivity?.Invoke(new("tool", "Read: data.json", Act: "read", On: "data.json", Helper: "demo"));
+            r.OnActivity?.Invoke(new("now", "", Act: "team", On: I18n.T("Örnek kayıtları incele")));
+            await Task.Delay(pace * 7, ct);
+            r.OnActivity?.Invoke(new("helper-end", "", Helper: "demo"));
         }
         if (Override?.Invoke(r) is { } o) return o;
         _used = Math.Min(97, _used + 2);
@@ -76,7 +88,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
             var file = Path.Combine(r.Cwd, "demo", Guid.NewGuid().ToString("N")[..6] + ".txt");
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             await File.WriteAllTextAsync(file, "demo\n", ct);
-            r.OnActivity?.Invoke(new("edit", I18n.T("Yazdı:") + " " + Path.GetFileName(file)));
+            r.OnActivity?.Invoke(new("edit", I18n.T("Yazdı:") + " " + Path.GetFileName(file), Act: "edit", On: Path.GetFileName(file)));
             r.OnActivity?.Invoke(new("output", I18n.T("1 test geçti")));
             await Task.Delay(pace * 4, ct);
             data = new { status = "done", summary = I18n.T("Görev tamamlandı ve denetlendi."), notes = "" };

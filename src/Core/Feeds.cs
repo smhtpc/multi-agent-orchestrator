@@ -34,6 +34,19 @@ public record AgentState(string RunId, string AgentId, string Name, string Provi
     public int V => 1;
     public string Type => "agent";
     public DateTimeOffset Ts { get; init; } = DateTimeOffset.UtcNow;
+    /// <summary>Stands for the name, see <see cref="People"/>.</summary>
+    public int Seat { get; init; }
+    public string? Tier { get; init; }
+    /// <summary>The agent that called this helper.</summary>
+    public string? Parent { get; init; }
+    public string Act { get; init; } = "";
+    public string On { get; init; } = "";
+    /// <summary>When the current step began.</summary>
+    public DateTimeOffset Since { get; init; }
+    public string Person => People.Name(Seat);
+    public string Rank => People.Rank(Role, Tier);
+    public string Verb => Doing.Verb(Act);
+    public bool Working => State is "thinking" or "debating" or "coding" or "reviewing";
 }
 public record RunState(string RunId, string Phase, string Text)
 {
@@ -65,10 +78,13 @@ public class ActivityFeed : Hub
 
     public void Agent(AgentState a)
     {
-        a = a with { Text = Trim(a.Text), Ts = DateTimeOffset.UtcNow };
+        a = a with { Text = Trim(a.Text), On = Trim(a.On), Ts = DateTimeOffset.UtcNow };
+        if (!a.Working) a = a with { Act = "", On = "" };
         lock (Gate)
         {
-            if (_agents.TryGetValue(a.AgentId, out var old))
+            var same = _agents.TryGetValue(a.AgentId, out var old) && old.Working == a.Working && (old.Act, old.On) == (a.Act, a.On);
+            a = a with { Since = same ? old!.Since : a.Ts };
+            if (old != null)
             {
                 if (a.Role != "worker" && a.Model == null && a.Effort == null && old.Provider == a.Provider)
                     a = a with { Model = old.Model, Effort = old.Effort };
@@ -77,6 +93,12 @@ public class ActivityFeed : Hub
             _agents[a.AgentId] = a;
             Publish(a);
         }
+    }
+
+    public void Remove(string agentId)
+    {
+        lock (Gate)
+            if (_agents.Remove(agentId, out var a)) Publish(new { v = 1, type = "agent.removed", ts = DateTimeOffset.UtcNow, runId = a.RunId, agentId });
     }
 
     public void Run(string runId, string phase, string text)

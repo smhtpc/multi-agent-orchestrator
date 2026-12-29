@@ -17,6 +17,7 @@ const PATHS = {
   clip: 'M19 11.500l-7.300 7.300a4.500 4.500 0 0 1-6.400-6.400l7.800-7.800a3 3 0 0 1 4.300 4.300l-7.800 7.800a1.500 1.500 0 0 1-2.200-2.200l7-7',
   team: 'M9 11.500a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM3 19c.6-3 3-4.700 6-4.700s5.400 1.700 6 4.700M16 5.400a3.200 3.200 0 0 1 0 5.900M18 14.700c1.600.7 2.700 2.200 3 4.300', bolt: 'M13 3.500L5.500 13.500H12l-1 7 7.500-10H12z', circle: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', clock: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 7.500V12l3 2', ask: 'M9 9.300a3 3 0 1 1 4.300 2.700c-.9.500-1.300 1-1.300 2M12 17.500v.1', dash: 'M7 12h10',
   file: 'M13.500 4H7.500A1.500 1.500 0 0 0 6 5.500v13A1.500 1.500 0 0 0 7.500 20h9a1.500 1.500 0 0 0 1.500-1.500V8.500zM13.500 4v4.500H18', book: 'M12 6.500C10 5 7.500 4.700 4 5v13c3.500-.3 6 0 8 1.500 2-1.500 4.500-1.800 8-1.500V5c-3.500-.3-6 0-8 1.500zM12 6.500v13', star: 'M12 4l2.400 5 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.700 9.600 9z', office: 'M3 8l9-5 9 5-9 5zM3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5v4', search: 'M10.800 17a6.200 6.200 0 1 0 0-12.400 6.200 6.200 0 0 0 0 12.400zM15.500 15.500L20 20', wide: 'M14 4.500h5.500V10M19.500 4.500L13.500 10.500M10 19.500H4.500V14M4.500 19.500l6-6', narrow: 'M19.500 10H14V4.500M14 10l5.500-5.500M4.500 14H10v5.500M10 14l-5.500 5.500', pin: 'M9 4h6l-.8 6 3.300 3.500h-11L9.800 10zM12 13.500V20', play: 'M8 5.500v13l10-6.500z', plug: 'M9 4v5M15 4v5M6.500 9h11v2.500a5.500 5.500 0 0 1-11 0zM12 17v3.500',
+  branch: 'M7 8.500v7M7 8.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 19.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 8.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 8.500c0 4-6 3.500-9.300 5.800', terminal: 'M4 5.500h16v13H4zM7.500 9.500l2.500 2.500-2.500 2.500M12.500 15h4',
   claude: 'M12 3.500v17M3.500 12h17M6 6l12 12M18 6L6 18', codex: 'M8.5 14.02V6.4l5.1-2.95a5.4 5.4 0 0 1 7.48 7.19', gemini: 'M12 3c.7 5.300 3.700 8.300 9 9-5.300.7-8.300 3.700-9 9-.7-5.300-3.700-8.300-9-9 5.300-.7 8.300-3.700 9-9z', other: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z',
 };
 const directionalIcons = new Set(['panel', 'chev', 'undo', 'redo']);
@@ -25,6 +26,20 @@ const ic = n => n === 'codex' ? chatGptIcon : `<svg class="${directionalIcons.ha
 const mark = p => `<span class="mark" data-p="${esc(p ?? '')}">${ic(['claude', 'codex', 'gemini'].includes(p) ? p : 'other')}</span>`;
 
 const pname = id => S.providers.find(p => p.id === id)?.name ?? id;
+// The names and ranks of the agents. src/Core/People.cs gives out the same seats.
+const NAMES = L("Ece|Mert|Defne|Selin|Kerem|Nil|Emre|Zeynep|Can|Elif|Deniz|Burak|Aslı|Ozan|Derya|Tolga|İpek|Barış|Ceren|Umut|Melis|Kaan|Ada|Efe|Duru|Arda|Lara|Ege|Mira|Rüzgar").split('|');
+const RANK = { lead: L("Takım lideri"), reviewer: L("Denetçi"), helper: L("Yardımcı"), light: L("Uzman yardımcısı"), standard: L("Uzman"), strong: L("Kıdemli uzman") };
+const memberSeat = p => ({ claude: 0, codex: 1 }[p] ?? 2);
+const at = (seat, rank) => ({ name: NAMES[seat % 30], rank: RANK[rank] ?? RANK.standard });
+/** Who an agent is on the screen, from its id; a provider without an agent is its lead. */
+function personOf(id, provider) {
+  const a = S.agents.get(id); if (a?.person) return { name: a.person, rank: a.rank };
+  const helper = id?.match(/-h(\d+)$/); if (helper) return at(22 + (helper[1] - 1) % 8, 'helper');
+  if (id?.endsWith('-review')) return at(3 + memberSeat(provider), 'reviewer');
+  for (const m of S.conv?.messages ?? []) { const i = id && m.plan ? m.plan.tasks.findIndex(t => t.agentId === id) : -1; if (i >= 0) return at(6 + i % 16, m.plan.tasks[i].tier); }
+  return at(memberSeat(provider), 'lead');
+}
+const taskPerson = t => { const i = plan()?.plan.tasks.indexOf(t) ?? -1; return at(6 + Math.max(0, i) % 16, t.tier); };
 const mname = (p, id) => {
   const name = S.models[p]?.models.find(m => m.id === id)?.label;
   return !name || id.startsWith(p + '-') && ['small','medium','large'].includes(id.slice(p.length + 1)) ? id : name;
@@ -190,7 +205,10 @@ const supportedEfforts = (id, model) => {
 const effortNames = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra' };
 const effortLabel = e => effortNames[e] ?? e;
 const modelInfo = m => [m.model && mname(m.provider, m.model), effortLabel(m.effort)].filter(Boolean).join(' · ');
-const byLine = (m, note) => `<div class="by">${mark(m.provider)}<b>${esc(m.name)}</b><span class="modelInfo">${esc(modelInfo(m))}</span>${note ? `<span class="dim">${note}</span>` : ''}${logBtn(m.agentId, m.name)}</div>`;
+const byLine = (m, note) => {
+  const p = m.provider ? personOf(m.agentId, m.provider) : { name: m.name };
+  return `<div class="by">${mark(m.provider)}<b>${esc(p.name)}</b>${p.rank ? `<span class="rank">${esc(p.rank)}</span>` : ''}<span class="modelInfo clip">${esc([m.provider && pname(m.provider), modelInfo(m)].filter(Boolean).join(' · '))}</span>${note ? `<span class="dim">${note}</span>` : ''}${logBtn(m.agentId, p.name)}</div>`;
+};
 const stateIcon = s => `<span class="s" data-s="${esc(s)}" data-tip="${TASK[s] ?? esc(s)}" role="img" aria-label="${TASK[s] ?? esc(s)}">${s === 'running' ? '<span class="spin"></span>' : ic({ done: 'check', failed: 'x', asking: 'ask', waiting: 'clock', skipped: 'dash' }[s] ?? 'circle')}</span>`;
 
 function planHtml(m) {
@@ -213,10 +231,10 @@ const effortOf = t => t.usedEffort || !t.chosenByUser && S.settings.taskEffort?.
 const modelOf = t => { const p = t.provider ?? t.expectedProvider; return ['pending', 'waiting'].includes(t.status) && !t.chosenByUser && p && tierModel(p, t.tier) || t.usedModel; };
 function taskHtml(t, edit) {
   const by = t.provider ?? t.expectedProvider, line = (label, v) => v ? `<p><strong>${label}</strong> ${esc(v)}</p>` : '';
-  const meta = [by && pname(by), by && modelOf(t) && mname(by, modelOf(t)), effortLabel(effortOf(t))].filter(Boolean).join(', ');
+  const who = taskPerson(t), meta = [`${who.name}, ${who.rank}`, by && pname(by), by && modelOf(t) && mname(by, modelOf(t)), effortLabel(effortOf(t))].filter(Boolean).join(' · ');
   return `<div class="task" ${edit || !whoRuns(t) ? '' : `data-side="right" data-tip="${esc(whoRuns(t))}"`}>${stateIcon(t.status)}<div><details data-key="${esc('t' + t.id)}" ${isOpen('t' + t.id) ? 'open' : ''}><summary><b>${esc(t.title)}</b>${edit ? '' : `<div class="meta">${esc(meta)}</div>`}</summary>
     <div class="body"><p>${esc(t.result || t.instructions)}</p>${t.result ? line(L("Talimat:"), t.instructions) : ''}${t.warning ? `<p class="warnt">${esc(t.warning)}</p>` : ''}${line(L("Model ve efor:"), t.why)}${line(L("Ajan:"), t.assignReason)}${line(L("Sonradan gelen:"), (t.notes ?? []).join(' '))}
-    ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
+    ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? `<div class="meta">${esc(`${who.name}, ${who.rank}`)}</div>` + pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
 }
 const picked = new Map(); // Ticked options of open questions; the chat is redrawn while the user thinks.
 function questionHtml(m) {
@@ -237,7 +255,7 @@ function changesHtml(m) {
 }
 function debateHtml(ms, planned) {
   const key = 'd' + ms[0].id, who = [...new Set(ms.map(m => m.provider))], rounds = Math.max(0, ...ms.map(m => parseInt(m.tags[0]) || 0)), last = ms.filter(m => /^\d/.test(m.tags[0] ?? '')).slice(-who.length);
-  const names = who.map(pname).join(" " + L("ve") + " "), done = rounds && last.length && last.every(m => m.tags.includes(L("Uzlaştı")));
+  const names = who.map(p => personOf(null, p).name).join(" " + L("ve") + " "), done = rounds && last.length && last.every(m => m.tags.includes(L("Uzlaştı")));
   const text = who.length < 2 ? `${names} ${L("yaklaşımını yazdı")}` : !rounds ? `${names} ${L("yaklaşımlarını yazdı")}` : `${names} ${rounds === 1 ? L("bir tur tartıştı") : L("{0} tur tartıştı", rounds)}${done ? (" " + L("ve uzlaştı")) : ''}`;
   return `<details class="debate" data-key="${key}" ${isOpen(key, !planned) ? 'open' : ''}><summary>${ic('chev')}${who.map(mark).join('')}<span>${esc(text)}</span></summary><div class="in">${ms.map(msgHtml).join('')}</div></details>`;
 }
@@ -251,14 +269,15 @@ function msgHtml(m) {
   if (m.kind === 'notice') return `<div class="notice">${md(m.text)}</div>`;
   if (m.kind === 'error') return `<div class="error">${md(m.text)}</div>`;
   const us = Object.entries(m.usage ?? {}), sum = us.reduce((n, [, u]) => n + u.input + u.output, 0);
-  return `<div class="msg">${byLine(m, esc(m.tags.map(t => NOTE[t] ?? t).join(', ')))}${md(m.text)}${m.changes ? changesHtml(m) : ''}${sum ? `<span class="usage" tabindex="0" data-tip="${esc(us.map(([p, u]) => pname(p) + ': ' + tokens(u)).join('\n'))}">${num(sum)} ${L("token kullanıldı")}</span>` : ''}</div>`;
+  return `<div class="msg">${byLine(m, esc(m.tags.map(t => NOTE[t] ?? t).join(', ')))}${md(m.text)}${sum ? `<span class="usage" tabindex="0" data-tip="${esc(us.map(([p, u]) => pname(p) + ': ' + tokens(u)).join('\n'))}">${num(sum)} ${L("token kullanıldı")}</span>` : ''}</div>`;
 }
 function drawLog(stick) {
   const log = $('log'), box = $('msgs');
   stick ??= log.scrollHeight - log.scrollTop - log.clientHeight < 120;
   const drafts = [...box.querySelectorAll('[data-draft]')].map(x => ({ k: x.dataset.draft, v: x.value, f: x === document.activeElement, s: x.selectionStart }));
   if (!S.conv) { S.drawn = null; box.innerHTML = ''; return drawHello(); }
-  const ms = S.conv.messages, parts = [], talk = m => ['proposal', 'critique'].includes(m.kind);
+  // What changed has a tab of its own.
+  const ms = S.conv.messages.filter(m => m.kind !== 'changes'), parts = [], talk = m => ['proposal', 'critique'].includes(m.kind);
   for (let i = 0; i < ms.length; i++) {
     if (!talk(ms[i])) { parts.push(msgHtml(ms[i])); continue; }
     const group = [];
@@ -301,13 +320,27 @@ function drawTop() {
   $('send').disabled = !canSend();
   const activeRun = S.conversations.find(c => c.id === S.conv?.id)?.run;
   const r = S.runs.get(activeRun), asks = S.conv?.messages.filter(m => m.question?.state === 'open').length ?? 0;
-  const act = [...S.agents.values()].filter(a => a.runId === activeRun && ['thinking', 'debating', 'coding', 'reviewing'].includes(a.state)).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
-  $('live').hidden = !on || st === 'approval' || (st === 'question' && !act);
-  if (!$('live').hidden) $('live').innerHTML = `<span class="spin"></span><span class="clip">${esc(r?.text ?? L("Çalışıyor"))}${act?.text && act.text !== r?.text ? ` <span class="dim">${esc(' · ' + [act.name, modelInfo(act)].filter(Boolean).join(' · ') + ': ' + act.text)}</span>` : ''}</span>`;
+  const act = working(activeRun);
+  $('live').hidden = !on || st === 'approval' || (st === 'question' && !act.length);
+  if (!$('live').hidden) { put2($('live'), act.length ? act.map(nowHtml).join('') : `<div class="now"><span class="spin"></span><span class="clip">${esc(r?.text ?? L("Çalışıyor"))}</span></div>`); tick(); }
   $('input').placeholder = to ? L("{0} için sorunuzu yazın", pname(to)) : on && asks === 1 && !plan()?.plan.approved ? L("Ajanın sorusunu yanıtlayın") : st === 'approval' ? L("Planda ne değişsin?") : on ? L("Çalışan ekibe mesaj yazın") : S.conv ? L("Yanıtlayın ya da yeni bir iş verin") : L("Ne yapılmasını istediğinizi yazın");
   drawSync();
   drawPanel();
 }
+const WORKING = ['thinking', 'debating', 'coding', 'reviewing'];
+/** The agents of a run that do something now, each followed by the helpers it called. */
+function working(run) {
+  const all = [...S.agents.values()].filter(a => a.runId === run && WORKING.includes(a.state)), of = id => all.filter(a => a.parent === id).flatMap(a => [a, ...of(a.agentId)]);
+  return all.filter(a => !a.parent || !all.some(x => x.agentId === a.parent)).flatMap(a => [a, ...of(a.agentId)]);
+}
+const ACT = { web: 'search', find: 'search', page: 'book', read: 'file', run: 'terminal', edit: 'pen', image: 'star', skill: 'star', tool: 'plug', step: 'plug', plan: 'list', wait: 'clock', team: 'team', compact: 'narrow', retry: 'refresh' };
+const doing = a => { const verb = a.verb || (a.act ? '' : a.text), on = a.on || ''; return (ACT[a.act] ? ic(ACT[a.act]) : '') + `<span class="clip"><b>${esc(verb)}</b>${verb && on ? ' ' : ''}${esc(on)}</span>`; };
+const nowHtml = a => `<button class="now ${a.parent ? 'sub' : ''}" data-act="log" data-agent="${esc(a.agentId)}" data-name="${esc(a.name)}" data-tip="${esc([a.role === 'worker' || a.role === 'helper' ? a.name : '', L("Adımları göster")].filter(Boolean).join('\n'))}"><span class="spin" data-p="${esc(a.provider)}"></span><span class="who clip">${mark(a.provider)}<strong>${esc(a.person)}</strong><span class="rank">${esc(a.rank)}</span><span class="modelInfo clip">${esc([pname(a.provider), modelInfo(a)].filter(Boolean).join(' · '))}</span></span><span class="doing">${doing(a)}<time aria-hidden="true" data-since="${esc(a.since)}"></time></span></button>`;
+/** How long the current step has been going on. Only the numbers change, so nothing is drawn anew. */
+function tick() {
+  for (const t of document.querySelectorAll('time[data-since]')) { const s = Math.floor((Date.now() - Date.parse(t.dataset.since)) / 1000); t.textContent = s < 3 ? '' : s < 60 ? `${s} ${L("sn")}` : `${Math.floor(s / 60)} ${L("dk")} ${s % 60} ${L("sn")}`; }
+}
+setInterval(tick, 1000);
 function draw() { drawProjects(); drawAccounts(); drawLog(); drawTop(); }
 async function openConv(id) { S.conv = await api('GET', '/api/conversations/' + id); seen(); S.projectId = S.conv.projectId; draw(); drawLog(true); }
 function fresh(pid) { S.conv = null; if (pid) S.projectId = pid; draw(); $('input').focus(); }
@@ -389,7 +422,10 @@ function onActivity(e) {
   if (m.type === 'hello') { S.agents.clear(); S.runs.clear(); }
   if (m.type === 'agent') S.agents.set(m.agentId, m);
   if (m.type === 'agent.removed') {
-    S.agents.delete(m.agentId);
+    // A helper that is done stays in the list, with its steps, as long as the agent that called it.
+    const gone = S.agents.get(m.agentId);
+    if (gone?.parent && S.agents.has(gone.parent)) S.agents.set(m.agentId, { ...gone, state: 'done', act: '', verb: '', on: '', text: '' });
+    else { S.agents.delete(m.agentId); for (const [id, a] of S.agents) if (a.parent === m.agentId) S.agents.delete(id); }
   }
   if (m.type === 'run') { S.runs.delete(m.runId); S.runs.set(m.runId, m); }
   if (!panelQueued) { panelQueued = true; setTimeout(() => { panelQueued = false; drawTop(); drawAgent(); }, 120); }
@@ -598,6 +634,9 @@ function connectionDialog() {
 }
 async function diffDialog(m, f) {
   const { diff } = await api('GET', `/api/conversations/${S.conv.id}/diff?message=${m.id}&path=${encodeURIComponent(f.path)}`);
+  showDiff(f.path, diff, f.added == null);
+}
+function showDiff(path, diff, binary) {
   let a = 0, b = 0;
   const rows = diff.split('\n').slice(Math.max(0, diff.split('\n').findIndex(l => l.startsWith('@@')))).filter((l, i, all) => l || i < all.length - 1).map(l => {
     const h = l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/);
@@ -608,7 +647,7 @@ async function diffDialog(m, f) {
     if (k === ' ') return `<tr><td>${a++}</td><td>${b++}</td><td><i> </i>${text}</td></tr>`;
     return l.startsWith('\\') ? '' : `<tr><td></td><td></td><td>${esc(l)}</td></tr>`;
   }).join('');
-  dialog(`<header><h2 class="clip">${esc(f.path)}</h2>${closeBtn}</header>${f.added == null ? `<p class="dim">${L("Bu dosya metin değil, içeriği gösterilemiyor.")}</p>` : rows.includes('<tr') && diff.includes('@@') ? `<div class="scroll"><table class="diff">${rows}</table></div>` : `<p class="dim">${L("Dosyanın içeriği boş.")}</p>`}`, {}, 'wide');
+  dialog(`<header><h2 class="clip" dir="ltr">${esc(path)}</h2>${closeBtn}</header>${binary ? `<p class="dim">${L("Bu dosya metin değil, içeriği gösterilemiyor.")}</p>` : rows.includes('<tr') && diff.includes('@@') ? `<div class="scroll"><table class="diff">${rows}</table></div>` : `<p class="dim">${L("Dosyanın içeriği boş.")}</p>`}`, {}, 'wide');
 }
 function applyDialog(m, undo, files) {
   const go = async () => {
@@ -644,7 +683,8 @@ async function logDialog(id, name) {
     box.disabled = true;
     try { await ask(to, provider ? null : id, text); box.value = ''; drawAgent(true); } finally { box.disabled = false; box.focus(); }
   };
-  dialog(`<header>${to ? mark(to) : ''}<h2 class="clip">${esc(name)}</h2>${closeBtn}</header><div id="agentInfo"></div>${steps}<div id="asked"></div>${form}`, { ask: send }, provider ? 'mid' : 'wide');
+  const who = personOf(provider ? null : id, to), task = /-(lead-\w+|review|ask)$/.test(id) || provider ? '' : name;
+  dialog(`<header>${to ? mark(to) : ''}<h2 class="clip">${esc(to ? `${who.name}, ${who.rank}` : name)}${to && task ? ` <span class="dim">${esc(task)}</span>` : ''}</h2>${closeBtn}</header><div id="agentInfo"></div>${steps}<div id="asked"></div>${form}`, { ask: send }, provider ? 'mid' : 'wide');
   S.log = S.member = id;
   if (entries.length) appendLog(entries);
   drawAgent(true);
@@ -719,9 +759,6 @@ $('log').onclick = run(async e => {
     if (act === 'answer' && !text) { t.focus(); return toast(m.question.multiple ? L("Önce seçin ya da yazın.") : L("Önce yanıtınızı yazın.")); }
     await api('POST', url + '/answer', { messageId: m.id, text });
   }
-  const i = b.closest('.file')?.dataset.i, f = i && m.changes.files[i];
-  if (act === 'diff') await diffDialog(m, f);
-  if (act === 'undo' || act === 'redo') applyDialog(m, act === 'undo', f ? [f] : m.changes.files.filter(x => x.undone === (act === 'redo')));
 });
 $('log').onchange = run(async e => {
   if (e.target.matches('.option input')) return void picked.set(e.target.closest('.ask').dataset.msg, new Set([...e.target.closest('.options').querySelectorAll('input:checked')].map(x => +x.dataset.i)));

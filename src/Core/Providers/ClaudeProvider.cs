@@ -132,9 +132,9 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
 
     public async Task<AgentResult> RunAsync(AgentRequest r, CancellationToken ct)
     {
-        // Sub-agents are the orchestrator's job, so the CLI must not spend quota on its own ones.
+        // Helpers of its own are for tasks only: a discussion or a review that calls them would spend quota without making anything faster.
         var args = new List<string> { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config",
-            "--disallowedTools", "Agent,Task,AskUserQuestion", "--json-schema", r.Schema };
+            "--disallowedTools", r.Helpers ? "AskUserQuestion" : "Agent,Task,AskUserQuestion", "--json-schema", r.Schema };
         // What the CLI would ask in its own window goes to the user through the app's tool server.
         args.AddRange(r.Tools is null || r.Permit is null ? ["--permission-prompts", "none"] : ["--permission-prompts", "host", "--permission-prompt-tool", "mcp__team__permission"]);
         args.AddRange(["--allowedTools", "WebSearch,WebFetch" + (r.Tools is null ? "" : ",mcp__team")]);
@@ -145,6 +145,7 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         if (r.Files != null) args.AddRange(["--add-dir", r.Files]);
         if (r.ResumeId != null) args.AddRange(["--resume", r.ResumeId]);
         var env = Env(r.Account);
+        if (r.Helpers) { args.Add("--forward-subagent-text"); env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = "3600000"; } // Helpers may still work when the agent ends its turn.
         if (r.Account.Home is { } home) OwnFiles.Bring(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"), home, "CLAUDE.md", "rules", "skills", "commands");
         if (r.Tools is { } tools)
         {
@@ -158,6 +159,8 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         string? session = null;
         DateTimeOffset? blocked = null;
         TokenUsage? usage = null;
+        var steps = new OpenSteps(r.OnActivity);
+        var helpers = new Dictionary<string, HelperWork>();
         // Messages written here reach the model at its next step. Closing stdin after the last result lets the process end.
         var gate = new object();
         StreamWriter? stdin = null;
@@ -186,22 +189,41 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
                 switch (e.Str("type"))
                 {
                     case "system" when e.Str("subtype") == "init" && e.Str("model") is { } m: r.OnActivity?.Invoke(new("model", m)); break;
-                    case "assistant": OnAssistant(e, r); break;
-                    case "user": OnToolResult(e, r); break;
+                    case "system" when e.Str("subtype") == "status" && e.Str("status") == "compacting": r.OnActivity?.Invoke(new("now", "", Act: "compact")); break;
+                    case "system" when e.Str("subtype") == "api_retry": r.OnActivity?.Invoke(new("now", "", Act: "retry")); break;
+                    case "system" when e.Str("subtype") == "task_notification" && e.Str("tool_use_id") is { } ended: End(ended); break;
+                    case "assistant": OnAssistant(e, r, e.Str("parent_tool_use_id") is { } by ? Helper(by) : null, steps, Helper); break;
+                    case "user" when e.Str("parent_tool_use_id") is { } of: OnToolResult(e, r, Helper(of), Helper(of).Steps); break;
+                    case "user":
+                        foreach (var id in OnToolResult(e, r, null, steps))
+                            if (helpers.ContainsKey(id) && e.Obj("tool_use_result")?.Str("status") != "async_launched") End(id);
+                        break;
                     case "rate_limit_event" when e.Obj("rate_limit_info") is { } info && ParseRateLimit(info) is { } q:
                         blocked = q.BlockedUntil ?? blocked;
                         r.OnQuota?.Invoke(q);
                         break;
                     case "result":
-                        result = ParseResult(e, session, blocked);
+                        // A turn that only took note of a late helper must not hide the answer given before.
+                        if (ParseResult(e, session, blocked) is var next && (next.Ok || result is not { Ok: true })) result = next;
                         if (ParseTokens(e) is { } u) usage += u;
+                        if (helpers.Values.Any(h => !h.Ended)) r.OnActivity?.Invoke(new("now", "", Act: "team"));
                         if (e.Num("queued_turn_count") is > 0) break;
                         lock (gate) { finished = true; try { stdin?.Close(); } catch (IOException) { } }
                         break;
                 }
             }
         }
+        HelperWork Helper(string id)
+        {
+            if (helpers.TryGetValue(id, out var h)) return h;
+            return helpers[id] = new(id, new(a => r.OnActivity?.Invoke(a with { Helper = id })));
+        }
+        void End(string id)
+        {
+            if (helpers.TryGetValue(id, out var h) && !h.Ended) { h.Ended = true; r.OnActivity?.Invoke(new("helper-end", "", Helper: id)); }
+        }
         var (code, err) = await Processes.RunAsync(Processes.Info(this.Require(r.Settings), args, r.Cwd, env), UserLine(r.Prompt) + "\n", OnLine, ct, Ready);
+        foreach (var h in helpers.Values) foreach (var u in h.Usage.Values) usage += u;
         if (result != null) return result with { Usage = usage };
         return new(Failure.Other, I18n.T("Claude sonuç vermeden kapandı (kod {0}). {1}", code, ActivityFeed.Trim(err, 400)), null, session);
     }
@@ -224,29 +246,69 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         return new(N("input_tokens") + N("cache_creation_input_tokens") + N("cache_read_input_tokens"), N("cache_read_input_tokens"), N("output_tokens"));
     }
 
-    static void OnToolResult(JsonElement e, AgentRequest r)
+    /// <summary>A helper that the agent called with its Agent tool, known by the id of that call.</summary>
+    sealed class HelperWork(string id, OpenSteps steps)
     {
-        if (e.Obj("message")?.Obj("content") is not { ValueKind: JsonValueKind.Array } content) return;
+        public string Id => id;
+        public OpenSteps Steps => steps;
+        public bool Ended;
+        public string? Model;
+        /// <summary>By message, because each one is reported once for every block in it.</summary>
+        public Dictionary<string, TokenUsage> Usage { get; } = [];
+    }
+
+    static List<string> OnToolResult(JsonElement e, AgentRequest r, HelperWork? helper, OpenSteps steps)
+    {
+        var ended = new List<string>();
+        if (e.Obj("message")?.Obj("content") is not { ValueKind: JsonValueKind.Array } content) return ended;
         foreach (var c in content.EnumerateArray().Where(c => c.Str("type") == "tool_result"))
         {
             var text = c.Str("content") ?? (c.Obj("content") is { ValueKind: JsonValueKind.Array } parts ? string.Join("\n", parts.EnumerateArray().Select(p => p.Str("text"))) : "");
-            if (text != "Structured output provided successfully") r.OnActivity?.Invoke(new("output", text));
+            if (text != "Structured output provided successfully") r.OnActivity?.Invoke(new("output", text, Helper: helper?.Id));
+            if (c.Str("tool_use_id") is not { } id) continue;
+            steps.End(id);
+            ended.Add(id);
         }
+        return ended;
     }
 
-    static void OnAssistant(JsonElement e, AgentRequest r)
+    static void OnAssistant(JsonElement e, AgentRequest r, HelperWork? helper, OpenSteps steps, Func<string, HelperWork> find)
     {
-        if (e.Obj("message")?.Obj("content") is not { ValueKind: JsonValueKind.Array } content) return;
+        if (e.Obj("message") is not { } message || message.Obj("content") is not { ValueKind: JsonValueKind.Array } content) return;
+        void Report(Activity a) => r.OnActivity?.Invoke(a with { Helper = helper?.Id });
+        steps = helper?.Steps ?? steps;
+        if (helper != null)
+        {
+            if (message.Str("model") is { } model && model != helper.Model) Report(new("model", helper.Model = model));
+            if (message.Str("id") is { } m && ParseTokens(message) is { } u) helper.Usage[m] = u;
+        }
         foreach (var c in content.EnumerateArray())
         {
-            if (c.Str("type") == "text") r.OnActivity?.Invoke(new("text", c.Str("text") ?? ""));
+            if (c.Str("type") is "thinking" or "redacted_thinking") Report(new("now", "", Act: "think"));
+            else if (c.Str("type") == "text") Report(new("text", c.Str("text") ?? ""));
             else if (c.Str("type") == "tool_use" && c.Str("name") is { } tool && tool != "StructuredOutput" && !tool.StartsWith("mcp__team__")) // The tool server logs its own calls.
             {
                 var input = c.Obj("input") ?? default;
+                var id = c.Str("id") ?? "";
+                if (tool is "Agent" or "Task")
+                {
+                    find(id);
+                    r.OnActivity?.Invoke(new("helper", input.Str("description") ?? "", On: input.Str("prompt") ?? "", Helper: id));
+                    if (input.Str("model") is { } wanted) r.OnActivity?.Invoke(new("model", wanted, Helper: id));
+                    steps.Start(id, "team", input.Str("description") ?? "");
+                    Report(new("now", "", Act: "team", On: input.Str("description") ?? ""));
+                    continue;
+                }
                 var path = input.Str("file_path") ?? input.Str("notebook_path");
                 var edit = tool is "Edit" or "Write" or "MultiEdit" or "NotebookEdit";
-                r.OnActivity?.Invoke(new(edit ? "edit" : "tool",
-                    $"{tool}: {(path != null ? Path.GetFileName(path) : input.Str("command") ?? input.Str("pattern") ?? input.Str("query") ?? input.Str("url") ?? input.Str("skill"))}", edit ? path : null));
+                var on = path != null ? Path.GetFileName(path) : input.Str("command") ?? input.Str("pattern") ?? input.Str("query") ?? input.Str("url") ?? input.Str("skill") ?? "";
+                var act = edit ? "edit" : tool switch
+                {
+                    "Read" => "read", "Glob" or "Grep" or "LSP" => "find", "WebSearch" => "web", "WebFetch" => "page", "Bash" or "PowerShell" => "run", "Skill" => "skill",
+                    "TodoWrite" or "TaskCreate" or "TaskUpdate" or "TaskList" or "TaskGet" => "plan", "TaskOutput" or "BashOutput" or "Monitor" => "wait", "ToolSearch" => "think", _ => "tool",
+                };
+                steps.Start(id, act, act == "tool" && on == "" ? tool : on);
+                Report(new(edit ? "edit" : "tool", $"{tool}: {on}", edit ? path : null, act, act == "tool" && on == "" ? tool : on));
             }
         }
     }

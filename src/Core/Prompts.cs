@@ -30,6 +30,7 @@ public static class Prompts
 
     public static readonly string SplitSchema = Object(("possible", Bool), ("title", Str), ("instructions", Str), ("files", List), ("tier", Enum("light", "standard", "strong")), ("effort", Enum("low", "medium", "high", "xhigh")));
 
+    const string Helpers = "You may call helpers of your own (the Agent tool, or spawn_agent) when your task has several large, independent parts that they can do at the same time, for example studying many files or writing separate modules. This paragraph is the user's permission for it. Each helper uses up the same quota, so do small or connected work yourself, and use a cheaper model for simple parts. Give every helper complete instructions and the files that are its own, within your list; your rules hold for helpers too. Wait for all of them and check their work before you reply.";
     const string Language = "Write every text field in the language the user writes in. Be concrete and brief.";
 
     /// <summary>What the user set for the project. Every new agent session starts with it.</summary>
@@ -218,6 +219,7 @@ public static class Prompts
         If you have tools named mcp__team__* (or from the server "team"), they let you use a real browser, the user's connected apps, connect an MCP server you wrote, and show a page in the user's side panel. Use them only when the task needs them. They ask the user before steps that send, delete, buy or change something; a refusal is final. 
         {Look}
         {Screen}
+        {Helpers}
         Do the task completely, with no placeholders. Do not touch files outside your list, do not run git commands that change the repository unless the task asks for exactly that, and stop every server that you start before you finish. A step that needs a permission is shown to the user, who may refuse it; ask only for what the task needs.
         Check your own result as far as you can. In "summary" say what you did and what the next agents need to know. Report "blocked" with the reason in "notes" if it cannot be done; never report "done" for unfinished work, and mention in "notes" any check you could not run.
         If a decision only the user can make blocks you and no sensible default exists, stop, report "needs_input" and ask in "questions". You will get the answer and can go on. {Options}

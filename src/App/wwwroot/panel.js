@@ -1,9 +1,10 @@
 'use strict';
 // The project panel: chats by state, context, scheduled work, pinned pages and the office.
-const TABS = { threads: [L("İşler"), 'list'], context: [L("Bağlam"), 'book'], scheduled: [L("Zamanlanmış"), 'clock'], view: [L("Özel görünüm"), 'star'] };
+const TABS = { threads: [L("İşler"), 'list'], context: [L("Bağlam"), 'book'], changes: [L("Değişiklikler"), 'branch'], scheduled: [L("Zamanlanmış"), 'clock'], view: [L("Özel görünüm"), 'star'] };
 const DAYS = [[1, L("Pzt")], [2, L("Sal")], [3, L("Çar")], [4, L("Per")], [5, L("Cum")], [6, L("Cmt")], [0, L("Paz")]];
 S.tabs = (pref('tabs') || Object.keys(TABS).join('.')).split('.').filter(t => TABS[t]);
 if (!S.tabs.length) S.tabs = Object.keys(TABS);
+if (!pref('tabsSeen')) { if (!S.tabs.includes('changes')) { S.tabs = Object.keys(TABS).filter(t => t === 'changes' || S.tabs.includes(t)); pref('tabs', S.tabs.join('.')); } pref('tabsSeen', '1'); } // The tab is newer than the choice.
 S.fileStamp = 0; S.dir = ''; S.query = ''; S.fileQuery = null; S.viewId = null; S.keys = {};
 const shownPanel = {};
 function put(tab, html, key = html) {
@@ -22,11 +23,11 @@ function drawPanel() {
   cl.toggle('panel', show); cl.toggle('wide', show && !!S.wide);
   $('panelBtn').hidden = show || !p; $('panelBtn').setAttribute('aria-expanded', show);
   if (!show) return;
-  const tabs = S.tabs.map(t => `<button role="tab" data-tab="${t}" data-tip="${TABS[t][0]}" aria-label="${TABS[t][0]}" aria-selected="${t === S.tab}">${ic(TABS[t][1])}<span>${TABS[t][0]}</span></button>`).join('');
+  const tabs = S.tabs.map(t => `<button role="tab" data-tab="${t}" data-tip="${TABS[t][0]}" aria-label="${TABS[t][0]}" aria-selected="${t === S.tab}">${ic(TABS[t][1])}<span>${TABS[t][0]}</span>${t === 'changes' && gitOf(p)?.files?.length ? `<i class="count">${gitOf(p).files.length + (gitOf(p).hidden || 0)}</i>` : ''}</button>`).join('');
   if ($('tabList').dataset.key !== tabs) { $('tabList').innerHTML = tabs; $('tabList').dataset.key = tabs; }
   $('panelWide').innerHTML = ic(S.wide ? 'narrow' : 'wide'); $('panelWide').dataset.tip = S.wide ? L("Paneli küçült") : L("Paneli genişlet"); $('panelWide').setAttribute('aria-label', $('panelWide').dataset.tip);
   for (const t in TABS) $('tab-' + t).hidden = t !== S.tab;
-  ({ threads: drawThreads, context: drawContext, scheduled: drawScheduled, view: drawView })[S.tab]?.(p);
+  ({ threads: drawThreads, context: drawContext, changes: drawChanges, scheduled: drawScheduled, view: drawView })[S.tab]?.(p);
 }
 
 // ---- chats ----
@@ -34,15 +35,18 @@ function statusLine(c) {
   if (c.status === 'approval') return L("Plan onayınızı bekliyor");
   if (c.status === 'question') return c.last || L("Yanıtınızı bekliyor");
   if (c.status !== 'running') return (c.status === 'interrupted' ? (L("Yarım kaldı.") + " ") : '') + (c.last ?? '');
-  const act = [...S.agents.values()].filter(a => a.runId === c.run && ['thinking', 'debating', 'coding', 'reviewing'].includes(a.state)).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
-  return act ? `${act.name}: ${act.text || L("çalışıyor")}` : S.runs.get(c.run)?.text ?? L("Başlıyor");
+  const act = working(c.run).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
+  return act ? `${act.person}: ${act.text || act.verb || L("çalışıyor")}` : S.runs.get(c.run)?.text ?? L("Başlıyor");
 }
 const whoRuns = t => { const provider = t.provider ?? t.expectedProvider; return provider ? [pname(provider), modelInfo({ provider, model: modelOf(t), effort: S.agents.get(t.agentId)?.effort ?? effortOf(t) })].filter(Boolean).join(' · ') : ''; };
 function teamHtml() {
   const pl = plan()?.plan, run = S.conversations.find(c => c.id === S.conv.id)?.run, agents = [...S.agents.values()].filter(a => a.runId === run);
-  const row = (icon, title, text, id, info) => `<button class="agent" ${info ? `data-side="right" data-tip="${esc(info)}"` : ''} ${id ? `data-act="log" data-agent="${esc(id)}" data-name="${esc(title)}"` : 'disabled'}>${icon}<span>${esc(title)}</span>${text ? `<span class="meta">${esc(text)}</span>` : ''}</button>`;
-  const lead = agents.filter(a => a.role !== 'worker').map(a => row(['idle', 'done', 'error'].includes(a.state) ? mark(a.provider) : `<span class="s" data-p="${esc(a.provider)}"><span class="spin"></span></span>`, [a.name, modelInfo(a)].filter(Boolean).join(' · ') + (a.role === 'reviewer' ? L(", denetim") : ''), a.text || { done: L("Bitirdi"), error: L("Hata") }[a.state], a.agentId, [pname(a.provider), modelInfo(a)].filter(Boolean).join(' · '))).join('');
-  const tasks = busy() || S.conv.status === 'interrupted' ? pl?.tasks.map(t => row(stateIcon(t.status), t.title, t.status === 'running' ? S.agents.get(t.agentId)?.text : TASK[t.status], t.agentId, whoRuns(t))).join('') ?? '' : '';
+  const row = (icon, title, text, id, info, sub) => `<button class="agent ${sub ? 'sub' : ''}" ${info ? `data-side="right" data-tip="${esc(info)}"` : ''} ${id ? `data-act="log" data-agent="${esc(id)}" data-name="${esc(title)}"` : 'disabled'}>${icon}<span>${esc(title)}</span>${text ? `<span class="meta">${esc(text)}</span>` : ''}</button>`;
+  const spin = p => `<span class="s" data-p="${esc(p)}"><span class="spin"></span></span>`, say = a => WORKING.includes(a.state) ? a.text || a.verb : a.text || { done: L("Bitirdi"), error: L("Hata") }[a.state];
+  const info = a => [a.person + ', ' + a.rank, pname(a.provider), modelInfo(a)].filter(Boolean).join(' · ');
+  const helpers = id => agents.filter(a => a.parent === id).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : stateIcon('done'), `${a.person} · ${a.rank}`, [a.name, WORKING.includes(a.state) ? a.text || a.verb : ''].filter(Boolean).join(' · '), a.agentId, info(a), true) + helpers(a.agentId)).join('');
+  const lead = agents.filter(a => a.role !== 'worker' && !a.parent).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : mark(a.provider), `${a.person} · ${a.rank}`, say(a) || [pname(a.provider), modelInfo(a)].filter(Boolean).join(' · '), a.agentId, info(a)) + helpers(a.agentId)).join('');
+  const tasks = busy() || S.conv.status === 'interrupted' ? pl?.tasks.map(t => { const w = taskPerson(t); return row(stateIcon(t.status), `${w.name} · ${w.rank}`, [t.title, t.status === 'running' ? S.agents.get(t.agentId)?.text : TASK[t.status]].filter(Boolean).join(' · '), t.agentId, whoRuns(t)) + (t.agentId ? helpers(t.agentId) : ''); }).join('') ?? '' : '';
   return lead || tasks ? `<div class="team">${lead}${tasks}</div>` : '';
 }
 function drawThreads(p) {
@@ -160,6 +164,10 @@ $('panel').addEventListener('click', run(async e => {
   const b = e.target.closest('[data-act]'), act = b?.dataset.act, p = project(); if (!act) return;
   const path = b.closest('.frow')?.dataset.path, s = S.schedules.find(x => x.id === b.closest('[data-schedule]')?.dataset.schedule);
   if (act === 'log') await openLog(b);
+  if (/^g[A-Z]/.test(act)) await repoAct(act, b);
+  const m = S.conv?.messages.find(x => x.id === b.closest('[data-msg]')?.dataset.msg), f = m?.changes.files[b.closest('.file')?.dataset.i];
+  if (act === 'diff') await diffDialog(m, f);
+  if (act === 'undo' || act === 'redo') applyDialog(m, act === 'undo', f ? [f] : m.changes.files.filter(x => x.undone === (act === 'redo')));
   if (act === 'conv') { S.wide = false; await openConv(b.dataset.id); }
   if (act === 'instructions') instructionsDialog(p);
   if (act === 'dir') { S.dir = path; S.fileQuery = null; drawPanel(); }
@@ -197,7 +205,7 @@ let teamKey = '';
 function drawOfficeQuota() {
   const box = $('officeQuota'); if (!box) return;
   put2(box, activeAccounts().map(a => { const n = quota(a).tight; return `<span class="quota" tabindex="0" data-tip="${esc(accountTip(a))}">${mark(a.provider)}${n == null ? L("bilinmiyor") : `${L("{0} kaldı", percent.format(n / 100))}<span class="ring ${n < 15 ? 'low' : ''}" style="--v:${n}%"></span>`}</span>`; }).join(''));
-  const team = activeAccounts().map(a => ({ provider: a.provider, name: pname(a.provider), model: S.settings.leadModel?.[a.provider] || '', effort: S.settings.leadEffort?.[a.provider] || '' })), key = JSON.stringify(team), sim = $('scene')?.contentWindow?.officeSim;
+  const team = activeAccounts().map(a => ({ provider: a.provider, name: personOf(null, a.provider).name, rank: RANK.lead, model: S.settings.leadModel?.[a.provider] || '', effort: S.settings.leadEffort?.[a.provider] || '' })), key = JSON.stringify(team), sim = $('scene')?.contentWindow?.officeSim;
   if (sim && teamKey !== key) { teamKey = key; sim.setMembers(team); }
 }
 

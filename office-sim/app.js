@@ -48,7 +48,7 @@ setPanel(closed); $('toggle').onclick = () => {
 const tip = $('tip'), modelOf = a => [a.providerLabel, window.officeModel ? window.officeModel(a.provider, a.model, a.effort) : [a.model, a.effort].filter(Boolean).join(' · ')].filter(Boolean).join(' · ');
 function showTip(id, x, y, before) {
   const a = id && sim.agents.get(id); tip.hidden = !a; if (!a) return;
-  tip.textContent = modelOf(a); const r = tip.getBoundingClientRect(), left = before || x + 16 + r.width > innerWidth ? x - r.width - 10 : x + 16;
+  tip.textContent = [a.rank, modelOf(a), a.role === 'worker' || a.role === 'helper' ? a.task : ''].filter(Boolean).join(' · '); const r = tip.getBoundingClientRect(), left = before || x + 16 + r.width > innerWidth ? x - r.width - 10 : x + 16;
   tip.style.left = Math.max(4, left) + 'px'; tip.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, y - r.height / 2)) + 'px';
 }
 sim.on('hover', h => h ? showTip(h.id, h.x, h.y) : showTip(null));
@@ -64,7 +64,7 @@ function roster() {
       b.onmouseenter = b.onfocus = show; b.onmouseleave = b.onblur = () => showTip(null); li.append(b); rows.set(a.id, r); }
     if (!r.li.isConnected) $('roster').append(r.li);
     r.i.style.background = a.color; r.n.textContent = a.name; r.s.textContent = S.STATE_LABEL[a.state]; r.s.style.color = S.STATE_COLOR[a.state];
-    r.t.textContent = [S.ROLE_LABEL[a.role], a.said].filter(Boolean).join(' · '); r.b.setAttribute('aria-pressed', String(sim.selected === a.id));
+    r.t.textContent = [a.rank || S.ROLE_LABEL[a.role], a.said].filter(Boolean).join(' · '); r.b.setAttribute('aria-pressed', String(sim.selected === a.id));
   }
 }
 const mark = () => { if (!dirty) { dirty = true; requestAnimationFrame(roster); } };

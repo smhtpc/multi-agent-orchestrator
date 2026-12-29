@@ -21,11 +21,15 @@ Orkestratör, ajanların durumunu JSON olayları olarak yayınlar. Pixel-art ofi
 | Alan | Değerler |
 |---|---|
 | `provider` | `claude`, `codex`, `gemini`; ileride yenileri eklenebilir (bilinmeyeni genel karakterle çizin) |
-| `role` | `lead` (tartışan ve planlayan), `worker` (alt ajan), `reviewer` (denetleyen) |
+| `role` | `lead` (tartışan ve planlayan), `worker` (alt ajan), `reviewer` (denetleyen), `helper` (bir ajanın çağırdığı yardımcı) |
 | `state` | `idle`, `thinking`, `debating`, `coding`, `reviewing`, `waiting_quota`, `done`, `error` |
 | `text` | En fazla 140 karakter, konuşma balonu için; boş olabilir |
 | `taskId` | Çalışılan plan görevi veya `null` |
 | `model`, `effort` | Alt ajanın modeli ve eforu; bilinmiyorsa `null` |
+| `person`, `rank` | Ajanın seçilen dildeki adı ve rütbesi; `name` görevin adı olarak kalır |
+| `parent` | Yardımcıyı çağıran ajanın `agentId` değeri; yoksa `null` |
+| `act`, `verb`, `on` | O anki adım: türü (`think`, `web`, `page`, `read`, `find`, `run`, `edit`, `image`, `skill`, `tool`, `plan`, `wait`, `team`, `compact`, `retry`), ekranda görünen fiili ve neyin üzerinde olduğu |
+| `since` | Adımın başladığı an |
 | `run.phase` | `propose`, `debate`, `plan`, `approval`, `build`, `review`, `done`, `cancelled`, `failed` |
 
 Bilinmeyen `type`, `state`, `role` ve ek alanlar yok sayılmalıdır.
