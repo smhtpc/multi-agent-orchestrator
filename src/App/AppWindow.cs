@@ -84,7 +84,9 @@ sealed class AppWindow : Form
         core.WebMessageReceived += (_, a) =>
         {
             using var d = JsonDocument.Parse(a.WebMessageAsJson);
-            if (!a.Source.StartsWith(_origin + "/") || d.RootElement.Str("color") is not { } color) return;
+            if (!a.Source.StartsWith(_origin + "/")) return;
+            if (d.RootElement.Num("badge") is { } count) { _badge = (int)count; ShowBadge(); return; }
+            if (d.RootElement.Str("color") is not { } color) return;
             (_dark, _color) = (d.RootElement.Bool("dark"), color);
             ApplyColors();
         };
@@ -98,6 +100,22 @@ sealed class AppWindow : Form
         _web.Visible = true;
         _web.Focus();
     }
+
+    int _badge;
+    void ShowBadge()
+    {
+        try { Windows.Badge(Handle, _badge, SystemInformation.SmallIconSize.Width); }
+        catch (COMException e) { Debug.WriteLine(e.Message); } // Without a taskbar there is nothing to mark.
+    }
+
+    // Windows makes a new button when Explorer restarts.
+    static readonly int ButtonCreated = RegisterWindowMessage("TaskbarButtonCreated");
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg == ButtonCreated && _badge > 0) ShowBadge();
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessage(string name);
 
     /// <summary>The browser process behind the window has ended.</summary>
     public event Action? Lost;

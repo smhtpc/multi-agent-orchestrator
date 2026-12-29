@@ -41,6 +41,9 @@ public partial class AccountService
         lock (_gate)
             return Catalogs.GetValueOrDefault(provider)?.Models.Find(m => m.Id == model)?.Efforts is { Count: > 0 } known && !known.Contains(effort) ? known[^1] : effort;
     }
+    /// <summary>In fast mode Claude thinks one step less. Its own fast service is billed apart from the plan, so it is never used.</summary>
+    public string? Speed(string provider, string? effort) => !Settings.Fast || provider != "claude" ? effort
+        : effort switch { "max" => "xhigh", "xhigh" => "high", "high" or null => "medium", _ => "low" };
 
     public AccountService(Store store, Hub ui, IEnumerable<IProvider> providers)
     {

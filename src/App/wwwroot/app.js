@@ -8,6 +8,7 @@ const TASK = { pending: L("Sırada"), running: L("Çalışıyor"), asking: L("Ya
 const MODE = { team: [L("Ekip"), L("Ajanlar tartışır, plan yapar ve işi paylaşır")], quick: [L("Hızlı yanıt"), L("Tek ajan yanıtlar, dosya değiştirmez")] };
 
 const PATHS = {
+  whip: 'M4 20l5.500-5.500M9.500 14.500C13 9 12 4.500 16 4.500s4 5.500 1.500 6.500-4-1.500-2-3.500',
   plus: 'M12 5v14M5 12h14', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.8v4.4M9 14.8v4.4', folder: 'M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v8.500a1.500 1.500 0 0 1-1.500 1.500H5a1.500 1.500 0 0 1-1.500-1.500z', addfolder: 'M12 19H5a1.500 1.500 0 0 1-1.500-1.500v-11A1.500 1.500 0 0 1 5 5h4l2 2.500h8A1.500 1.500 0 0 1 20.500 9v3M18 15v6M15 18h6',
   edit: 'M12 5H6a1.500 1.500 0 0 0-1.500 1.500V18A1.500 1.500 0 0 0 6 19.500h11.500A1.500 1.500 0 0 0 19 18v-6M10 14l.6-2.600L18.200 3.800l2 2-7.600 7.600z', panel: 'M4 5h16v14H4zM14.500 5v14', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.500l4.500 4.500L19 7.500', chev: 'M9 6l6 6-6 6', down: 'M6 9l6 6 6-6', up: 'M12 19V5M6 11l6-6 6 6', stop: 'M5 5h14v14H5z',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20c.8-3.600 3.800-5.500 7.500-5.500s6.700 1.900 7.500 5.500', refresh: 'M19.500 12a7.500 7.500 0 1 1-2.200-5.300L20 9.300M20 4.500v4.800h-4.800', trash: 'M5 7h14M10 7V4.500h4V7M6.500 7l.8 12.500h9.400L17.500 7M10.200 10.500v5.500M13.800 10.500v5.500', pen: 'M4.500 19.500l1-4L16 5l3 3L8.500 18.500z', login: 'M13 4.500h5A1.500 1.500 0 0 1 19.500 6v12a1.500 1.500 0 0 1-1.500 1.500h-5M4 12h11M11 8l4 4-4 4',
@@ -131,8 +132,8 @@ function showTip(t) {
   (t.closest('dialog, #menu') ?? document.body).append(tip);
   tip.textContent = t.dataset.tip; tip.hidden = !t.dataset.tip;
   const a = t.getBoundingClientRect(), b = tip.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
-  const beside = t.dataset.side === 'right' && (rtl ? a.left > b.width + 12 : a.right + b.width + 12 < innerWidth);
-  const x = beside ? (rtl ? a.left - b.width - 8 : a.right + 8) : Math.max(8, Math.min(innerWidth - b.width - 8, a.left + (a.width - b.width) / 2)), y = beside ? Math.max(8, Math.min(innerHeight - b.height - 8, a.top + (a.height - b.height) / 2)) : a.bottom + b.height + 8 > innerHeight ? a.top - b.height - 6 : a.bottom + 6;
+  const fits = [a.left > b.width + 12, a.right + b.width + 12 < innerWidth], onLeft = rtl ? fits[0] : !fits[1], beside = t.dataset.side === 'right' && (fits[0] || fits[1]);
+  const x = beside ? (onLeft ? a.left - b.width - 8 : a.right + 8) : Math.max(8, Math.min(innerWidth - b.width - 8, a.left + (a.width - b.width) / 2)), y = beside ? Math.max(8, Math.min(innerHeight - b.height - 8, a.top + (a.height - b.height) / 2)) : a.bottom + b.height + 8 > innerHeight ? a.top - b.height - 6 : a.bottom + 6;
   tip.style.left = x + 'px'; tip.style.top = y + 'px';
 }
 document.addEventListener('mouseover', e => { const t = e.target.closest?.('[data-tip]'); hideTip(); if (t) tipTimer = setTimeout(() => t.isConnected && showTip(t), t.dataset.side ? 120 : 400); });
@@ -147,7 +148,7 @@ function drawAccounts() {
     return `<button class="nav acc ${a.active ? '' : 'off'}" data-id="${a.id}" data-side="right" data-tip="${esc(accountTip(a))}" aria-haspopup="menu">${mark(a.provider)}<span class="grow">${esc(a.label)}</span>${end}</button>`;
   }).join('');
   if (menuFor?.anchor.dataset.id) { menuFor.draw(); menuFor.anchor = document.querySelector(`.acc[data-id="${menuFor.anchor.dataset.id}"]`) ?? menuFor.anchor; }
-  drawLogin();
+  drawLogin(); drawOfficeQuota();
 }
 function accountMenu(id, anchor) {
   openMenu(anchor, () => {
@@ -170,7 +171,7 @@ function drawProjects() {
   $('projectList').innerHTML = S.projects.map(p => {
     const cs = S.conversations.filter(c => c.projectId === p.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     return `<div class="item proj" data-project="${p.id}"><button data-act="new" data-side="right" data-tip="${esc(p.path)}">${ic('folder')}<span class="clip">${esc(p.name)}</span></button><button class="icon" data-act="pmenu" aria-label="${esc(p.name)} ${L("menüsü")}" aria-haspopup="menu">${ic('dots')}</button></div>` +
-      cs.map(c => `<div class="item conv ${S.conv?.id === c.id ? 'on' : ''}" data-conv="${c.id}"><button data-act="open"><span class="clip">${esc(c.title)}</span>${live(c) ? `<span class="dot ${c.status === 'running' ? '' : 'wait'}"></span>` : ''}</button>${live(c) ? '' : `<button class="icon" data-act="rmconv" data-tip="${L("Sohbeti sil")}" aria-label="${L("Sohbeti sil")}">${ic('trash')}</button>`}</div>`).join('');
+      cs.map(c => `<div class="item conv ${S.conv?.id === c.id ? 'on' : ''}" data-conv="${c.id}"><button data-act="open"><span class="clip">${esc(c.title)}</span>${live(c) ? `<span class="dot ${c.status === 'running' ? '' : 'wait'}"></span>` : unseen.has(c.id) ? `<span class="dot new" role="img" aria-label="${L("Yeni sonuç var")}"></span>` : ''}</button>${live(c) ? '' : `<button class="icon" data-act="rmconv" data-tip="${L("Sohbeti sil")}" aria-label="${L("Sohbeti sil")}">${ic('trash')}</button>`}</div>`).join('');
   }).join('') || `<p class="small dim" style="padding:0 8px;margin:4px 0">${L("Bir klasör ekleyin.")}</p>`;
 }
 
@@ -210,7 +211,7 @@ function pickHtml(t) {
 function taskHtml(t, edit) {
   const by = t.provider ?? t.expectedProvider, line = (label, v) => v ? `<p><strong>${label}</strong> ${esc(v)}</p>` : '';
   const meta = [by && pname(by), by && t.usedModel && mname(by, t.usedModel), effortLabel(t.effort)].filter(Boolean).join(', ');
-  return `<div class="task">${stateIcon(t.status)}<div><details data-key="${esc('t' + t.id)}" ${isOpen('t' + t.id) ? 'open' : ''}><summary><b>${esc(t.title)}</b>${edit ? '' : `<div class="meta">${esc(meta)}</div>`}</summary>
+  return `<div class="task" ${edit || !whoRuns(t) ? '' : `data-side="right" data-tip="${esc(whoRuns(t))}"`}>${stateIcon(t.status)}<div><details data-key="${esc('t' + t.id)}" ${isOpen('t' + t.id) ? 'open' : ''}><summary><b>${esc(t.title)}</b>${edit ? '' : `<div class="meta">${esc(meta)}</div>`}</summary>
     <div class="body"><p>${esc(t.result || t.instructions)}</p>${t.result ? line(L("Talimat:"), t.instructions) : ''}${t.warning ? `<p class="warnt">${esc(t.warning)}</p>` : ''}${line(L("Model ve efor:"), t.why)}${line(L("Ajan:"), t.assignReason)}${line(L("Sonradan gelen:"), (t.notes ?? []).join(' '))}
     ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
 }
@@ -236,8 +237,10 @@ function debateHtml(ms, planned) {
   return `<details class="debate" data-key="${key}" ${isOpen(key, !planned) ? 'open' : ''}><summary>${ic('chev')}${who.map(mark).join('')}<span>${esc(text)}</span></summary><div class="in">${ms.map(msgHtml).join('')}</div></details>`;
 }
 const NOTE = { [L("Uzlaştı")]: L("uzlaştı"), [L("İtirazı var")]: L("itiraz etti"), [L("Düzeltme gerekiyor")]: L("düzeltme istedi"), [L("Açık sorunlar var")]: L("açık sorunlar var"), [L("Plan denetimi")]: L("planı denetledi") };
+// A question to one member runs beside the work; the server gives up on it after ten minutes.
+const awaited = m => !!m.target && m.author === 'user' && Date.now() - Date.parse(m.at) < 63e4 && !S.conv.messages.some(x => x.replyTo === m.id);
 function msgHtml(m) {
-  if (m.author === 'user') return `<div class="user">${filesHtml(m)}${m.text ? `<div>${esc(m.text)}</div>` : ''}</div>`;
+  if (m.author === 'user') return `<div class="user">${m.target ? `<span class="to">${mark(m.provider)}${esc(L("Yalnızca {0}", m.name))}</span>` : ''}${filesHtml(m)}${m.text ? `<div>${esc(m.text)}</div>` : ''}${awaited(m) ? `<span class="to"><span class="spin"></span>${esc(L("{0} yanıtlıyor", m.name))}</span>` : ''}</div>`;
   if (m.plan) return planHtml(m);
   if (m.question) return questionHtml(m);
   if (m.kind === 'notice') return `<div class="notice">${md(m.text)}</div>`;
@@ -283,24 +286,60 @@ function drawTop() {
   $('effortBtn').hidden = on || !S.accounts.some(a => a.active && a.status === 'ready');
   const efforts = [...new Set(S.accounts.filter(a => a.active && a.status === 'ready').map(a => S.settings.leadEffort?.[a.provider] || ''))];
   $('effortBtn').innerHTML = esc(efforts.length === 1 && efforts[0] ? effortLabel(efforts[0]) : L("Efor")) + ic('down');
-  if (S.office) showAgent();
   document.body.classList.toggle('fresh', !S.conv); if (S.conv) document.body.classList.remove('setup');
   $('title').textContent = S.conv?.title ?? '';
-  $('stop').hidden = !on || st === 'approval'; $('mode').hidden = on; $('resume').hidden = st !== 'interrupted'; $('folder').hidden = !p;
+  $('stop').hidden = !on || st === 'approval'; $('resume').hidden = st !== 'interrupted'; $('folder').hidden = !p;
   $('folder').innerHTML = ic('folder') + `<span class="clip">${esc(p?.name)}</span>`; $('folder').dataset.tip = p?.path ?? '';
-  $('mode').innerHTML = ic(S.mode === 'team' ? 'team' : 'bolt') + MODE[S.mode][0] + ic('down');
+  const to = askTo();
+  if (S.mode.startsWith('ask:') && !to) S.mode = 'team';
+  $('mode').hidden = on && !onTeam().length;
+  $('mode').innerHTML = to ? mark(to) + esc(L("Yalnızca {0}", pname(to))) + ic('down') : ic(S.mode === 'team' || on ? 'team' : 'bolt') + MODE[on ? 'team' : S.mode][0] + ic('down');
+  drawFast();
   $('send').disabled = !canSend();
   const activeRun = S.conversations.find(c => c.id === S.conv?.id)?.run;
   const r = S.runs.get(activeRun), asks = S.conv?.messages.filter(m => m.question?.state === 'open').length ?? 0;
   const act = [...S.agents.values()].filter(a => a.runId === activeRun && ['thinking', 'debating', 'coding', 'reviewing'].includes(a.state)).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
   $('live').hidden = !on || st === 'approval' || (st === 'question' && !act);
   if (!$('live').hidden) $('live').innerHTML = `<span class="spin"></span><span class="clip">${esc(r?.text ?? L("Çalışıyor"))}${act?.text && act.text !== r?.text ? ` <span class="dim">${esc(' · ' + [act.name, modelInfo(act)].filter(Boolean).join(' · ') + ': ' + act.text)}</span>` : ''}</span>`;
-  $('input').placeholder = on && asks === 1 && !plan()?.plan.approved ? L("Ajanın sorusunu yanıtlayın") : st === 'approval' ? L("Planda ne değişsin?") : on ? L("Çalışan ekibe mesaj yazın") : S.conv ? L("Yanıtlayın ya da yeni bir iş verin") : L("Ne yapılmasını istediğinizi yazın");
+  $('input').placeholder = to ? L("{0} için sorunuzu yazın", pname(to)) : on && asks === 1 && !plan()?.plan.approved ? L("Ajanın sorusunu yanıtlayın") : st === 'approval' ? L("Planda ne değişsin?") : on ? L("Çalışan ekibe mesaj yazın") : S.conv ? L("Yanıtlayın ya da yeni bir iş verin") : L("Ne yapılmasını istediğinizi yazın");
   drawPanel();
 }
 function draw() { drawProjects(); drawAccounts(); drawLog(); drawTop(); }
-async function openConv(id) { S.conv = await api('GET', '/api/conversations/' + id); S.projectId = S.conv.projectId; draw(); drawLog(true); }
+async function openConv(id) { S.conv = await api('GET', '/api/conversations/' + id); seen(); S.projectId = S.conv.projectId; draw(); drawLog(true); }
 function fresh(pid) { S.conv = null; if (pid) S.projectId = pid; draw(); $('input').focus(); }
+
+// ---- one member, speed and news ----
+const onTeam = () => S.accounts.filter(a => a.active && a.status === 'ready').map(a => a.provider);
+const askTo = () => { const p = S.mode.startsWith('ask:') && S.mode.slice(4); return p && onTeam().includes(p) ? p : null; };
+/** Puts a question to one provider, about an agent when its id is given. */
+async function ask(to, agentId, text, files = []) {
+  const run = S.agents.get(agentId)?.runId, c = run && S.conversations.find(c => c.run === run);
+  if (c && S.conv?.id !== c.id) await openConv(c.id);
+  if (!S.conv) await openConv(await api('POST', '/api/conversations', { projectId: project().id }));
+  await api('POST', `/api/conversations/${S.conv.id}/messages`, { text, mode: 'team', files, to, agentId });
+}
+const FAST = () => onTeam().map(p => p === 'codex' ? L("ChatGPT daha hızlı yanıt verir ama kotası daha çabuk biter.") : p === 'claude' ? L("Claude daha az düşünür, zor işlerde hata payı artabilir.") : '').filter(Boolean).join(' ');
+function drawFast() {
+  const on = !!S.settings.fast;
+  $('speedBtn').hidden = !onTeam().length; $('speedBtn').classList.toggle('on', on);
+  $('speedBtn').innerHTML = ic('bolt') + (on ? L("Hızlı") : L("Normal")) + ic('down');
+  $('fastNote').hidden = !on || S.fastNote === false;
+  $('fastNote').firstElementChild.textContent = L("Hızlı mod açık.") + ' ' + FAST(); $('fastNote').lastElementChild.textContent = L("Normale dön");
+}
+async function setFast(on) {
+  const { told } = await api('POST', '/api/speed', { fast: on });
+  S.settings.fast = on; S.fastNote = true; drawTop();
+  toast(!on ? L("Normal hıza dönüldü.") : L("Hızlı mod açık.") + (told ? ' ' + L("Çalışan ajanlara da acele etmeleri söylendi.") : ''));
+}
+// Chats that ended while nobody was looking. Together with the ones that wait for an answer they make the number on the taskbar.
+const unseen = new Set(pref('unseen').split('.').filter(Boolean));
+function badge() {
+  pref('unseen', [...unseen].slice(-40).join('.')); if (document.hasFocus()) pref('seenAt', String(Date.now()));
+  window.chrome?.webview?.postMessage({ badge: S.conversations.filter(c => unseen.has(c.id) || ['approval', 'question'].includes(c.status)).length });
+}
+function seen() { if (S.conv && document.hasFocus() && unseen.delete(S.conv.id)) drawProjects(); badge(); }
+function news(id) { if (S.conv?.id !== id || !document.hasFocus()) unseen.add(id); }
+addEventListener('focus', seen);
 
 // ---- live updates ----
 function onUi(e) {
@@ -315,22 +354,21 @@ function onUi(e) {
   if (m.type === 'toast') toast(m.text);
   if (m.type === 'connections') { S.connections = m.connections; if (dlg.open && S.section === 'connections') settingsDialog('connections'); }
   if (m.type === 'schedules') { S.schedules = m.schedules; drawPanel(); }
-  if (m.type === 'log' && S.office && S.focusAgent === m.agentId) addActivity([m.entry]);
   if (m.type === 'log' && S.log === m.agentId && dlg.open) appendLog([m.entry]);
   if (m.type === 'projects') { S.projects = m.projects; if (S.conv && !project()) S.conv = null; draw(); }
   if (m.type === 'conversation' && !S.conversations.some(c => c.id === m.conversation.id)) { S.conversations.push(m.conversation); drawProjects(); }
-  if (m.type === 'conversation.removed') { S.conversations = S.conversations.filter(c => c.id !== m.id); if (S.conv?.id === m.id) S.conv = null; draw(); }
+  if (m.type === 'conversation.removed') { unseen.delete(m.id); S.conversations = S.conversations.filter(c => c.id !== m.id); if (S.conv?.id === m.id) S.conv = null; draw(); badge(); }
   if (m.type === 'status' || m.type === 'message') {
     const c = S.conversations.find(c => c.id === m.conversationId);
-    if (c) { c.title = m.title; if (m.status) c.status = m.status; if (m.updatedAt) c.updatedAt = m.updatedAt; if (m.run) c.run = m.run;
+    if (c) { c.title = m.title; if (m.status && live(c) && !live(m) || m.message?.replyTo) news(c.id); if (m.status) c.status = m.status; if (m.updatedAt) c.updatedAt = m.updatedAt; if (m.run) c.run = m.run;
       const t = m.message; if (t && t.author !== 'user' && !['notice', 'changes'].includes(t.kind) && t.text) c.last = t.text.replaceAll('**', '').replace(/\s+/g, ' ').slice(0, 160);
       if (m.status && !live(c)) S.fileStamp++;
-      drawProjects(); drawPanel(); }
+      drawProjects(); drawPanel(); badge(); }
     if (S.conv?.id !== m.conversationId) return;
     S.conv.title = m.title;
     if (m.status) S.conv.status = m.status;
     if (m.message) { const i = S.conv.messages.findIndex(x => x.id === m.message.id); if (i < 0) S.conv.messages.push(m.message); else S.conv.messages[i] = m.message; }
-    drawLog(); drawTop();
+    drawLog(); drawTop(); drawAgent();
   }
 }
 let panelQueued = false;
@@ -339,15 +377,10 @@ function onActivity(e) {
   if (m.type === 'hello') { S.agents.clear(); S.runs.clear(); }
   if (m.type === 'agent') S.agents.set(m.agentId, m);
   if (m.type === 'agent.removed') {
-    if (S.focusAgent === m.agentId && S.office) {
-      const agent = S.agents.get(m.agentId);
-      if (agent) { agent.state = 'offline'; agent.text = ''; showAgent(); }
-    }
     S.agents.delete(m.agentId);
   }
   if (m.type === 'run') { S.runs.delete(m.runId); S.runs.set(m.runId, m); }
-  if (S.office && S.focusAgent) showAgent();
-  if (!panelQueued) { panelQueued = true; setTimeout(() => { panelQueued = false; drawTop(); }, 120); }
+  if (!panelQueued) { panelQueued = true; setTimeout(() => { panelQueued = false; drawTop(); drawAgent(); }, 120); }
 }
 async function load() {
   const s = await api('GET', '/api/state');
@@ -359,6 +392,10 @@ async function load() {
     S.projectId = restore.projectId;
   }
   if (s.open) { S.projectId = s.open; S.conv = null; } // Chosen in the taskbar menu.
+  const last = +pref('seenAt'); // What ended while the window was closed.
+  if (last) for (const c of S.conversations) if (!live(c) && c.last && Date.parse(c.updatedAt) > last) unseen.add(c.id);
+  for (const id of unseen) if (!S.conversations.some(c => c.id === id)) unseen.delete(id);
+  badge();
   S.projectId ??= S.projects.at(-1)?.id;
   const activeId = restore?.id ?? S.conv?.id;
   if (activeId) await openConv(activeId).catch(() => { S.conv = null; draw(); }); else draw();
@@ -379,13 +416,13 @@ function connect() {
 // ---- dialogs ----
 const dlg = $('dlg'), closeBtn = `<button class="icon" data-act="close" aria-label="${L("Kapat")}">${ic('x')}</button>`;
 function dialog(html, handlers, cls) {
-  S.log = null; S.login = null; S.install = null; S.section = null;
+  S.log = null; S.member = null; S.login = null; S.install = null; S.section = null;
   dlg.className = cls ?? ''; dlg.onchange = null;
   dlg.innerHTML = html;
   dlg.onclick = run(async e => { const b = e.target.closest('[data-act]'); if (e.target === dlg) return dlg.close(); if (!b) return; if (b.dataset.act === 'close') return dlg.close(); await handlers[b.dataset.act]?.(b); });
   if (!dlg.open) dlg.showModal();
 }
-dlg.addEventListener('close', () => { S.log = null; S.login = null; S.install = null; S.section = null; });
+dlg.addEventListener('close', () => { S.log = null; S.member = null; if (S.office) $('scene')?.contentWindow?.officeSim?.select(null); S.login = null; S.install = null; S.section = null; });
 function confirmDialog(title, text, label, fn) {
   dialog(`<header><h2>${esc(title)}</h2></header><p class="dim">${esc(text)}</p><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn bad" data-act="ok">${esc(label)}</button></div>`, { async ok() { dlg.close(); await fn(); } });
 }
@@ -483,6 +520,7 @@ function settingsDialog(tab = 'general') {
     general: () => line(L("Dil"), '', sel('language', L("Dil"), [['', L("Windows ile aynı")], ...Object.entries(languages)], s.language || '')) +
       line(L("Görünüm"), '', `<select id="themeSel" aria-label="${L("Görünüm")}">${[['', L("Windows ile aynı")], ['light', L("Açık")], ['dark', L("Koyu")]].map(([v, l]) => `<option value="${v}" ${pref('theme') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`) +
       line(L("Planı önce bana göster"), L("Kapalıysa ajanlar planı onayınızı beklemeden uygular."), sw('approvePlan', L("Planı önce bana göster"))) +
+      line(L("Hızlı mod"), FAST(), sw('fast', L("Hızlı mod"))) +
       line(L("Komut çalıştırma"), L("Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler."), sel('permission', L("Komut çalıştırma"), [['auto', L("Otomatik")], ['edits', L("Sınırlı")]], s.permission)) +
       line(L("ChatGPT internete erişebilsin"), L("Paket kurması gereken işlerde açın."), sw('codexNetwork', L("ChatGPT internete erişebilsin"))),
     connections: () => `<p class="small dim" style="margin:6px 0 4px">${L("Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.")}</p>` +
@@ -500,6 +538,7 @@ function settingsDialog(tab = 'general') {
       level('reviewRounds', L("Biten işi denetleme"), L("Bir ajan sonucu denetler, sorun bulursa düzelttirir. Her düzeltme biraz daha kota harcar."), [L("Denetlemesinler"), ...[1, 2, 3].map(n => `${L("En çok")} ${n} ${L("düzeltme")}`)]) +
       level('maxParallel', L("Aynı anda çalışan ajan"), L("Çok ajan işi hızlandırır, kotayı da daha çabuk bitirir."), [, ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => `${L("En çok")} ${n} ${L("ajan")}`)]) +
       level('maxPerProvider', L("Aynı araçtan çalışan ajan"), L("Yukarıdaki sayının içinde, örneğin en çok kaç Claude çalışsın."), [, ...[1, 2, 3, 4, 5, 6].map(n => `${L("En çok")} ${n} ${L("ajan")}`)]) +
+      line(L("Boştaki ajan yardım etsin"), L("Biri çalışırken diğeri boştaysa süren görevden bir parça alır. İş hızlanır, toplam kullanım biraz artar."), sw('help', L("Boştaki ajan yardım etsin"))) +
       (Object.keys(ADVISED).some(k => s[k] !== ADVISED[k]) ? `<div class="acts" style="justify-content:flex-start;margin-top:14px"><button class="textlink" data-act="advised">${L("Önerilen ayarlara dön")}</button></div>` : '') +
       S.providers.filter(p => !p.installed || s.cliPath[p.id]).map(p => line(p.name, p.installed ? L("Seçtiğiniz program kullanılıyor.") : L("Bu bilgisayarda bulunamadı."), p.installed ? `<button class="btn" data-act="unpick" data-id="${p.id}">${L("Seçimi kaldır")}</button>`
         : `<div class="row"><button class="btn" data-act="install" data-id="${p.id}">${L("Kur")}</button><button class="btn" data-act="pick" data-id="${p.id}">${L("Dosyayı seç")}</button></div>`)).join(''),
@@ -521,6 +560,7 @@ function settingsDialog(tab = 'general') {
     const conn = e.target.closest('.conn');
     if (conn) return void await api('PATCH', '/api/connections/' + encodeURIComponent(conn.dataset.id), 'conn' in e.target.dataset ? { enabled: e.target.checked } : { trusted: !!e.target.value });
     const [k, sub] = e.target.dataset.k.split(/\.(.*)/s), n = structuredClone(S.settings), v = e.target.type === 'checkbox' ? e.target.checked : e.target.value.trim();
+    if (k === 'fast') return void await setFast(v);
     if (sub === undefined) n[k] = typeof n[k] === 'number' ? +v : v; else if (v) n[k][sub] = v; else delete n[k][sub];
     await api('PUT', '/api/settings', n); S.settings = n;
     if (k === 'language') {
@@ -568,9 +608,11 @@ function entryHtml(e) {
   if (e.kind === 'usage') { try { return `<div class="entry dim">${at}<div>${esc(tokens(JSON.parse(e.text)))}</div></div>`; } catch { return ''; } }
   let body = esc(e.text);
   if (e.kind === 'result') try { body = esc(JSON.stringify(JSON.parse(e.text), null, 2)); } catch { }
-  const lines = e.text.split('\n').length, fold = ['prompt', 'result'].includes(e.kind) || (e.kind === 'output' && (lines > 6 || e.text.length > 500));
+  const lines = e.text.split('\n').length, fold = ['prompt', 'result'].includes(e.kind) || (e.kind !== 'text' && (lines > 2 || e.text.length > 110));
+  // Only the first line of a long command shows; opening it gives the whole text.
+  const brief = ['tool', 'edit', 'error'].includes(e.kind) ? ' ' + esc(e.text.trim().split('\n')[0].slice(0, 200)) : e.kind === 'output' ? `, ${lines} ${L("satır")}` : '';
   if (!e.text.trim()) return '';
-  return `<div class="entry" data-k="${esc(e.kind)}">${at}<div>${fold ? `<details><summary>${KIND[e.kind]}${e.kind === 'output' ? `, ${lines} ${L("satır")}` : ''}</summary><pre>${body}</pre></details>` : e.kind === 'output' ? `<pre>${body}</pre>` : e.kind === 'text' ? md(e.text) : `<span class="k">${KIND[e.kind] ?? esc(e.kind)}</span> ${body}`}</div></div>`;
+  return `<div class="entry" data-k="${esc(e.kind)}">${at}<div>${fold ? `<details><summary class="clip"><b>${KIND[e.kind] ?? esc(e.kind)}</b>${brief}</summary><pre>${body}</pre></details>` : e.kind === 'output' ? `<pre>${body}</pre>` : e.kind === 'text' ? md(e.text) : `<span class="k">${KIND[e.kind] ?? esc(e.kind)}</span> ${body}`}</div></div>`;
 }
 function appendLog(entries) {
   const box = $('entries'), end = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
@@ -578,11 +620,40 @@ function appendLog(entries) {
   if (end) box.scrollTop = box.scrollHeight;
 }
 async function logDialog(id, name) {
-  const entries = await api('GET', '/api/logs/' + encodeURIComponent(id));
-  dialog(`<header><h2 class="clip">${esc(name)}</h2>${closeBtn}</header><div id="entries" class="scroll" tabindex="0">${entries.length ? '' : `<p class="dim">${L("Bu ajan henüz bir adım atmadı.")}</p>`}</div>`, {}, 'wide');
-  S.log = id;
-  appendLog(entries);
+  const provider = memberOf(id), entries = provider ? [] : await api('GET', '/api/logs/' + encodeURIComponent(id)), to = agentInfo(id).provider;
+  const steps = provider ? '' : `<div id="entries" class="scroll" tabindex="0">${entries.length ? '' : `<p class="dim">${L("Bu ajan henüz bir adım atmadı.")}</p>`}</div>`;
+  const form = onTeam().includes(to) && project() ? `<div class="in askOne"><textarea dir="auto" rows="1" id="askText" placeholder="${esc(L("{0} için sorunuzu yazın", pname(to)))}" aria-label="${esc(L("{0} için sorunuzu yazın", pname(to)))}"></textarea><button class="btn main" data-act="ask">${L("Sor")}</button></div><p class="small dim">${esc(L("Yalnızca {0} yanıtlar ve onun kotasından gider. Süren iş etkilenmez.", pname(to)))}</p>` : '';
+  const send = async () => {
+    const box = $('askText'), text = box.value.trim(); if (!text || box.disabled) return box.focus();
+    box.disabled = true;
+    try { await ask(to, provider ? null : id, text); box.value = ''; drawAgent(true); } finally { box.disabled = false; box.focus(); }
+  };
+  dialog(`<header>${to ? mark(to) : ''}<h2 class="clip">${esc(name)}</h2>${closeBtn}</header><div id="agentInfo"></div>${steps}<div id="asked"></div>${form}`, { ask: send }, provider ? 'mid' : 'wide');
+  S.log = S.member = id;
+  if (entries.length) appendLog(entries);
+  drawAgent(true);
+  if ($('entries')) $('entries').scrollTop = $('entries').scrollHeight;
+  if (form) { $('askText').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); run(send)(); } }; if (provider) $('askText').focus(); }
 }
+// The office shows the signed-in providers even when they have nothing to do. They have no log, only an account.
+const memberOf = id => id.startsWith('member-') ? id.slice(7) : null;
+function agentInfo(id) {
+  const p = memberOf(id); if (p) return { provider: p };
+  const a = S.agents.get(id), ms = S.conv?.messages ?? [], t = ms.flatMap(m => m.plan?.tasks ?? []).findLast(t => t.agentId === id), m = ms.findLast(m => m.agentId === id);
+  return { a, t, m, provider: a?.provider ?? t?.provider ?? m?.provider, model: a?.model ?? t?.usedModel ?? m?.model, effort: a?.effort ?? t?.effort ?? m?.effort };
+}
+function drawAgent(end) {
+  const id = S.member, box = id && dlg.open && $('agentInfo'); if (!box) return;
+  const i = agentInfo(id), member = memberOf(id), acc = S.accounts.find(a => a.active && a.provider === i.provider);
+  const question = S.conv?.messages.findLast(m => m.agentId === id && m.question?.state === 'open');
+  const state = question ? TASK.asking : i.t && i.t.status !== 'running' ? TASK[i.t.status] : i.a ? $('scene')?.contentWindow?.OfficeSim?.STATE_LABEL?.[i.a.state] ?? '' : '';
+  const line = [pname(i.provider), modelInfo(i), state].filter(Boolean).join(' · ');
+  put2(box, `<p class="dim small">${esc(line)}</p>${member && acc ? quota(acc).ws.map(w => `<p>${esc(quotaLine(w))}</p>`).join('') : ''}${question ? `<p class="warnt">${esc(question.text)}</p>` : ''}${i.t ? `<details class="small"><summary class="dim">${L("Görev")}</summary><p>${esc(i.t.instructions)}</p></details>${i.t.warning ? `<p class="warnt small">${esc(i.t.warning)}</p>` : ''}` : ''}`);
+  const target = member ?? id, list = (S.conv?.messages ?? []).filter(m => m.target === target).slice(-12);
+  if (put2($('asked'), list.map(m => m.author === 'user' ? `<div class="user"><div>${esc(m.text)}</div>${awaited(m) ? `<span class="to"><span class="spin"></span>${esc(L("{0} yanıtlıyor", m.name))}</span>` : ''}</div>` : m.kind === 'error' ? `<div class="error">${md(m.text)}</div>` : md(m.text)).join('')) || end) $('asked').scrollTop = $('asked').scrollHeight;
+}
+/** Replaces the content only when it differs, so that an open list or a selection survives. */
+function put2(box, html) { if (box.drawn === html) return false; box.drawn = html; const open = !!box.querySelector('details')?.open; box.innerHTML = html; if (open && box.querySelector('details')) box.querySelector('details').open = true; return true; }
 
 // ---- wiring ----
 $('newChat').innerHTML = ic('edit') + L("Yeni sohbet"); $('addProject').innerHTML = ic('addfolder'); $('addAccount').innerHTML = ic('plus') + L("Hesap ekle"); $('settingsBtn').innerHTML = ic('gear') + L("Ayarlar");
@@ -600,7 +671,11 @@ $('accountList').onclick = e => { const b = e.target.closest('.acc'); if (b) acc
 const openFolder = id => api('POST', `/api/projects/${id}/open`);
 $('folder').onclick = e => openMenu(e.currentTarget, () => S.conv ? [{ icon: 'open', label: L("Klasörü aç"), act: () => openFolder(project().id) }]
   : [...S.projects.map(p => ({ icon: 'folder', label: p.name, on: p.id === S.projectId, act: () => fresh(p.id) })), '<hr>', { icon: 'addfolder', label: L("Başka klasör seç"), act: pickFolder }], 'up');
-$('mode').onclick = e => openMenu(e.currentTarget, () => Object.entries(MODE).map(([k, [l, sub]]) => ({ icon: k === 'team' ? 'team' : 'bolt', label: l, sub, on: S.mode === k, act: () => { S.mode = k; drawTop(); $('input').focus(); } })), 'up');
+const setMode = k => () => { S.mode = k; drawTop(); $('input').focus(); };
+$('mode').onclick = e => openMenu(e.currentTarget, () => [...Object.entries(MODE).filter(([k]) => k === 'team' || !busy()).map(([k, [l, sub]]) => ({ icon: k === 'team' ? 'team' : 'bolt', label: l, sub, on: S.mode === k || busy() && !askTo(), act: setMode(k) })),
+  ...new Set(onTeam())].map(x => typeof x === 'string' ? { mark: x, label: L("Yalnızca {0}", pname(x)), sub: L("Sorunuzu tek başına yanıtlar, onun kotasından gider"), on: S.mode === 'ask:' + x, act: setMode('ask:' + x) } : x), 'up');
+$('speedBtn').onclick = e => openMenu(e.currentTarget, () => [{ icon: 'circle', label: L("Normal"), on: !S.settings.fast, act: () => S.settings.fast && setFast(false) }, { icon: 'bolt', label: L("Hızlı"), sub: FAST(), on: !!S.settings.fast, act: () => S.settings.fast || setFast(true) }], 'up');
+$('fastNote').lastElementChild.onclick = run(() => setFast(false));
 $('projectList').onclick = run(async e => {
   const b = e.target.closest('[data-act]'), act = b?.dataset.act, pid = e.target.closest('[data-project]')?.dataset.project, cid = e.target.closest('[data-conv]')?.dataset.conv;
   if (act === 'open') await openConv(cid);
@@ -648,8 +723,12 @@ $('composer').onsubmit = run(async e => {
   S.sending = true;
   try {
     const files = await uploaded();
-    if (!S.conv) await openConv(await api('POST', '/api/conversations', { projectId: p.id }));
-    await api('POST', `/api/conversations/${S.conv.id}/messages`, { text, mode: S.mode, files });
+    const to = askTo();
+    if (to) await ask(to, null, text, files);
+    else {
+      if (!S.conv) await openConv(await api('POST', '/api/conversations', { projectId: p.id }));
+      await api('POST', `/api/conversations/${S.conv.id}/messages`, { text, mode: S.mode, files });
+    }
     clearAttached(files);
     $('input').value = ''; $('input').style.height = '';
     drawTop(); drawLog(true);

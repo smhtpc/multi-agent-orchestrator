@@ -51,6 +51,10 @@ Plan her görev için bir seviye (hafif, standart, güçlü) ve efor önerir, ne
 ### Çalışma sürerken
 
 - Mesaj yazabilirsiniz. Tartışma ve planda liderlere, onayda plana, uygulamada çalışan ajana iletilir; gerekirse yeni görev açılır ya da görev iptal edilir. Antigravity CLI çalışırken mesaj alamaz; mesajınız iş bitince ek görev olur.
+- Bir soruyu yalnızca Claude ya da ChatGPT yanıtlasın isterseniz mesaj kutusundaki *Ekip* menüsünden onu seçin. Ofiste bir karaktere tıklayınca açılan pencereden de sorabilirsiniz. Soru onun kotasından gider, süren işi etkilemez.
+- *Hızlı mod* ChatGPT için hızlı hizmeti açar, Claude'un efor seviyesini bir kademe düşürür. Ofisteki kırbaç da aynı ayarı açar. Claude'un ayrıca ücretlendirilen hızlı hizmeti kullanılmaz.
+- Bir ajan çalışırken diğeri boştaysa süren görevin bağımsız bir parçasını alır (*Ayarlar > Ekip çalışması*). Bir sağlayıcının kotası %8'e inince görevi, yeterli kotası olan diğer sağlayıcıya devredilir.
+- İş sürerken bilgisayar kendiliğinden uykuya geçmez. Görev çubuğu simgesindeki sayı, sizi bekleyen ve siz bakmazken biten sohbetleri gösterir.
 - Mesaja resim ve dosya ekleyebilirsiniz: ataş düğmesiyle, Ctrl+V ile ya da sürükleyip bırakarak (mesaj başına 20 dosya, dosya başına 100 MB). Dosyalar bu bilgisayardaki veri klasörüne kopyalanır ve sohbet silinince silinir.
 - Ajanlar yalnızca sizin verebileceğiniz bir karar varsa soru sorar. Soru sohbette görünür, bağımsız görevler sürer, yanıtınızla ajan kaldığı yerden devam eder.
 - *Döküm* bir ajanın talimatını, adımlarını, komut çıktılarını ve token kullanımını gösterir.

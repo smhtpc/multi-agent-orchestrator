@@ -23,7 +23,11 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     /// <summary>Plans recurring work that the user asked for in the chat.</summary>
     public Action<Schedule>? ScheduleAdded { get; init; }
 
-    public bool AnyRunning => !_runs.IsEmpty;
+    readonly ConcurrentDictionary<string, (string ConversationId, CancellationTokenSource Cts)> _asks = new();
+    public bool AnyRunning => !_runs.IsEmpty || !_asks.IsEmpty;
+    /// <summary>False while everything waits for the user, so that the PC may sleep then.</summary>
+    public bool Working => !_asks.IsEmpty || _runs.Values.Any(r => r.Conv.Status == "running" || r.PlanMessage?.Plan?.Tasks.Any(t => t.Status == "running") == true);
+    public bool Asking(string conversationId) => _asks.Values.Any(a => a.ConversationId == conversationId);
     Settings S => accounts.Settings;
 
     sealed class Lead(string agentId, string name, Account account)
@@ -67,6 +71,11 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         public readonly ConcurrentDictionary<string, TaskCompletionSource<string>> Asked = new();
         public readonly ConcurrentDictionary<string, Steering> Steer = new();
         public readonly ConcurrentDictionary<string, CancellationTokenSource> TaskCts = new();
+        /// <summary>Tasks that an idle agent has looked at, and whether one is looking now.</summary>
+        public readonly HashSet<string> Split = [];
+        public volatile bool Helping;
+        /// <summary>Attempts ("task/attempt") that were told to hand over or to hurry.</summary>
+        public readonly ConcurrentDictionary<string, byte> HandedOver = new(), Hurried = new();
         /// <summary>What the user allowed for the whole run.</summary>
         public readonly ConcurrentDictionary<string, byte> Allowed = new();
         /// <summary>Scheduled work that the user lets start without approving the plan.</summary>
@@ -103,6 +112,80 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     }
     string Title(Conversation c, string text) => FromUser(c, text) is var m && m.Text != "" ? ActivityFeed.Trim(m.Text, 60) : ActivityFeed.Trim(m.Files![0].Name, 60);
 
+    /// <summary>Puts a question to one member, on its own quota. It runs beside the work and does not touch it. Returns the question's id.</summary>
+    public string Ask(Conversation conv, Project project, string text, string provider, string? agentId, IReadOnlyCollection<string>? files = null)
+    {
+        text = text.Trim();
+        if (text.Length == 0 && files is not { Count: > 0 }) throw new UserError(I18n.T("Mesaj boş."));
+        if (!Directory.Exists(project.Path)) throw new UserError(I18n.T("Proje klasörü bulunamadı:") + " " + project.Path);
+        var account = accounts.ActiveReady().Find(a => a.Provider == provider) ?? throw new UserError(I18n.T("{0} için kullanılabilir hesap yok.", Name(provider)));
+        if (account.Quota?.Exhausted(DateTimeOffset.UtcNow) == true) throw new UserError(I18n.T("{0} kotası dolu. Sıfırlanınca yeniden sorun.", Name(provider)));
+        var history = History(conv);
+        text = store.Attachments.Attach(conv.Id, text, files ?? []);
+        PlanTask? task;
+        lock (conv.Gate)
+        {
+            if (conv.Messages.Count == 0 && conv.Title == Conversation.NewTitle) conv.Title = Title(conv, text);
+            task = conv.Messages.Where(m => m.Plan != null).SelectMany(m => m.Plan!.Tasks).LastOrDefault(t => agentId != null && t.AgentId == agentId);
+            if (agentId != null && !conv.Runs.Any(id => agentId.StartsWith(id + "-"))) agentId = null;
+        }
+        var about = "";
+        if (task != null) about = $"You speak for the agent that has this task of the team's plan: {task.Title} (state: {task.Status})\n{ActivityFeed.Trim(task.Instructions, 1500)}\n{(task.Result is null ? "" : "Result: " + ActivityFeed.Trim(task.Result, 800) + "\n")}";
+        if (agentId != null && store.ReadLog(agentId).Where(e => e.Kind is "text" or "tool" or "edit").TakeLast(15).Select(e => "- " + ActivityFeed.Trim(e.Text, 300)).ToList() is { Count: > 0 } steps)
+            about += $"Its latest steps:\n{string.Join('\n', steps)}\n";
+        if (about != "") about += "\n";
+
+        var target = agentId ?? provider;
+        var question = FromUser(conv, text);
+        (question.Provider, question.Name, question.Target) = (provider, Name(provider), target);
+        var id = NewId.Short() + "-ask";
+        var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        _asks[id] = (conv.Id, cts);
+        Post(conv, question);
+        _ = Task.Run(async () =>
+        {
+            var r = new Run(conv, project);
+            var answer = new ChatMessage { Author = "agent", Provider = provider, Name = Name(provider), AgentId = id, Target = target, ReplyTo = question.Id };
+            try
+            {
+                var model = task?.Provider == provider ? task.UsedModel : S.LeadModel.GetValueOrDefault(provider) ?? accounts.ModelFor(provider, new PlanTask());
+                var effort = accounts.Speed(provider, accounts.EffortFor(provider, model, "medium"));
+                var res = await CallAsync(r, id, account, Prompts.Direct(history, text, Name(provider), about), Prompts.AnswerSchema, Access.ReadOnly, model, effort, null, _ => { }, cts.Token);
+                (answer.Model, answer.Effort) = r.Invocations[id];
+                if (res.Ok) answer.Text = res.Data?.Str("answer") ?? "";
+                else (answer.Kind, answer.Text) = ("error", I18n.T("{0} yanıt veremedi: {1}", Name(provider), ActivityFeed.Trim(res.Text, 300)));
+                answer.Usage = r.Usage.Count > 0 ? r.Usage : null;
+            }
+            catch (Exception e) { (answer.Kind, answer.Text) = ("error", I18n.T("{0} yanıt veremedi: {1}", Name(provider), e is OperationCanceledException ? I18n.T("Süre doldu.") : e.Message)); }
+            // Kept as running until the answer is saved, so that the chat is not deleted in between.
+            try { Post(conv, answer); }
+            finally { _asks.TryRemove(id, out _); cts.Dispose(); }
+        });
+        return question.Id;
+    }
+
+    /// <summary>Asks the agents that work now to take the shortest route. Returns how many were told.</summary>
+    public int Hurry()
+    {
+        var n = 0;
+        foreach (var r in _runs.Values)
+            foreach (var t in r.PlanMessage?.Plan?.Tasks.Where(t => t.Status == "running").ToList() ?? [])
+                if (r.Steer.TryGetValue(t.Id, out var steering) && r.Hurried.TryAdd($"{t.Id}/{t.Attempts}", 0))
+                {
+                    n++;
+                    Background(r, () => TellAsync(steering, t, Prompts.Hurry));
+                }
+        return n;
+    }
+
+    /// <summary>Gives a working agent a message from the app. False when it cannot take one any more.</summary>
+    async Task<bool> TellAsync(Steering steering, PlanTask t, string text)
+    {
+        if (!await steering.SendAsync(text)) return false;
+        if (t.AgentId is { } id) Log(id, "prompt", text);
+        return true;
+    }
+
     /// <summary>Continues an unfinished plan with the tasks that are not done.</summary>
     public void Resume(Conversation conv, Project project)
     {
@@ -111,7 +194,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         lock (conv.Gate)
         {
             msg = conv.Messages.FindLast(m => m.Plan is { Approved: true });
-            request = conv.Messages.FindLast(m => m.Author == "user") is { } last ? last.Text + store.Attachments.Note(conv.Id, last.Files) : "";
+            request = conv.Messages.FindLast(m => m.Author == "user" && m.Target is null) is { } last ? last.Text + store.Attachments.Note(conv.Id, last.Files) : "";
         }
         if (msg?.Plan is null || msg.Plan.Tasks.All(t => t.Finished)) throw new UserError(I18n.T("Devam edilecek bir plan yok."));
         var run = Begin(conv, project);
@@ -221,7 +304,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     public async Task StopAllAsync()
     {
         foreach (var r in _runs.Values) r.Cts.Cancel();
-        for (var i = 0; i < 50 && !_runs.IsEmpty; i++) await Task.Delay(100);
+        foreach (var a in _asks.Values) try { a.Cts.Cancel(); } catch (ObjectDisposedException) { }
+        for (var i = 0; i < 50 && AnyRunning; i++) await Task.Delay(100);
     }
 
     void CheckStart(Project project)
@@ -410,7 +494,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                     }
                     Log(agentId, x.Kind, x.Text);
                     if (x.Kind != "output") onActivity(x);
-                }, OnQuota = q => accounts.UpdateQuota(a, q),
+                }, OnQuota = q => { accounts.UpdateQuota(a, q); if (a.Quota?.Remaining(DateTimeOffset.UtcNow) <= Allocator.Low) Pulse(); },
             }, ct);
         }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { res = new(Failure.Other, e.Message); }
@@ -432,6 +516,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         Show(r, l, state, "");
         S.LeadModel.TryGetValue(l.Account.Provider, out var model);
         S.LeadEffort.TryGetValue(l.Account.Provider, out var effort);
+        effort = accounts.Speed(l.Account.Provider, effort);
         for (var attempt = 0; ; attempt++)
         {
             string notes;
@@ -914,6 +999,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                     changed = true;
                 }
                 if (changed) Post(r.Conv, msg);
+                HandOver(r, plan, now);
+                if (S.Help) Help(r, msg, now);
                 if (active.Count == 0 && wake is null) lock (r) if (r.Triaging == 0) return; // Nothing runs and nothing can start.
                 var waits = new List<Task>(active) { pulse };
                 if (wake is { } w) waits.Add(Task.Delay(Min(w - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(50), MaxWait), r.Ct));
@@ -926,6 +1013,93 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         }
     }
 
+    /// <summary>Moves running tasks to another provider before the quota ends, so that nothing is cut off in the middle.</summary>
+    void HandOver(Run r, Plan plan, DateTimeOffset now)
+    {
+        var pool = accounts.ActiveReady();
+        foreach (var t in plan.Tasks.Where(t => t.Status == "running"))
+            if (pool.Find(a => a.Provider == t.Provider) is { } from && Allocator.Heir(from, pool, _load.Values.ToList(), S.MaxPerProvider, now) != null
+                && r.Steer.TryGetValue(t.Id, out var steering) && r.HandedOver.TryAdd($"{t.Id}/{t.Attempts}", 0))
+                Background(r, () => TellAsync(steering, t, Prompts.HandOver));
+    }
+
+    /// <summary>Lets an idle provider look for a part of a running task that it can do at the same time.</summary>
+    void Help(Run r, ChatMessage msg, DateTimeOffset now)
+    {
+        var plan = msg.Plan!;
+        var running = plan.Tasks.Where(t => t.Status == "running").ToList();
+        if (r.Helping || running.Count == 0 || running.Count >= S.MaxParallel) return;
+        var load = _load.Values.ToList();
+        if (Allocator.Idle(accounts.ActiveReady().Where(a => load.All(x => x.AccountId != a.Id)), now) is not { } helper) return;
+        if (running.Where(t => t.Size != "S" && t.PartOf is null && !t.ChosenByUser && t.Provider != helper.Provider && !r.Split.Contains(t.Id)).MaxBy(t => Allocator.Cost(t.Size)) is not { } task) return;
+        r.Split.Add(task.Id);
+        r.Helping = true;
+        var ticket = Guid.NewGuid();
+        _load[ticket] = (helper.Id, "S");
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(r.Ct);
+        Background(r, async () =>
+        {
+            var search = SplitAsync(r, msg, task, helper, cts.Token);
+            // The build must not wait for a search that has become pointless.
+            while (!search.IsCompleted) { if (task.Status != "running") cts.Cancel(); await Task.WhenAny(search, Task.Delay(200)); }
+            try { await search; }
+            catch (Exception) when (!r.Ct.IsCancellationRequested) { } // Help is a bonus: the task goes on as planned.
+            finally { cts.Dispose(); _load.TryRemove(ticket, out _); r.Helping = false; }
+        });
+    }
+
+    async Task SplitAsync(Run r, ChatMessage msg, PlanTask t, Account helper, CancellationToken ct)
+    {
+        var plan = msg.Plan!;
+        var name = Name(helper.Provider);
+        var agentId = $"{r.Id}-help-{t.Id}";
+        var seat = r.Leads.Find(l => l.Account.Provider == helper.Provider)?.AgentId ?? agentId;
+        void Agent(string state, string text) => feed.Agent(new(r.Id, seat, name, helper.Provider, "lead", state, text, null));
+        Agent("thinking", I18n.T("\"{0}\" için yardım edebileceği bir parça arıyor", t.Title));
+        PlanTask part;
+        try
+        {
+            var model = accounts.ModelFor(helper.Provider, new PlanTask());
+            var states = string.Join("; ", plan.Tasks.Select(x => $"{x.Id}: {x.Status}"));
+            var res = await CallAsync(r, agentId, helper, Prompts.Split(plan, t, states, Models()), Prompts.SplitSchema, Access.ReadOnly, model,
+                accounts.EffortFor(helper.Provider, model, "medium"), null, a => { if (a.Kind != "model") Agent("thinking", a.Text); }, ct);
+            if (!res.Ok || res.Data is not { } d || !d.Bool("possible") || d.Str("title") is not { Length: > 0 } title || d.Str("instructions") is not { Length: > 0 } instructions) return;
+            part = new PlanTask
+            {
+                Id = "yrd-" + (t.Id.Length > 16 ? t.Id[..16] : t.Id), Title = title, Instructions = instructions, Files = [.. d.Strings("files").Select(f => Relative(r.Project.Path, f))],
+                Tier = d.Str("tier") ?? "standard", Effort = d.Str("effort") ?? "medium", PreferredProvider = helper.Provider, DependsOn = [.. t.DependsOn], PartOf = t.Id,
+                Why = I18n.T("Boştaki ajan, süren görevin bir parçasını aldı."),
+            };
+        }
+        finally { Agent("idle", ""); }
+        if (part.Files.Count == 0 || part.Files.Any(f => Allocator.Root(f) == "") || Allocator.Validate(new Plan { Tasks = [.. plan.Tasks, part] }) != null) return;
+
+        var split = Prompts.SplitOff(name, part);
+        Steering? steering;
+        lock (r.Conv.Gate)
+        {
+            if (t.Status != "running" || !r.Steer.TryGetValue(t.Id, out steering) || r.HandedOver.ContainsKey($"{t.Id}/{t.Attempts}")
+                || plan.Tasks.Any(x => x != t && x.Status is ("running" or "asking") && Allocator.Conflicts(x, part))) return;
+            AddTasks(r, plan, [part]);
+            // What builds on the task needs both halves.
+            foreach (var x in plan.Tasks.Where(x => x != part && x.DependsOn.Contains(t.Id))) x.DependsOn = [.. x.DependsOn, part.Id];
+        }
+        if (!await TellAsync(steering, t, split))
+        {
+            // The task ended meanwhile, so nothing was left to split.
+            lock (r.Conv.Gate)
+            {
+                (part.Status, part.Result) = ("skipped", I18n.T("Asıl görev bu sırada bitti."));
+                if (r.TaskCts.TryGetValue(part.Id, out var cts)) cts.Cancel();
+            }
+            Post(r.Conv, msg);
+            return;
+        }
+        lock (r.Conv.Gate) t.Notes.Add(split); // For an agent that takes the task over later.
+        Post(r.Conv, new ChatMessage { Kind = "notice", Provider = helper.Provider, Text = I18n.T("{0} boştaydı, \"{1}\" görevinin bir parçasını aldı: {2}", name, t.Title, part.Title) });
+        Post(r.Conv, msg);
+    }
+
     async Task WorkAsync(Run r, ChatMessage msg, PlanTask t, Account account, Guid ticket)
     {
         var plan = msg.Plan!;
@@ -933,6 +1107,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         var ct = r.TaskCts[t.Id].Token;
         var model = accounts.ModelFor(account.Provider, t);
         var effort = accounts.EffortFor(account.Provider, model, t.Effort);
+        if (!t.ChosenByUser) effort = accounts.Speed(account.Provider, effort)!;
         t.UsedModel = model;
         void Agent(string state, string text) => feed.Agent(new(r.Id, agentId, t.Title, account.Provider, "worker", state, text, t.Id, t.UsedModel, effort));
         Agent("coding", t.Title);
@@ -992,6 +1167,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             return;
         }
 
+        var passed = false;
         lock (r.Conv.Gate)
         {
             t.FinishedAt = DateTimeOffset.UtcNow;
@@ -1001,6 +1177,12 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             {
                 t.Status = "done";
                 t.Result = res.Data?.Str("summary") + (res.Data?.Str("notes") is { Length: > 0 } n ? "\nNot: " + n : "");
+            }
+            else if (res.Ok && res.Data?.Str("status") == "handover" && r.HandedOver.ContainsKey($"{t.Id}/{t.Attempts}"))
+            {
+                t.Notes.Add($"The agent before you stopped because its usage limit ran low. Done so far: {res.Data?.Str("summary")} Left to do: {res.Data?.Str("notes")}");
+                (t.Status, t.Result, t.Avoid) = ("pending", null, account.Provider);
+                passed = true;
             }
             // A small model sometimes gives up on work that a larger one can do.
             else if (res.Ok && t.Attempts < 2 && t.Model is null && t.Tier != "strong")
@@ -1024,6 +1206,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         }
         if (res.Failure is Failure.Quota)
             Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} kotası doldu. \"{1}\" uygun bir sağlayıcıya aktarılacak ya da kota sıfırlanınca sürecek.", Name(account.Provider), t.Title) });
+        if (passed) Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} kotası bitmek üzere. \"{1}\" kaldığı yerden başka bir sağlayıcıyla sürüyor.", Name(account.Provider), t.Title) });
         Agent(t.Status switch { "done" => "done", "failed" => "error", _ => res.Failure == Failure.Quota ? "waiting_quota" : "idle" }, t.Result ?? "");
         Post(r.Conv, msg);
     }
@@ -1043,6 +1226,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             Agent("reviewing", I18n.T("Sonucu denetliyor"));
             S.LeadModel.TryGetValue(a.Provider, out var model);
             S.LeadEffort.TryGetValue(a.Provider, out var effort);
+            effort = accounts.Speed(a.Provider, effort);
             var ticket = Guid.NewGuid();
             _load[ticket] = (a.Id, "M");
             try

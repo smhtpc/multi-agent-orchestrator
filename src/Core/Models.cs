@@ -146,6 +146,10 @@ public class Settings
     /// <summary>auto: the CLI's own safety review decides on commands. edits: file edits only, other commands are refused.</summary>
     public string Permission { get; set; } = "auto";
     public bool CodexNetwork { get; set; }
+    /// <summary>Agents answer sooner: ChatGPT uses its fast service, which spends quota sooner, and Claude thinks one step less.</summary>
+    public bool Fast { get; set; }
+    /// <summary>An idle provider takes over a part of a task that another one is working on.</summary>
+    public bool Help { get; set; } = true;
     public Dictionary<string, string> LeadModel { get; set; } = [];
     public Dictionary<string, string> LeadEffort { get; set; } = [];
     /// <summary>Which model a provider uses for a tier, keyed "codex:light". Missing keys use the provider's own mapping.</summary>
@@ -182,6 +186,10 @@ public class PlanTask
     public bool ChosenByUser { get; set; }
     /// <summary>An exact model the user picked. Only used with PreferredProvider.</summary>
     public string? Model { get; set; }
+    /// <summary>The task this one was split off from. Both may run at the same time although their files overlap.</summary>
+    public string? PartOf { get; set; }
+    /// <summary>The provider that gave the task away because its quota ran low.</summary>
+    public string? Avoid { get; set; }
     /// <summary>The planned model was refused, so the provider's default is used.</summary>
     public bool ModelFallback { get; set; }
     /// <summary>Who would get the task if work started now. An estimate until the task runs.</summary>
@@ -273,6 +281,10 @@ public class ChatMessage
     public Plan? Plan { get; set; }
     public Question? Question { get; set; }
     public ChangeSet? Changes { get; set; }
+    /// <summary>Set on a question to one member and on its answer: the agent, or the provider when no agent was meant.</summary>
+    public string? Target { get; set; }
+    /// <summary>The question that this answers.</summary>
+    public string? ReplyTo { get; set; }
     /// <summary>Key of the log of the agent that wrote this.</summary>
     public string? AgentId { get; set; }
     /// <summary>Tokens of the whole run by provider, on its last message.</summary>

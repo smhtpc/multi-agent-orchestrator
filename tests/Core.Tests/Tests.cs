@@ -531,4 +531,133 @@ public sealed class EngineTests : IDisposable
         Assert.Throws<UserError>(() => _engine.Send(_conv, new Project { Path = Path.Combine(_dir, "yok") }, "x", "team", files: [a.Id]));
         Assert.Contains(a.Name, files.Attach(_conv.Id, "x", [a.Id]));
     }
+
+    [Fact]
+    public async Task One_member_answers_alone_while_the_team_works()
+    {
+        await AddBoth();
+        var hold = new TaskCompletionSource();
+        _claude.OnWork = _codex.OnWork = _ => hold.Task;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _conv.Messages.Any(m => m.Plan?.Tasks.Any(t => t.Status == "running") == true));
+        var task = Plan.Tasks.First(t => t.Status == "running");
+        var before = _claude.Requests.Concat(_codex.Requests).Count(r => r.Schema == Prompts.WorkSchema);
+        var id = _engine.Ask(_conv, _project, "Neredesin?", task.Provider!, task.AgentId);
+        Assert.True(_engine.Asking(_conv.Id));
+        await Until(() => _conv.Messages.Any(m => m.ReplyTo == id));
+        await Until(() => !_engine.Asking(_conv.Id));
+        var (question, answer) = (_conv.Messages.Single(m => m.Id == id), _conv.Messages.Single(m => m.ReplyTo == id));
+        Assert.Equal((task.AgentId, task.AgentId, task.Provider, "text"), (question.Target, answer.Target, answer.Provider, answer.Kind));
+        var request = _claude.Requests.Concat(_codex.Requests).Single(r => r.Prompt.Contains("Neredesin?"));
+        Assert.Equal((Access.ReadOnly, task.Provider), (request.Access, request.Account.Provider));
+        Assert.Contains(task.Title, request.Prompt);
+        Assert.Equal("running", task.Status);
+        Assert.Equal(before, _claude.Requests.Concat(_codex.Requests).Count(r => r.Schema == Prompts.WorkSchema));
+        Assert.Throws<UserError>(() => _engine.Ask(_conv, _project, "x", "antigravity", null));
+        hold.SetResult();
+        await Done();
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+    }
+
+    [Fact]
+    public async Task Idle_provider_takes_a_part_of_a_running_task()
+    {
+        await AddBoth();
+        var helped = new TaskCompletionSource();
+        // Only the UI task runs long; the other provider has nothing to do until it ends.
+        _claude.OnWork = _codex.OnWork = r => r.Prompt.Contains("(t2)") ? helped.Task : Task.CompletedTask;
+        AgentResult? Part(AgentRequest r)
+        {
+            if (r.Schema == Prompts.WorkSchema && r.Prompt.Contains("(yrd-t2)")) helped.TrySetResult();
+            return r.Schema == Prompts.SplitSchema ? Reply(new { possible = true, title = "Form", instructions = "Formu yaz", files = new[] { "demo/ui/form.js" }, tier = "standard", effort = "medium" }) : null;
+        }
+        _claude.Override = _codex.Override = Part;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        var (whole, part) = (Plan.Tasks.Single(t => t.Id == "t2"), Plan.Tasks.Single(t => t.Id == "yrd-t2"));
+        Assert.Equal(("t2", "done", "done"), (part.PartOf, part.Status, whole.Status));
+        Assert.NotEqual(whole.Provider, part.Provider);
+        Assert.True(part.StartedAt < whole.FinishedAt);
+        Assert.Contains("yrd-t2", Plan.Tasks.Single(t => t.Id == "t3").DependsOn);
+        Assert.Contains((whole.Provider == "claude" ? _claude : _codex).Steered, s => s.Contains("demo/ui/form.js"));
+    }
+
+    [Fact]
+    public async Task Help_can_be_turned_off_and_a_failed_search_changes_nothing()
+    {
+        await AddBoth();
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.SplitSchema ? throw new InvalidOperationException("x") : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+        Assert.DoesNotContain(_conv.Messages, m => m.Kind == "error");
+        _claude.Requests.Clear(); _codex.Requests.Clear();
+        _accounts.SaveSettings(new Settings { ApprovePlan = false, Help = false });
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.DoesNotContain(_claude.Requests.Concat(_codex.Requests), r => r.Schema == Prompts.SplitSchema);
+    }
+
+    [Fact]
+    public async Task Work_moves_to_the_other_provider_before_the_quota_ends()
+    {
+        await AddBoth();
+        _accounts.SaveSettings(new Settings { ApprovePlan = false, Help = false });
+        AgentRequest? first = null;
+        _claude.OnWork = async r =>
+        {
+            if (!r.Prompt.Contains("(t2)")) return;
+            first = r;
+            r.OnQuota!(new Quota { Windows = [new("five_hour", "5", 95, DateTimeOffset.UtcNow.AddHours(3))] });
+            for (var i = 0; i < 300 && !_claude.Steered.Contains(Prompts.HandOver); i++) await Task.Delay(10);
+        };
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _claude.Steered.Contains(Prompts.HandOver));
+        await Done();
+        Assert.NotNull(first);
+        Assert.Single(_claude.Steered, s => s == Prompts.HandOver);
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+    }
+
+    [Fact]
+    public async Task A_handed_over_task_continues_with_the_notes_of_the_first_agent()
+    {
+        await AddBoth();
+        _accounts.SaveSettings(new Settings { ApprovePlan = false, Help = false });
+        _claude.Override = r =>
+        {
+            if (r.Schema != Prompts.WorkSchema || !r.Prompt.Contains("(t2)")) return null;
+            r.OnQuota!(new Quota { Windows = [new("five_hour", "5", 95, DateTimeOffset.UtcNow.AddHours(3))] });
+            for (var i = 0; i < 300 && !_claude.Steered.Contains(Prompts.HandOver); i++) Thread.Sleep(10);
+            return Reply(new { status = "handover", summary = "Liste bitti", notes = "Form kaldı", question = "" });
+        };
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        var t = Plan.Tasks.Single(t => t.Id == "t2");
+        Assert.Equal(("done", "codex", 2, "claude"), (t.Status, t.Provider, t.Attempts, t.Avoid));
+        Assert.Contains(_codex.Requests, r => r.Schema == Prompts.WorkSchema && r.Prompt.Contains("Liste bitti") && r.Prompt.Contains("Form kaldı"));
+        Assert.Contains(_conv.Messages, m => m.Kind == "notice" && m.Text.Contains(t.Title));
+    }
+
+    [Fact]
+    public async Task Fast_mode_lowers_the_effort_of_claude_only_and_hurries_running_agents()
+    {
+        await AddBoth();
+        _accounts.SaveSettings(new Settings { ApprovePlan = false, Help = false });
+        Assert.Equal("high", _accounts.Speed("claude", "high"));
+        var hold = new TaskCompletionSource();
+        _claude.OnWork = _codex.OnWork = _ => hold.Task;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _conv.Messages.Any(m => m.Plan?.Tasks.Any(t => t.Status == "running") == true));
+        Assert.True(_engine.Working);
+        _accounts.Settings.Fast = true;
+        Assert.True(_engine.Hurry() > 0);
+        Assert.Equal(0, _engine.Hurry()); // Once is enough for each agent.
+        await Until(() => _claude.Steered.Concat(_codex.Steered).Contains(Prompts.Hurry));
+        Assert.Equal(["high", "medium", "medium", "low"], new[] { "xhigh", "high", null, "medium" }.Select(e => _accounts.Speed("claude", e)));
+        Assert.Equal("high", _accounts.Speed("codex", "high"));
+        hold.SetResult();
+        await Done();
+        Assert.False(_engine.Working);
+    }
 }

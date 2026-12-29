@@ -433,6 +433,7 @@ class OfficeSim {
     this.opts = Object.assign({ player: true, labels: true }, opts);
     this.el = el; this.agents = new Map(); this.occ = {}; this.home = {}; this.time = 0; this.speed = 1; this.paused = false;
     this.listeners = {}; this.particles = []; this.selected = null; this.hasError = false; this.zoom = this.opts.zoom || 0; this.pan = { x: 0, y: 0 };
+    this.members = []; this.hold = Infinity; this.settled = 0;
     this.run = { phase: '', text: '' }; this.keys = new Set(); this.served = 0; this.tickers = new Set();
     const s = buildScene(); this.scene = s;
     this.canvas = mkCanvas(1, 1); this.canvas.style.cssText = 'display:block;image-rendering:pixelated;touch-action:none;position:absolute;left:0;top:0';
@@ -468,22 +469,39 @@ class OfficeSim {
   /* hello: tam liste arkadan gelir. Sahneyi hemen silmek her yeniden bağlanmada herkesi kapıdan
      yeniden sokardı; bunun yerine kısa süre içinde yeniden bildirilmeyen ajanlar çıkarılır. */
   _resync() {
-    this.run = { phase: '', text: '' }; this._drawBoards(); for (const a of this.agents.values()) a.stale = true;
-    clearTimeout(this._syncT); this._syncT = setTimeout(() => { for (const a of [...this.agents.values()]) if (a.stale) { this._leaveSpot(a); this._freeHome(a); this._drop(a); } }, 1500);
+    this.run = { phase: '', text: '' }; this._drawBoards(); for (const a of this.agents.values()) if (!a.member) a.stale = true;
+    // Ofis açıldığında çalışanlar zaten yerlerindedir; kapıdan yalnızca sonradan gelenler girer.
+    this.settled = performance.now() + 1200; this.hold = performance.now() + 300; setTimeout(() => this._syncMembers(), 320);
+    clearTimeout(this._syncT); this._syncT = setTimeout(() => { for (const a of [...this.agents.values()]) if (a.stale) { this._leaveSpot(a); this._freeHome(a); this._drop(a); } this._syncMembers(); }, 1500);
   }
   reset() { clearTimeout(this._syncT); this.agents.clear(); this.occ = {}; this.home = {}; this.particles = []; this.hasError = false; this.select(null); this.run = { phase: '', text: '' }; this._drawBoards(); this._emit('change'); }
+  /** Çalışma yokken de ofiste duran ekip: [{ provider, name, model, effort }]. */
+  setMembers(list) { this.members = list; this._syncMembers(); }
+  _syncMembers() {
+    if (performance.now() < this.hold) return;
+    const all = [...this.agents.values()], busy = p => all.some(a => !a.member && !a.small && a.provider === p && a.state !== 'offline');
+    for (const a of all) if (a.member && !this.members.some(m => m.provider === a.provider)) this._setState(a, 'offline');
+    for (const m of this.members) if (!busy(m.provider)) {
+      const a = this.agents.get('member-' + m.provider);
+      if (a && a.state !== 'offline') { Object.assign(a, { name: m.name, model: m.model, effort: m.effort }); this._emit('change'); }
+      else this._agentEvent({ ...m, agentId: 'member-' + m.provider, role: '', state: 'idle' }, true);
+    }
+  }
+  /** Kırbacı şaklatır: yalnızca görseldir. */
+  crack() { this.whip = 0; }
   select(id) { this.selected = id != null && this.agents.has(id) ? id : null; this._emit('select', this.selected); }
   setZoom(z) { this.zoom = z; this._resize(); }
   destroy() { this.destroyed = true; clearTimeout(this._syncT); cancelAnimationFrame(this._raf); this._ro.disconnect(); this._off.forEach(f => f()); this.canvas.remove(); }
 
   /* ---- olay işleme ---- */
-  _agentEvent(ev) {
+  _agentEvent(ev, member) {
     if (ev.agentId == null || ev.agentId === '') return false;
     const id = String(ev.agentId), state = STATES.includes(ev.state) ? ev.state : null, text = String(ev.text || '');
     let a = this.agents.get(id); if (a && a.state === 'offline') { this._drop(a); a = null; }
-    if (!a) a = this._spawn(id, ev);
-    a.stale = false; if (ev.name) a.name = String(ev.name); if (ROLE_LABEL[ev.role]) a.role = ev.role; a.taskId = ev.taskId == null ? null : String(ev.taskId);
+    if (!a) { a = this._spawn(id, ev); a.member = !!member; }
+    a.stale = false; if (ev.model) a.model = String(ev.model); if (ev.effort) a.effort = String(ev.effort); if (ev.name) a.name = String(ev.name); if (ROLE_LABEL[ev.role]) a.role = ev.role; a.taskId = ev.taskId == null ? null : String(ev.taskId);
     if (state && (state !== a.state || a.fresh)) this._setState(a, state); else if (a.fresh) this._route(a);
+    if (a.fresh && performance.now() < this.settled) this._seat(a);
     if (text !== a.said) { a.said = text; if (text) this._say(a, text, a.state === 'thinking' ? 'think' : 'say'); else a.textT = 0; }   // tam durum tekrar gelirse balon yinelenmez
     a.fresh = false; this._emit('change'); return true;
   }
@@ -491,21 +509,30 @@ class OfficeSim {
     const prov = String(ev.provider || 'other').toLowerCase(), h = hash(id), known = Object.prototype.hasOwnProperty.call(PROVIDERS, prov) ? PROVIDERS[prov] : null, runId = ev.runId == null ? '' : String(ev.runId);
     const col = known ? known.color : EXTRA_COLORS[hash(prov) % EXTRA_COLORS.length], p = known || { label: String(ev.provider || window.officeText("Ajan")), color: col, cloth: col, hat: '', mark: 'dot' };
     const small = ev.role === 'worker', leads = small ? [...this.agents.values()].filter(b => b.role === 'lead' && b.runId === runId && b.state !== 'offline') : [], parent = leads.find(b => b.provider === prov) || leads[0] || null;
-    const start = parent ? this._nearFree(parent) : DOOR;
+    // Bekleyen ekip üyesi işi üstlenir: yerinden kalkar, kapıdan ikinci biri girmez.
+    const waiting = small ? null : this.agents.get('member-' + prov), start = waiting || (parent ? this._nearFree(parent) : DOOR);
     const a = { id, provider: prov, providerLabel: p.label, color: p.color, name: p.label, role: '', runId, taskId: null, said: '', parent: parent ? parent.id : null,
       state: 'idle', x: start.x, y: start.y, z: 0, dir: 'SE', path: [], spot: null, arrived: true, anim: Math.random() * 9, text: '', textT: 0, since: this.time, wander: 0, fresh: true, cheer: 0, small,
       look: { key: prov + (h % 30) + (small ? 's' : ''), cloth: p.cloth, hair: HAIR[h % 6], skin: SKIN[h % 5], pants: ['#3a4a7a', '#4a4038', '#59628a'][h % 3], hat: p.hat, hatColor: p.hatColor, mark: p.mark, markColor: prov === 'codex' ? p.color : '#fff6de', small } };
-    this.agents.set(id, a); if (parent) this._poof(a.x, a.y, a.color); return a;
+    if (waiting) { a.look = waiting.look; a.entry = waiting.entry; this._leaveSpot(waiting); this._freeHome(waiting); this._drop(waiting); }
+    this.agents.set(id, a); if (parent && performance.now() >= this.settled) this._poof(a.x, a.y, a.color); return a;
   }
+  _seat(a) { if (!a.path.length) return; const d = a.dest; a.path = []; a.x = d.px; a.y = d.py; a.arrived = true; a.dir = d.face; a.z = d.z; }
   _nearFree(p) {
     let best = DOOR, bd = 1e9; for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (!this.scene.blocked[y][x] && !this.scene.cost[y][x]) { const d = Math.hypot(x + .5 - p.x, y + .5 - p.y) + Math.random() * .6; if (d < bd) { bd = d; best = { x: x + .5, y: y + .5 }; } }
     return best;
   }
   _setState(a, st) {
+    // Çalışması biten lider odadan çıkmaz, ekibin parçası olarak dinlenmeye geçer.
+    if (st === 'offline' && !a.small && !a.member && this.members.some(m => m.provider === a.provider) && !this.agents.has('member-' + a.provider)) {
+      this._leaveSpot(a); this._freeHome(a); this._drop(a); this._syncMembers();
+      const m = this.agents.get('member-' + a.provider); if (m) { Object.assign(m, { x: a.x, y: a.y, look: a.look, entry: a.entry, arrived: false, z: 0 }); this._walk(m, m.spot); }
+      return;
+    }
     a.state = st; a.since = this.time; a.textT = 0; a.cheer = 0;
     this.hasError = [...this.agents.values()].some(b => b.state === 'error');
     if (st === 'offline') { this._leaveSpot(a); this._freeHome(a); if (a.small) { this._poof(a.x, a.y, a.color); this._drop(a); } else this._walk(a, { tx: 0, ty: 6, px: DOOR.x, py: DOOR.y, face: 'NW', pose: 'stand', z: 0 }); this._emit('change'); return; }
-    if (st === 'done') { a.cheer = 3.2; this._confetti(a); }
+    if (st === 'done' && performance.now() >= this.settled) { a.cheer = 3.2; this._confetti(a); }
     else this._route(a);
     this._emit('change');
   }
@@ -576,11 +603,12 @@ class OfficeSim {
       this._tickCat(dt); this._tickParticles(dt);
     }
     if (this.player) this._tickPlayer(rdt);
+    if (this.whip != null) { const was = this.whip; this.whip += rdt; if (was < .28 && this.whip >= .28) for (const a of this.agents.values()) a.hop = .4; if (this.whip > 1.1) this.whip = null; }
     if (this.time > this._roomT) this._refreshRoom();
     this._render();
   }
   _tickAgent(a, dt) {
-    a.anim += dt;
+    a.anim += dt; if (a.hop > 0) a.hop -= dt;
     if (a.textT > 0) a.textT -= dt;
     if (a.cheer > 0) { a.cheer -= dt; if (a.cheer <= 0) this._route(a); else if (!a.path.length) return; }
     if (a.path.length) { if (this._step(a, dt, a.small ? 3.6 : 3)) { if (a.state === 'offline') { this._drop(a); return; } a.arrived = true; a.dir = a.dest.face; a.z = a.dest.z; } }
@@ -674,6 +702,7 @@ class OfficeSim {
     else if (a.state === 'debating' && a.textT > 0 && !seated) { pose = 'talk'; fr = (t * 5 | 0) % 2; }
     else if (seated) { pose = 'sit'; if (a.state === 'debating' && a.textT > 0) lift = (t * 5 | 0) % 2; if (a.state === 'error') lift = (t * 12 | 0) % 2; }
     else if (t % 4 < .14 || a.state === 'waiting_quota') pose = 'blink';
+    if (a.hop > 0) lift += Math.round(Math.sin(a.hop / .4 * Math.PI) * 6);
     const it = this._charItem(a.x, a.y, a.arrived ? a.z : 0, a.look, a.dir, pose, fr, lift, a.arrived && a.z > 0); a.screen = it; return it;
   }
   _playerItem() {
@@ -723,9 +752,22 @@ class OfficeSim {
       if (end - ty > 5) { ctx.fillStyle = a.color; for (let y = ty; y < end; y += 2) ctx.fillRect(tx, y, 1, 1); }
       ctx.drawImage(b, r.x, r.y); ctx.fillStyle = '#1c1b2b'; ctx.fillRect(tx - 2, ty, 5, 1); ctx.fillRect(tx - 1, ty + 1, 3, 1); ctx.fillRect(tx, ty + 2, 1, 1); ctx.fillStyle = a.textKind === 'think' ? '#e4ecff' : '#fffdf6'; ctx.fillRect(tx - 1, ty - 1, 3, 1); ctx.fillRect(tx, ty, 1, 1);
     }
+    if (this.whip != null) this._drawWhip(ctx, ox, oy);
     if (this.catText > this.time) this._hint(ctx, ox + this.catItem.ox + 8, oy + this.catItem.oy - 6, window.officeText("Miyav!"));
     if (this.player && this.near && this.focused) { const n = this.near, o = n.kind === 'cat' ? this.catItem : n.kind === 'agent' ? n.o.screen : null, x = o ? ox + (o.sx0 + o.sx1) / 2 : ox + SX(.6, 7.5), y = o ? oy + o.sy1 + 3 : oy + SY(.6, 7.5, 44);
       this._hint(ctx, Math.round(x), Math.round(y), 'E: ' + (n.kind === 'cat' ? window.officeText("sev") : n.kind === 'coffee' ? window.officeText("kahve al") : this.player.coffee ? window.officeText("kahve ver") : window.officeText("konuş"))); }
+  }
+  _drawWhip(ctx, ox, oy) {
+    const p = this.playerItem, t = this.whip; if (!p) return;
+    const x0 = ox + p.ox + SPR_W / 2 + 6, y0 = oy + p.headY + 12, x1 = ox + SX(6.5, 4.5), y1 = oy + SY(6.5, 4.5, 30), k = Math.min(1, t / .28), end = t > .5 ? Math.max(0, 1 - (t - .5) / .3) : 1;
+    for (let i = 0, n = 90; i <= n * k * end; i++) {
+      const u = i / n, wave = Math.sin(u * 9 - t * 22) * 13 * (1 - k * .8) * u, x = Math.round(x0 + (x1 - x0) * u), y = Math.round(y0 + (y1 - y0) * u - Math.sin(u * Math.PI) * 38 + wave);
+      ctx.fillStyle = '#1c1b2b'; ctx.fillRect(x, y + 1, 2, 1); ctx.fillStyle = u < .12 ? '#6b4a38' : '#c48a63'; ctx.fillRect(x, y, u < .12 ? 3 : 2, u < .5 ? 2 : 1);
+    }
+    if (t >= .28 && t < 1.1) {
+      if (t < .5) for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283, r = 6 + (t - .28) * 60; ctx.fillStyle = i % 2 ? '#f2c14e' : '#fff6de'; ctx.fillRect(Math.round(x1 + Math.cos(a) * r), Math.round(y1 + Math.sin(a) * r * .7), 2, 2); }
+      this._hint(ctx, Math.round(x1), Math.round(y1) - 24, window.officeText("ŞAK!"));
+    }
   }
   _hint(ctx, x, y, s) { const w = textW(s) + 6; ctx.fillStyle = '#1c1b2b'; ctx.fillRect(x - (w >> 1), y, w, 10); ctx.fillStyle = '#f2c14e'; ctx.fillRect(x - (w >> 1), y + 9, w, 1); drawText(ctx, s, x - (w >> 1) + 3, y, '#fff6de'); }
 
@@ -738,7 +780,8 @@ class OfficeSim {
     L(el, 'keyup', e => { const k = KEY[e.code]; if (k) this.keys.delete(k); });
     let drag = null; const cv = this.canvas, pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / this.px, (e.clientY - r.top) / this.px]; };
     L(cv, 'pointerdown', e => { if (e.button) return; el.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId); drag = { x: e.clientX, y: e.clientY, px: this.pan.x, py: this.pan.y, moved: false }; });
-    L(cv, 'pointermove', e => { if (!drag) { cv.style.cursor = this._hitAgent(...pos(e)) ? 'pointer' : 'default'; return; } const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 5) drag.moved = true; if (drag.moved) { this.pan.x = drag.px + dx / this.px; this.pan.y = drag.py + dy / this.px; const mx = Math.max(0, 300 - this.vw / 2), my = Math.max(0, 220 - this.vh / 2); this.pan.x = clamp(this.pan.x, -mx, mx); this.pan.y = clamp(this.pan.y, -my, my); } });
+    L(cv, 'pointerleave', () => this._emit('hover', null));
+    L(cv, 'pointermove', e => { if (!drag) { const a = this._hitAgent(...pos(e)); cv.style.cursor = a ? 'pointer' : 'default'; this._emit('hover', a ? { id: a.id, x: e.clientX, y: e.clientY } : null); return; } const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.hypot(dx, dy) > 5) drag.moved = true; if (drag.moved) { this.pan.x = drag.px + dx / this.px; this.pan.y = drag.py + dy / this.px; const mx = Math.max(0, 300 - this.vw / 2), my = Math.max(0, 220 - this.vh / 2); this.pan.x = clamp(this.pan.x, -mx, mx); this.pan.y = clamp(this.pan.y, -my, my); } });
     L(cv, 'pointercancel', () => { drag = null; });
     L(cv, 'pointerup', e => { const d = drag; drag = null; if (!d || d.moved) return; const [x, y] = pos(e), a = this._hitAgent(x, y); if (a) { this.select(a.id); return; } this.select(null); if (this.player) this._playerTo(x, y); });
     L(cv, 'wheel', e => { e.preventDefault(); const n = clamp(this.scale + (e.deltaY < 0 ? 1 : -1), 1, 8); if (performance.now() - (this._wz || 0) < 90) return; this._wz = performance.now(); this.setZoom(n); }, { passive: false });

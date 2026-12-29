@@ -61,6 +61,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
             };
         else if (r.Schema == Prompts.CritiqueSchema)
             data = new { agree = r.ResumeId?.EndsWith('2') == true, critique = I18n.T("Dosya ayrımı doğru, ancak ilk sürümde üç dosya yeterli."), revisedApproach = I18n.T("Üç dosya: veri, mantık, arayüz.") };
+        else if (r.Schema == Prompts.SplitSchema) data = new { possible = false };
         else if (r.Schema == Prompts.PlanReviewSchema) data = new { approve = true, objections = "" };
         else if (r.Schema == Prompts.WorkSchema && _ask && r.ResumeId is null && r.Prompt.Contains("(t1)")) data = new { status = "needs_input", summary = "", notes = "", question = I18n.T("Kayıtlar silinince geri alınabilsin mi?") };
         else if (r.Schema == Prompts.WorkSchema)

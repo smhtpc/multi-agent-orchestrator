@@ -34,6 +34,7 @@ public partial class Store
     public void DeleteConversation(Conversation c)
     {
         File.Delete(ConversationPath(c.Id));
+        foreach (var m in c.Messages.Where(m => m.ReplyTo != null && m.AgentId != null)) File.Delete(LogPath(m.AgentId!));
         try { Directory.Delete(Attachments.Folder(c.Id), true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // A file that is open stays behind.
         foreach (var run in c.Runs.Where(r => IdPattern().IsMatch(r)))
             foreach (var f in Directory.EnumerateFiles(LogsDir, run + "-*.jsonl").ToList()) File.Delete(f);

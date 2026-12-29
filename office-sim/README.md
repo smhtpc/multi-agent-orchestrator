@@ -27,6 +27,7 @@ Taçlı karakter sizsiniz. WASD/ok tuşları ya da zemine tıklama yürütür, `
 ## Dosyalar
 
 - `office-sim.js`: motor (`new OfficeSim(kap, { player, labels, hour, zoom })`, `sim.push(olay)`, `sim.on('event' | 'change' | 'select', fn)`)
+  `sim.setMembers([{ provider, name, model, effort }])` çalışma yokken de ofiste duran ekibi verir, `sim.crack()` kırbaç animasyonunu oynatır, `hover` olayı imlecin altındaki ajanı bildirir. `hello` olayından sonra gelen ilk ajanlar kapıdan girmez, yerlerinde görünür.
 - `app.js`: canlı bağlantı, demo ve yan panel
 - `demo.js`: demo senaryosu
 - `fonts/`: Jersey 10; tuval yazısı Tiny5'ten üretildi (ikisi de SIL OFL 1.1)

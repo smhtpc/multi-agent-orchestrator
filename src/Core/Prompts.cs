@@ -23,8 +23,10 @@ public static class Prompts
     public static string InterjectSchema(IEnumerable<string> providers) => Object(("reply", Str), ("forward", Array(Object(("taskId", Str), ("message", Str)))),
         ("newTasks", Array(TaskSchema(providers))), ("cancel", List), ("answers", Array(Object(("taskId", Str), ("answer", Str)))));
     public static readonly string PlanReviewSchema = Object(("approve", Bool), ("objections", Str));
-    public static readonly string WorkSchema = Object(("status", Enum("done", "needs_input", "blocked")), ("summary", Str), ("notes", Str), ("question", Str));
+    public static readonly string WorkSchema = Object(("status", Enum("done", "needs_input", "blocked", "handover")), ("summary", Str), ("notes", Str), ("question", Str));
     public static readonly string ReviewSchema = Object(("ok", Bool), ("summary", Str), ("issues", Array(Object(("title", Str), ("detail", Str), ("files", List)))));
+
+    public static readonly string SplitSchema = Object(("possible", Bool), ("title", Str), ("instructions", Str), ("files", List), ("tier", Enum("light", "standard", "strong")), ("effort", Enum("low", "medium", "high", "xhigh")));
 
     const string Language = "Write every text field in the language the user writes in. Be concrete and brief.";
 
@@ -38,6 +40,51 @@ public static class Prompts
 
     public static string Answer(string history, string request) =>
         Head(history, request) + "Answer the user's request about the project in the current directory. You can read files but not change anything. Put the reply, as Markdown, in \"answer\". If it asks for changes or recurring work, say that this needs the Ekip mode. " + Language;
+
+    /// <summary>A question for one member of the team, on its own quota, while the others may be working.</summary>
+    public static string Direct(string history, string question, string name, string about) =>
+        (history.Length > 0 ? $"<conversation_so_far>\n{history}\n</conversation_so_far>\n\n" : "") + about + $"""
+        <question>
+        {question}
+        </question>
+
+        You are {name}, and the user asks you, and only you, this question. It may have nothing to do with the project; answer it anyway. If it is about the project in the current directory, you can read files but not change anything. Other agents may be working there right now, and your answer does not affect their work. If the user wants something changed, say that a normal message to the team does that.
+        Answer directly, without looking at files unless the question needs it. Put the reply, as Markdown, in "answer". {Language}
+        """;
+
+    public static string Split(Plan plan, PlanTask t, string states, string models) => $"""
+        A team is carrying out the plan below. Another agent has started task [{t.Id}] and you are idle. Find a part of that task that you could do at the same time, so that it is finished sooner. You can read files but not change them now.
+
+        {Render(plan)}
+
+        Task states: {states}
+
+        Set "possible" to true only when the part
+        - is a self-contained piece of task [{t.Id}] that is worth more than a few minutes of work,
+        - has files of its own, new or existing, that the other agent does not have to edit for the rest of the task, and that no other running task may change,
+        - needs no result that does not exist yet; where the two parts meet, you can fix the interface in the instructions.
+        Choose what the other agent will most likely do last. Look at the files to see how far it is.
+        "title" names the part. "instructions" are complete: a fresh agent sees only them and the plan summary. They include every name and interface that both sides rely on. "files" lists exactly the project-relative files of the part.
+        "tier" and "effort" as in the plan. Tiers today: {models}
+        When splitting would cost more than it saves, set "possible" to false and leave the rest empty.
+        {Language}
+        """;
+
+    public static string SplitOff(string name, PlanTask part) => $"""
+        To finish sooner, {name} now does this part of your task at the same time:
+        {part.Title}
+        {part.Instructions}
+        Files that are now theirs: {string.Join(", ", part.Files)}
+        Do not create or change these files from now on, and do the rest of your task as planned. What you have already written there stays; the other agent continues from it. Rely on the interfaces above, and do not wait for the other agent. If a check fails only because its part is missing, say so in "notes".
+        """;
+
+    public const string HandOver = """
+        Your usage limit is almost used up, so another agent will finish this task. Do not start anything new. Finish the edit you are in the middle of, so that the files are consistent, and reply now with status "handover". Say in "summary" what is done, and in "notes" exactly what is left and what the next agent has to know. If the task is in fact complete, report "done" as usual.
+        """;
+
+    public const string Hurry = """
+        The user wants this sooner. Take the shortest route that still gets the task right: no detours, no extra polish, no repeated checks. Run the checks that matter once.
+        """;
 
     public static string Proposal(string history, string request, string name, string others) => Head(history, request) + $"""
         You are {name}, one of the lead engineers on this project (the current directory). {others}
@@ -163,6 +210,7 @@ public static class Prompts
         Do the task completely, with no placeholders. Do not touch files outside your list, do not run git commands that change the repository, and do not start servers that keep running.
         Check your own result as far as you can. In "summary" say what you did and what the next agents need to know. Report "blocked" with the reason in "notes" if it cannot be done; never report "done" for unfinished work, and mention in "notes" any check you could not run.
         If a decision only the user can make blocks you and no sensible default exists, stop, report "needs_input" and put one clear question in "question". You will get the answer and can go on. Leave "question" empty otherwise.
+        Use the status "handover" only when a message tells you that your usage limit is almost used up.
         The user may send you messages while you work. Follow them.
         {Language}
         """;

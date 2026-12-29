@@ -135,6 +135,7 @@ public class CodexProvider(string scratchDir) : IProvider
                     : new JsonObject { ["type"] = "readOnly", ["networkAccess"] = false },
             };
             if (r.Effort != null) turn["effort"] = r.Effort;
+            if (r.Settings.Fast) turn["serviceTier"] = "priority"; // Listed as "Fast" by model/list.
             var text = "";
             var done = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
             c.OnNotification = (method, p) =>

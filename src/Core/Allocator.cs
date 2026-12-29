@@ -4,6 +4,8 @@ namespace Orchestrator.Core;
 public static partial class Allocator
 {
     const double Reserve = 3, UnknownRemaining = 50;
+    /// <summary>At this much left, a running task is handed to another provider that has at least <see cref="Plenty"/> left.</summary>
+    public const double Low = 8, Plenty = 20;
 
     /// <summary>Rough share of a quota window one task uses. Only for spreading load; never shown as a fact.</summary>
     public static double Cost(string size) => size switch { "S" => 2, "L" => 10, _ => 5 };
@@ -12,6 +14,7 @@ public static partial class Allocator
         int maxPerProvider, DateTimeOffset now)
     {
         var pool = accounts.ToList();
+        if (task.Avoid != null && pool.Where(a => a.Provider != task.Avoid && a.Quota?.Remaining(now) is not <= Reserve).ToList() is { Count: > 0 } others) pool = others;
         // A pinned task waits for its provider, unless that provider is out of quota or not signed in.
         if (task.Pinned && pool.Where(a => a.Provider == task.PreferredProvider && a.Quota?.Remaining(now) is not <= Reserve).ToList() is { Count: > 0 } pinned) pool = pinned;
         return pool
@@ -32,6 +35,18 @@ public static partial class Allocator
         // An idle agent finishes the plan sooner than a queued one.
         return score - running.Count * 15;
     }
+
+    /// <summary>The account that should take over from one whose quota is nearly used up, or null when the task is better off where it is.</summary>
+    public static Account? Heir(Account from, IEnumerable<Account> pool, IReadOnlyCollection<(string AccountId, string Size)> running, int maxPerProvider, DateTimeOffset now)
+    {
+        if (from.Quota?.Remaining(now) is not { } left || left > Low) return null;
+        if (from.Quota.Tightest(now)?.ResetsAt is { } reset && reset > now && reset - now < TimeSpan.FromMinutes(10)) return null;
+        return Idle(pool.Where(a => a.Provider != from.Provider && running.Count(r => r.AccountId == a.Id) < maxPerProvider), now);
+    }
+
+    /// <summary>The account with the most quota, if it has plenty.</summary>
+    public static Account? Idle(IEnumerable<Account> pool, DateTimeOffset now) =>
+        pool.Where(a => (a.Quota?.Remaining(now) ?? UnknownRemaining) >= Plenty).MaxBy(a => a.Quota?.Remaining(now) ?? UnknownRemaining);
 
     /// <summary>The soonest moment one of the accounts can work again, or null if unknown.</summary>
     public static DateTimeOffset? NextReset(IEnumerable<Account> accounts, DateTimeOffset now) =>
@@ -70,6 +85,7 @@ public static partial class Allocator
 
     public static bool Conflicts(PlanTask a, PlanTask b)
     {
+        if (a.PartOf == b.Id || b.PartOf == a.Id) return false; // They agreed on who does what.
         // A task that does not say what it touches may touch anything.
         if (a.Files.Count == 0 || b.Files.Count == 0) return true;
         return a.Files.Any(x => b.Files.Any(y => Overlap(Root(x), Root(y))));

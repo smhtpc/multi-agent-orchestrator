@@ -34,6 +34,7 @@ h2{font-size:22px;font-weight:400;margin:0;padding:12px 14px 8px}
 #empty{padding:4px 14px;color:var(--dim)}
 #log{list-style:none;margin:0;padding:0 14px 12px;overflow:auto;flex:1 1 40%;font-size:18px;color:var(--dim);scrollbar-color:var(--line) transparent}
 #log li{padding:3px 0;overflow-wrap:anywhere}#log b{font-weight:400}
+#tip{position:fixed;z-index:5;background:#f4efe2;color:#1a2338;padding:3px 9px 4px;border:2px solid #1c1b2b;pointer-events:none;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis}
 .sep{border-top:2px solid var(--line)}
 [hidden]{display:none!important}
 @media(max-width:760px){body{flex-direction:column}#side{width:auto;height:42%;border-inline-start:0;border-top:2px solid var(--line)}#keys{display:none}}
@@ -47,7 +48,8 @@ html:dir(rtl) canvas{direction:ltr}
   <div class="bar" id="top"><span id="badge" role="status">Bağlanıyor</span><button id="mode" hidden></button><button id="toggle" aria-expanded="true">Ekip</button></div>
   <div class="bar" id="bottom"><span id="demo" class="bar" style="position:static" hidden><button id="play">Duraklat</button><button id="speed" aria-label="Demo hızı">Hız 1x</button><button id="again">Baştan</button></span><span id="keys">WASD: yürü · E: etkileşim · Tekerlek: yakınlaştır</span></div>
 </main>
-<aside id="side"><h2>Ekip</h2><p id="empty">Ofis boş. Bir çalışma başlayınca ajanlar kapıdan girecek.</p><ul id="roster"></ul><h2 class="sep">Olaylar</h2><ol id="log"></ol></aside>
+<aside id="side"><h2>Ekip</h2><p id="empty">Ofis boş. Bir çalışma başlayınca ajanlar burada görünür.</p><ul id="roster"></ul><h2 class="sep">Olaylar</h2><ol id="log"></ol></aside>
+<div id="tip" role="tooltip" hidden></div>
 <script src="office-sim.js"></script>
 <script src="demo.js"></script>
 <script src="app.js"></script>

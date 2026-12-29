@@ -17,7 +17,9 @@ static class Program
     record PatchAccount(string? Label, bool? Active);
     record AddProject(string Path);
     record NewConversation(string ProjectId);
-    record NewMessage(string Text, string? Mode, List<string>? Files);
+    /// <param name="To">A provider that alone answers, and optionally the agent the question is about.</param>
+    record NewMessage(string Text, string? Mode, List<string>? Files, string? To, string? AgentId);
+    record Speed(bool Fast);
     record NewAnswer(string MessageId, string? Text);
     record EditTask(string Provider, string Tier, string? Model, string Effort);
     record Apply(string MessageId, List<string>? Paths, bool Undo);
@@ -50,6 +52,7 @@ static class Program
         if (!first) { Windows.LetOthersRaise(); show.Set(); return; }
 
         ApplicationConfiguration.Initialize();
+        Windows.HideCrashDialogs();
         try { Run(data, demo, headless, show, quit, dataArg is null ? "" : $"\"--data={data}\" "); }
         catch (Exception e) when (!headless)
         {
@@ -240,7 +243,7 @@ static class Program
             var p = Proj(id);
             lock (gate)
             {
-                if (conversations.Values.Any(c => c.ProjectId == id && c.Busy)) throw new UserError(I18n.T("Bu projede çalışma sürüyor."));
+                if (conversations.Values.Any(c => c.ProjectId == id && (c.Busy || engine.Asking(c.Id)))) throw new UserError(I18n.T("Bu projede çalışma sürüyor."));
                 foreach (var c in conversations.Values.Where(c => c.ProjectId == id).ToList()) { conversations.Remove(c.Id); store.DeleteConversation(c); }
                 projects.Remove(p);
             }
@@ -257,12 +260,24 @@ static class Program
         app.MapDelete("/api/conversations/{id}", (string id) =>
         {
             var c = Conv(id);
-            if (c.Busy) throw new UserError(I18n.T("Çalışan bir sohbet silinemez. Önce durdurun."));
+            if (c.Busy || engine.Asking(id)) throw new UserError(I18n.T("Çalışan bir sohbet silinemez. Önce durdurun."));
             lock (gate) conversations.Remove(id);
             store.DeleteConversation(c);
             ui.Publish(new { type = "conversation.removed", id });
         });
-        app.MapPost("/api/conversations/{id}/messages", (string id, NewMessage b) => { var c = Conv(id); engine.Send(c, Proj(c.ProjectId), b.Text, b.Mode ?? "team", files: b.Files); });
+        app.MapPost("/api/conversations/{id}/messages", (string id, NewMessage b) => 
+        {
+            var c = Conv(id);
+            if (b.To is { Length: > 0 } to) return engine.Ask(c, Proj(c.ProjectId), b.Text, to, b.AgentId, b.Files);
+            engine.Send(c, Proj(c.ProjectId), b.Text, b.Mode ?? "team", files: b.Files);
+            return "";
+        });
+        app.MapPost("/api/speed", (Speed b) =>
+        {
+            accounts.Settings.Fast = b.Fast;
+            accounts.SaveSettings(accounts.Settings);
+            return Results.Text(Json.Write(new { told = b.Fast ? engine.Hurry() : 0 }), "application/json");
+        });
         app.MapPost("/api/attachments", async (HttpContext ctx, string name) =>
         {
             ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = Attachments.MaxSize;
@@ -431,6 +446,7 @@ static class Program
         {
             if (quit.WaitOne(0)) { Quit(); return; }
             if (show.WaitOne(0)) OpenWindow();
+            Windows.KeepAwake(engine.Working);
             lock (gate) recent.Show(projects.OrderByDescending(p => conversations.Values.Where(c => c.ProjectId == p.Id).Select(c => (DateTimeOffset?)c.UpdatedAt).Append(p.UsedAt).Max() ?? DateTimeOffset.MinValue));
             if (window != null) { told = false; return; }
             // Closing the window never ends the app; only the exit of the tray icon does. Work that goes on is announced.

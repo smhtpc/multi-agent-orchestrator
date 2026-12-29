@@ -38,8 +38,20 @@ $('speed').onclick = () => { sim.speed = sim.speed >= 4 ? 1 : sim.speed * 2; $('
 $('again').onclick = startDemo;
 
 /* ---- panel ---- */
-const closed = window !== window.parent || innerWidth <= 760; const setPanel = c => { document.body.classList.toggle('closed', c); $('toggle').setAttribute('aria-expanded', String(!c)); };
-setPanel(closed); $('toggle').onclick = () => setPanel(!document.body.classList.contains('closed'));
+let kept = null; try { kept = embedded ? document.cookie.match(/(?:^|; )officeTeam=([^;]*)/)?.[1] : null; } catch (_) { /* Çerezsiz ortam. */ }
+const closed = kept ? kept === '0' : innerWidth <= 560; const setPanel = c => { document.body.classList.toggle('closed', c); $('toggle').setAttribute('aria-expanded', String(!c)); };
+setPanel(closed); $('toggle').onclick = () => {
+  const c = !document.body.classList.contains('closed'); setPanel(c);
+  if (embedded) document.cookie = `officeTeam=${c ? 0 : 1}; max-age=31536000; path=/; samesite=strict`;
+};
+/* Kimin hangi modelle çalıştığı, üzerine gelince yanında çıkar. */
+const tip = $('tip'), modelOf = a => [a.providerLabel, window.officeModel ? window.officeModel(a.provider, a.model, a.effort) : [a.model, a.effort].filter(Boolean).join(' · ')].filter(Boolean).join(' · ');
+function showTip(id, x, y, before) {
+  const a = id && sim.agents.get(id); tip.hidden = !a; if (!a) return;
+  tip.textContent = modelOf(a); const r = tip.getBoundingClientRect(), left = before || x + 16 + r.width > innerWidth ? x - r.width - 10 : x + 16;
+  tip.style.left = Math.max(4, left) + 'px'; tip.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, y - r.height / 2)) + 'px';
+}
+sim.on('hover', h => h ? showTip(h.id, h.x, h.y) : showTip(null));
 const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
 const rows = new Map(); let dirty = true;
 function roster() {
@@ -47,7 +59,9 @@ function roster() {
   for (const [id, r] of rows) if (!sim.agents.has(id)) { r.li.remove(); rows.delete(id); }
   for (const a of sim.agents.values()) {
     let r = rows.get(a.id);
-    if (!r) { const li = el('li'), b = el('button'); r = { li, b, i: el('i'), n: el('span', 'n'), s: el('span'), t: el('span', 't') }; b.append(r.i, r.n, r.s, r.t); b.onclick = () => sim.select(sim.selected === a.id ? null : a.id); li.append(b); rows.set(a.id, r); }
+    if (!r) { const li = el('li'), b = el('button'); r = { li, b, i: el('i'), n: el('span', 'n'), s: el('span'), t: el('span', 't') }; b.append(r.i, r.n, r.s, r.t); b.onclick = () => sim.select(embedded || sim.selected !== a.id ? a.id : null);
+      const show = () => { const q = b.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl'; showTip(a.id, rtl ? q.right : q.left, q.top + q.height / 2, !rtl); };
+      b.onmouseenter = b.onfocus = show; b.onmouseleave = b.onblur = () => showTip(null); li.append(b); rows.set(a.id, r); }
     if (!r.li.isConnected) $('roster').append(r.li);
     r.i.style.background = a.color; r.n.textContent = a.name; r.s.textContent = S.STATE_LABEL[a.state]; r.s.style.color = S.STATE_COLOR[a.state];
     r.t.textContent = [S.ROLE_LABEL[a.role], a.said].filter(Boolean).join(' · '); r.b.setAttribute('aria-pressed', String(sim.selected === a.id));

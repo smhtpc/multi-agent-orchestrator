@@ -11,6 +11,56 @@ static class Windows
 
     static bool IsApp(string title) => title is "Multi-Agent Orchestrator" or "Multi-Agent Orchestrator (demo)";
 
+    /// <summary>Agents run programs that may crash while they are being written. Programs started from here inherit this, so Windows shows no error window for them; the agent still sees the error.</summary>
+    public static void HideCrashDialogs() => SetErrorMode(0x0001 | 0x0002); // SEM_FAILCRITICALERRORS, SEM_NOGPFAULTERRORBOX
+    [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
+
+    static bool _awake;
+    /// <summary>Stops Windows from going to sleep by itself; the screen may still turn off. Always call it from the same thread, which holds the request.</summary>
+    public static void KeepAwake(bool on)
+    {
+        if (on == _awake) return;
+        _awake = on;
+        SetThreadExecutionState(on ? 0x80000001 : 0x80000000); // ES_CONTINUOUS, with ES_SYSTEM_REQUIRED
+    }
+    [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+
+    /// <summary>Shows a number on a window's taskbar button, or removes it with 0.</summary>
+    public static void Badge(IntPtr window, int count, int size)
+    {
+        var list = (ITaskbarList3)new TaskbarList();
+        list.HrInit();
+        if (count <= 0) { list.SetOverlayIcon(window, IntPtr.Zero, null); return; }
+        var text = count > 99 ? "99+" : count.ToString();
+        using var bitmap = new Bitmap(size, size);
+        using (var g = Graphics.FromImage(bitmap))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            using var red = new SolidBrush(Color.FromArgb(0xD9, 0x2D, 0x20));
+            g.FillEllipse(red, 0, 0, size - 1, size - 1);
+            using var font = new Font("Segoe UI", size * (text.Length switch { 1 => .72f, 2 => .58f, _ => .42f }), FontStyle.Bold, GraphicsUnit.Pixel);
+            using var middle = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString(text, font, Brushes.White, new RectangleF(0, 0, size, size), middle);
+        }
+        var icon = bitmap.GetHicon();
+        try { list.SetOverlayIcon(window, icon, text); }
+        finally { DestroyIcon(icon); }
+    }
+    [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
+
+    [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")] class TaskbarList;
+    [ComImport, Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface ITaskbarList3
+    {
+        void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h);
+        void MarkFullscreenWindow(IntPtr h, bool on);
+        void SetProgressValue(IntPtr h, ulong done, ulong total); void SetProgressState(IntPtr h, int state);
+        void RegisterTab(IntPtr tab, IntPtr h); void UnregisterTab(IntPtr tab); void SetTabOrder(IntPtr tab, IntPtr before); void SetTabActive(IntPtr tab, IntPtr h, uint reserved);
+        void ThumbBarAddButtons(IntPtr h, uint n, IntPtr buttons); void ThumbBarUpdateButtons(IntPtr h, uint n, IntPtr buttons); void ThumbBarSetImageList(IntPtr h, IntPtr images);
+        void SetOverlayIcon(IntPtr h, IntPtr icon, [MarshalAs(UnmanagedType.LPWStr)] string? description);
+    }
+
     /// <summary>Hands the right to come to the front, which this just started program has, to the one that is already open.</summary>
     public static void LetOthersRaise() => AllowSetForegroundWindow(-1);
 

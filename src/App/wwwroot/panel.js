@@ -37,11 +37,12 @@ function statusLine(c) {
   const act = [...S.agents.values()].filter(a => a.runId === c.run && ['thinking', 'debating', 'coding', 'reviewing'].includes(a.state)).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
   return act ? `${act.name}: ${act.text || L("çalışıyor")}` : S.runs.get(c.run)?.text ?? L("Başlıyor");
 }
+const whoRuns = t => { const provider = t.provider ?? t.expectedProvider; return provider ? [pname(provider), modelInfo({ provider, model: t.usedModel, effort: S.agents.get(t.agentId)?.effort ?? t.effort })].filter(Boolean).join(' · ') : ''; };
 function teamHtml() {
   const pl = plan()?.plan, run = S.conversations.find(c => c.id === S.conv.id)?.run, agents = [...S.agents.values()].filter(a => a.runId === run);
-  const row = (icon, title, text, id) => `<button class="agent" ${id ? `data-act="log" data-agent="${esc(id)}" data-name="${esc(title)}"` : 'disabled'}>${icon}<span>${esc(title)}</span>${text ? `<span class="meta">${esc(text)}</span>` : ''}</button>`;
-  const lead = agents.filter(a => a.role !== 'worker').map(a => row(['idle', 'done', 'error'].includes(a.state) ? mark(a.provider) : `<span class="s" data-p="${esc(a.provider)}"><span class="spin"></span></span>`, [a.name, modelInfo(a)].filter(Boolean).join(' · ') + (a.role === 'reviewer' ? L(", denetim") : ''), a.text || { done: L("Bitirdi"), error: L("Hata") }[a.state], a.agentId)).join('');
-  const tasks = busy() || S.conv.status === 'interrupted' ? pl?.tasks.map(t => row(stateIcon(t.status), t.title, t.status === 'running' ? S.agents.get(t.agentId)?.text : TASK[t.status], t.agentId)).join('') ?? '' : '';
+  const row = (icon, title, text, id, info) => `<button class="agent" ${info ? `data-side="right" data-tip="${esc(info)}"` : ''} ${id ? `data-act="log" data-agent="${esc(id)}" data-name="${esc(title)}"` : 'disabled'}>${icon}<span>${esc(title)}</span>${text ? `<span class="meta">${esc(text)}</span>` : ''}</button>`;
+  const lead = agents.filter(a => a.role !== 'worker').map(a => row(['idle', 'done', 'error'].includes(a.state) ? mark(a.provider) : `<span class="s" data-p="${esc(a.provider)}"><span class="spin"></span></span>`, [a.name, modelInfo(a)].filter(Boolean).join(' · ') + (a.role === 'reviewer' ? L(", denetim") : ''), a.text || { done: L("Bitirdi"), error: L("Hata") }[a.state], a.agentId, [pname(a.provider), modelInfo(a)].filter(Boolean).join(' · '))).join('');
+  const tasks = busy() || S.conv.status === 'interrupted' ? pl?.tasks.map(t => row(stateIcon(t.status), t.title, t.status === 'running' ? S.agents.get(t.agentId)?.text : TASK[t.status], t.agentId, whoRuns(t))).join('') ?? '' : '';
   return lead || tasks ? `<div class="team">${lead}${tasks}</div>` : '';
 }
 function drawThreads(p) {
@@ -186,63 +187,18 @@ connect();
 // Office mode keeps the normal chat, including approval controls, beside the simulation.
 const studio = $('studio');
 const officeBtn = $('officeBtn');
-let selectionVersion = 0;
-let loadingSteps = false;
-let pendingSteps = [];
-function addActivity(entries) {
-  if (loadingSteps) { pendingSteps.push(...entries); return; }
-  const list = $('activityList');
-  if (!list) return;
-  const follow = list.scrollHeight - list.scrollTop - list.clientHeight < 60;
-  list.insertAdjacentHTML('beforeend', entries.map(entryHtml).join(''));
-  while (list.childElementCount > 120) list.firstElementChild.remove();
-  if (follow) list.scrollTop = list.scrollHeight;
-}
-
-function showAgent() {
-  const a = S.agents.get(S.focusAgent);
-  const box = $('agentSummary');
-  if (!box || !a) return;
-  const task = S.conv?.messages.findLast(m => m.plan?.tasks.some(t => t.agentId === a.agentId))?.plan.tasks.find(t => t.agentId === a.agentId);
-  const question = S.conv?.messages.findLast(m => m.agentId === a.agentId && m.question?.state === 'open');
-  const state = question ? TASK.asking : task?.status === 'waiting' ? TASK.waiting
-    : $('scene').contentWindow?.OfficeSim?.STATE_LABEL?.[a.state] || TASK[a.state] || a.state;
-  const summary = [...new Set([a.name, pname(a.provider), modelInfo(a), state])].filter(Boolean).join(' · ');
-  const info = [task?.instructions, task?.warning, question?.text, a.text, task?.result].filter(Boolean);
-  const html = `<b>${esc(summary)}</b><div>${[...new Set(info)].map(esc).join(' · ')}</div>`;
-  if (box.innerHTML !== html) box.innerHTML = html;
-}
-
 async function selectAgent(id) {
-  const version = ++selectionVersion;
-  S.focusAgent = id;
-  loadingSteps = false;
-  pendingSteps = [];
-  if (!S.office) return;
-  $('inspector').hidden = !id;
-  $('activityList').replaceChildren();
-  $('agentSummary').textContent = '';
-  if (!id) return;
-  const agent = S.agents.get(id);
-  const conv = agent && S.conversations.find(c => c.run === agent.runId);
-  showAgent();
-  loadingSteps = true;
-  if (conv && S.conv?.id !== conv.id && !$('input').value.trim()) {
-    const next = await api('GET', '/api/conversations/' + conv.id);
-    if (version !== selectionVersion) return;
-    S.conv = next;
-    S.projectId = next.projectId;
-    draw();
-    drawLog(true);
-  }
-  if (selectionVersion !== version) return;
-  const entries = await api('GET', '/api/logs/' + encodeURIComponent(id));
-  if (version !== selectionVersion) return;
-  loadingSteps = false;
-  const existing = new Set(entries.slice(-120).map(e => JSON.stringify(e)));
-  addActivity([...entries.slice(-120), ...pendingSteps.filter(e => !existing.has(JSON.stringify(e)))]);
-  pendingSteps = [];
-  $('activityList').scrollTop = $('activityList').scrollHeight;
+  const agent = S.agents.get(id), conv = agent && S.conversations.find(c => c.run === agent.runId), member = memberOf(id);
+  if (conv && S.conv?.id !== conv.id && !$('input').value.trim()) await openConv(conv.id);
+  await logDialog(id, member ? pname(member) : agent?.name ?? id);
+}
+const activeAccounts = () => S.accounts.filter(a => a.active && a.status === 'ready');
+let teamKey = '';
+function drawOfficeQuota() {
+  const box = $('officeQuota'); if (!box) return;
+  put2(box, activeAccounts().map(a => { const n = quota(a).tight; return `<span class="quota" tabindex="0" data-tip="${esc(accountTip(a))}">${mark(a.provider)}${n == null ? L("bilinmiyor") : `${L("{0} kaldı", percent.format(n / 100))}<span class="ring ${n < 15 ? 'low' : ''}" style="--v:${n}%"></span>`}</span>`; }).join(''));
+  const team = activeAccounts().map(a => ({ provider: a.provider, name: pname(a.provider), model: S.settings.leadModel?.[a.provider] || '', effort: S.settings.leadEffort?.[a.provider] || '' })), key = JSON.stringify(team), sim = $('scene')?.contentWindow?.officeSim;
+  if (sim && teamKey !== key) { teamKey = key; sim.setMembers(team); }
 }
 
 function officeMode(on) {
@@ -252,37 +208,29 @@ function officeMode(on) {
   officeBtn.setAttribute('aria-pressed', String(on));
   studio.hidden = !on;
   studio.replaceChildren();
+  teamKey = '';
   if (on) {
-    studio.innerHTML = `<header>${ic('office')}<b>${L("Ofis")}</b><span class="grow"></span><button class="quiet" id="backChat">${L("Sohbete dön")}</button></header>
+    studio.innerHTML = `<header>${ic('office')}<b>${L("Ofis")}</b><span id="officeQuota"></span><span class="grow"></span><button class="quiet" id="whip" data-tip="${L("Şaklatınca hızlı mod açılır")}">${ic('whip')}${L("Kırbaç")}</button><button class="quiet" id="backChat">${L("Sohbete dön")}</button></header>
       <iframe id="scene" title="${L("Ajan ofisi")}"></iframe>
-      <section id="inspector" hidden><header><div id="agentSummary"></div><button class="icon" aria-label="${L("Kapat")}">${ic('x')}</button></header><div id="activityList"></div></section>
-      <div class="dim" id="officeHint">${L("Ajanı seçerek adımlarını görün.")}</div>`;
+      <div class="dim" id="officeHint">${L("Birine tıklayın: adımlarını görün, soru sorun.")}</div>`;
     $('backChat').onclick = () => officeMode(false);
     const frame = $('scene');
+    $('whip').onclick = run(async () => {
+      frame.contentWindow.officeSim?.crack();
+      if (S.settings.fast) toast(L("Hızlı mod zaten açık.")); else await setFast(true);
+    });
     frame.onload = () => {
       if (!S.office || !frame.isConnected) return;
       const sim = frame.contentWindow.officeSim;
       if (!sim) return;
-      sim.on('select', id => {
-        $('officeHint').hidden = !!id;
-        selectAgent(id).catch(e => {
-          if (S.focusAgent !== id) return;
-          loadingSteps = false;
-          addActivity(pendingSteps);
-          pendingSteps = [];
-          toast(e.message);
-        });
-      });
-      $('inspector').querySelector('button').onclick = () => sim.select(null);
+      frame.contentWindow.officeModel = (provider, model, effort) => modelInfo({ provider, model, effort });
+      sim.on('select', id => { if (id && S.member !== id) selectAgent(id).catch(e => toast(e.message)); });
+      drawOfficeQuota();
     };
     frame.src = '/office/index.html';
+    drawOfficeQuota();
     const current = S.conversations.find(c => live(c) && c.projectId === S.projectId);
     if (!S.conv && current && !$('input').value.trim()) openConv(current.id).catch(e => toast(e.message));
-  } else {
-    S.focusAgent = null;
-    loadingSteps = false;
-    pendingSteps = [];
-    selectionVersion++;
   }
   drawTop();
 }
