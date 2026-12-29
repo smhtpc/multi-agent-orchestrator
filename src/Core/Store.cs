@@ -47,10 +47,34 @@ public partial class Store
         var path = LogPath(agentId);
         lock (_logGate) return File.Exists(path) ? File.ReadLines(path).Where(l => l.Length > 0).Select(l => Json.Read<LogEntry>(l)!).ToList() : [];
     }
-    string LogPath(string id) => AgentPattern().IsMatch(id) ? Path.Combine(LogsDir, id + ".jsonl") : throw new UserError("Geçersiz ajan kimliği.");
+    // Older conversations recorded the actual model only in the agent log.
+    // A resumed agent may have changed models between messages.
+    public void RestoreModels(Conversation conversation)
+    {
+        lock (conversation.Gate)
+        {
+            var missing = conversation.Messages.Where(m => m.Author == "agent" && m.Model == null &&
+                m.AgentId is { } id && AgentPattern().IsMatch(id)).GroupBy(m => m.AgentId!);
+            foreach (var group in missing)
+            {
+                try
+                {
+                    var models = ReadLog(group.Key).Where(e => e.Kind == "model").ToList();
+                    foreach (var message in group)
+                        message.Model = models.FindLast(e => e.At <= message.At)?.Text;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    System.Diagnostics.Trace.TraceWarning("Agent log unavailable: {0}", e.Message);
+                }
+            }
+        }
+    }
+
+    string LogPath(string id) => AgentPattern().IsMatch(id) ? Path.Combine(LogsDir, id + ".jsonl") : throw new UserError(I18n.T("Geçersiz ajan kimliği."));
 
     string ConversationPath(string id) =>
-        IdPattern().IsMatch(id) ? Path.Combine(ConversationsDir, id + ".json") : throw new ArgumentException("Geçersiz kimlik");
+        IdPattern().IsMatch(id) ? Path.Combine(ConversationsDir, id + ".json") : throw new ArgumentException(I18n.T("Geçersiz kimlik"));
 
     static T? ReadFile<T>(string path)
     {

@@ -48,7 +48,7 @@ public class AntigravityProvider(string scratchDir) : IProvider
             {
                 var e = doc.RootElement;
                 if (e.Str("event") == "step_update" && e.Obj("step_update") is { } u && u.Str("step_type") == "tool" && u.Str("state") == "ACTIVE")
-                    r.OnActivity?.Invoke(new("tool", u.Str("tool_name") ?? "Araç"));
+                    r.OnActivity?.Invoke(new("tool", u.Str("tool_name") ?? I18n.T("Araç")));
                 else if (e.Str("event") == "result" && e.Obj("result") is { } x)
                 {
                     var id = x.Str("conversation_id");
@@ -62,6 +62,6 @@ public class AntigravityProvider(string scratchDir) : IProvider
         }
         var input = Json.Write(new { @event = "user", message = new { content = r.Prompt } }) + "\n";
         var (code, err) = await Processes.RunAsync(Processes.Info(this.Require(r.Settings), args, r.Cwd), input, OnLine, ct);
-        return result ?? new(Failure.Other, $"Antigravity CLI sonuç vermeden kapandı (kod {code}). {ActivityFeed.Trim(err, 400)}");
+        return result ?? new(Failure.Other, I18n.T("Antigravity CLI sonuç vermeden kapandı (kod {0}). {1}", code, ActivityFeed.Trim(err, 400)));
     }
 }

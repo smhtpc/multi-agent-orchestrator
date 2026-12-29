@@ -279,25 +279,25 @@ public sealed partial class BrowserTab(WebBrowser browser, Func<string, Task<boo
     public static string? Consequence(PageElement e, bool enter = false)
     {
         var label = Plain(e.Label);
-        if (Pays().IsMatch(label)) return "ödeme ya da satın alma";
-        if (Deletes().IsMatch(label)) return "silme ya da iptal";
-        if (Sends().IsMatch(label)) return "gönderme ya da yayınlama";
-        if (Agrees().IsMatch(label)) return "onaylama ya da kaydetme";
-        if (e.Submit) return "form gönderme";
-        if (enter && e.Kind == "field") return "Enter ile gönderme";
-        if (e.Kind == "button" && e.Label == "") return "ne yaptığı yazmayan bir düğme";
+        if (Pays().IsMatch(label)) return I18n.T("ödeme ya da satın alma");
+        if (Deletes().IsMatch(label)) return I18n.T("silme ya da iptal");
+        if (Sends().IsMatch(label)) return I18n.T("gönderme ya da yayınlama");
+        if (Agrees().IsMatch(label)) return I18n.T("onaylama ya da kaydetme");
+        if (e.Submit) return I18n.T("form gönderme");
+        if (enter && e.Kind == "field") return I18n.T("Enter ile gönderme");
+        if (e.Kind == "button" && e.Label == "") return I18n.T("ne yaptığı yazmayan bir düğme");
         return null;
     }
 
-    async Task<string> HostAsync(CancellationToken ct) => Uri.TryCreate((await EvalAsync("location.href", ct)).GetString(), UriKind.Absolute, out var u) ? u.Host : "bu sayfa";
+    async Task<string> HostAsync(CancellationToken ct) => Uri.TryCreate((await EvalAsync("location.href", ct)).GetString(), UriKind.Absolute, out var u) ? u.Host : I18n.T("bu sayfa");
 
     async Task PermitAsync(PageElement e, string? why, string declared, CancellationToken ct)
     {
         _allowed = default; // An earlier permission does not cover this step.
-        why ??= declared switch { "sends" => "gönderme", "deletes" => "silme", "pays" => "ödeme", "changes" => "değişiklik", _ => null };
+        why ??= declared switch { "sends" => I18n.T("gönderme"), "deletes" => I18n.T("silme"), "pays" => I18n.T("ödeme"), "changes" => I18n.T("değişiklik"), _ => null };
         if (why is null) return;
-        var what = e.Label == "" ? "adı olmayan bir öğe" : $"**{ActivityFeed.Trim(e.Label.Replace("*", ""), 120)}**";
-        if (!await ask($"{await HostAsync(ct)} sayfasında {what} seçilecek ({why}).")) throw new McpException("The user refused this step. Do not try to reach the same result another way; report what is left to do.");
+        var what = e.Label == "" ? I18n.T("adı olmayan bir öğe") : $"**{ActivityFeed.Trim(e.Label.Replace("*", ""), 120)}**";
+        if (!await ask(I18n.T("{0} sayfasında {1} seçilecek ({2}).", await HostAsync(ct), what, why))) throw new McpException("The user refused this step. Do not try to reach the same result another way; report what is left to do.");
         _allowed = DateTime.UtcNow;
     }
 
@@ -373,7 +373,7 @@ public sealed partial class BrowserTab(WebBrowser browser, Func<string, Task<boo
         var yes = true;
         try
         {
-            if (p.Str("type") is "confirm" or "prompt" && DateTime.UtcNow - _allowed > TimeSpan.FromSeconds(15)) yes = await ask($"Sayfa soruyor: **{ActivityFeed.Trim((p.Str("message") ?? "").Replace("*", ""), 300)}**");
+            if (p.Str("type") is "confirm" or "prompt" && DateTime.UtcNow - _allowed > TimeSpan.FromSeconds(15)) yes = await ask(I18n.T("Sayfa soruyor: **{0}**", ActivityFeed.Trim((p.Str("message") ?? "").Replace("*", ""), 300)));
         }
         catch (Exception e) when (e is McpException or OperationCanceledException) { yes = false; }
         try { await Send("Page.handleJavaScriptDialog", new { accept = yes }, default); } catch (McpException) { }

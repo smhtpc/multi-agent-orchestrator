@@ -10,17 +10,27 @@
 /* ------------------------------------------------------------------ sabitler */
 const GW = 16, GH = 13, WALL = 54;
 const STATES = ['idle', 'thinking', 'debating', 'coding', 'reviewing', 'waiting_quota', 'done', 'error'];
+// When embedded, use the host's language. Standalone demos retain Turkish.
+window.officeText = key => key;
+if (window.parent !== window) {
+  try {
+    if (window.parent.localizeMarkup) {
+      window.parent.localizeMarkup(document);
+      window.officeText = window.parent.L;
+    }
+  } catch { /* A cross-origin host has no shared language settings. */ }
+}
 const STATE_LABEL = {
-  idle: 'Molada', thinking: 'Düşünüyor', debating: 'Tartışıyor', coding: 'Kod yazıyor', reviewing: 'İnceliyor',
-  waiting_quota: 'Kota bekliyor', done: 'Tamamladı', error: 'Hata', offline: 'Çevrimdışı'
+  idle: window.officeText("Molada"), thinking: window.officeText("Düşünüyor"), debating: window.officeText("Tartışıyor"), coding: window.officeText("Kod yazıyor"), reviewing: window.officeText("İnceliyor"),
+  waiting_quota: window.officeText("Kota bekliyor"), done: window.officeText("Tamamladı"), error: window.officeText("Hata"), offline: window.officeText("Çevrimdışı")
 };
 const STATE_COLOR = {
   idle: '#8fa3b8', thinking: '#f2c14e', debating: '#e86a92', coding: '#4cc9a0', reviewing: '#6aa9ff',
   waiting_quota: '#ff9f43', done: '#8bd450', error: '#ff5a5f', offline: '#5b6577'
 };
-const ROLE_LABEL = { lead: 'Lider', worker: 'Alt ajan', reviewer: 'Denetçi' };
+const ROLE_LABEL = { lead: window.officeText("Lider"), worker: window.officeText("Alt ajan"), reviewer: window.officeText("Denetçi") };
 const PHASES = ['propose', 'debate', 'plan', 'approval', 'build', 'review', 'done'];
-const PHASE_LABEL = { propose: 'Öneriler', debate: 'Tartışma', plan: 'Planlama', approval: 'Onay', build: 'Geliştirme', review: 'Denetim', done: 'Tamamlandı', cancelled: 'İptal edildi', failed: 'Başarısız' };
+const PHASE_LABEL = { propose: window.officeText("Öneriler"), debate: window.officeText("Tartışma"), plan: window.officeText("Planlama"), approval: window.officeText("Onay"), build: window.officeText("Geliştirme"), review: window.officeText("Denetim"), done: window.officeText("Tamamlandı"), cancelled: window.officeText("İptal edildi"), failed: window.officeText("Başarısız") };
 const PROVIDERS = {
   claude: { label: 'Claude', color: '#d9774f', cloth: '#d9774f', hat: 'beanie', hatColor: '#f0a07c', mark: 'spark' },
   codex: { label: 'Codex', color: '#35c48d', cloth: '#2c3a42', hat: 'phones', hatColor: '#35c48d', mark: 'prompt' },
@@ -71,13 +81,40 @@ function outline(cv, color) {
 /* ------------------------------------------------------------------ yazı */
 const glyphs = {};
 for (const k in FONT) glyphs[k] = FONT[k].split(',').map(v => parseInt(v, 36));
-const glyph = ch => glyphs[ch] || glyphs['?'] || [0];
-function textW(s) { let w = 0; for (const ch of s) w += glyph(ch).length; return w; }
+const glyph = ch => glyphs[ch] || glyphs[ch.normalize('NFD')[0]] || glyphs['?'] || [0];
+// Measure and draw whole runs so the browser can shape Arabic and Devanagari.
+const needsShaping = /[\u0600-\u06ff\u0900-\u097f\u3400-\u9fff]/;
+let measureContext;
+function textW(s) {
+  if (needsShaping.test(s)) {
+    measureContext ??= document.createElement('canvas').getContext('2d');
+    measureContext.font = '10px sans-serif';
+    return Math.ceil(measureContext.measureText(s).width);
+  }
+  let w = 0; for (const ch of s) w += glyph(ch).length; return w; }
 /* skew: harf harf iniş (+1) ya da çıkış (-1), harflerin içi eğilmez ki okunaklı kalsın; duvar ve zemin yazıları için */
 function drawText(ctx, s, x, y, color, skew) {
-  ctx.fillStyle = color; let cx = 0;
+  ctx.fillStyle = color;
+  if (needsShaping.test(s)) {
+    ctx.save();
+    ctx.font = '10px sans-serif';
+    ctx.direction = /[\u0600-\u06ff]/.test(s) ? 'rtl' : 'ltr';
+    ctx.textAlign = 'left';
+    ctx.translate(x, y);
+    if (skew) ctx.transform(1, skew / 2, 0, 1, 0, 0);
+    ctx.fillText(s, 0, 9);
+    ctx.restore();
+    return;
+  }
+  let cx = 0;
   for (const ch of s) {
     const oy = skew ? Math.floor(cx / 2) * skew : 0;
+    if (!glyphs[ch] && /[А-Яа-яЁё]/.test(ch)) {
+      ctx.font = '9px sans-serif';
+      ctx.fillText(ch, x + cx, y + oy + 9, glyph(ch).length);
+      cx += glyph(ch).length;
+      continue;
+    }
     for (const m of glyph(ch)) { for (let j = 0; j < 11; j++) if (m >> j & 1) ctx.fillRect(x + cx, y + j + oy, 1, 1); cx++; }
   }
 }
@@ -356,7 +393,7 @@ function bakeRoom(hour) {
   zone(1, 9, 5, 4, '#d9c7a5', '#cfbb95', '#b39b72');
   zone(7, 10, 9, 3, '#5a5f80', '#54597a', '#3f4464');
   for (let k = 0; k < 18; k++) quad(7 + k / 2, 12.72, .25, .28, '#f2c14e');
-  { const p = P(7.4, 12.05, 0); drawText(c, 'ŞARJ İSTASYONU', p[0], p[1] - 1, '#aeb5dc', 1); }
+  { const p = P(7.4, 12.05, 0); drawText(c, window.officeText("ŞARJ İSTASYONU"), p[0], p[1] - 1, '#aeb5dc', 1); }
   // duvarlar
   const lw = '#d8cdb4', rw = '#eadfc6';
   poly(c, [P(0, GH, WALL), P(0, 0, WALL), P(0, 0, 0), P(0, GH, 0)], lw); poly(c, [P(0, 0, WALL), P(GW, 0, WALL), P(GW, 0, 0), P(0, 0, 0)], rw);
@@ -399,7 +436,7 @@ class OfficeSim {
     this.run = { phase: '', text: '' }; this.keys = new Set(); this.served = 0; this.tickers = new Set();
     const s = buildScene(); this.scene = s;
     this.canvas = mkCanvas(1, 1); this.canvas.style.cssText = 'display:block;image-rendering:pixelated;touch-action:none;position:absolute;left:0;top:0';
-    this.canvas.setAttribute('role', 'img'); this.canvas.setAttribute('aria-label', 'Ajanların çalıştığı piksel ofis');
+    this.canvas.setAttribute('role', 'img'); this.canvas.setAttribute('aria-label', window.officeText("Ajanların çalıştığı piksel ofis"));
     this.ctx = this.canvas.getContext('2d');
     if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
     el.style.overflow = 'hidden'; if (!el.hasAttribute('tabindex')) el.tabIndex = 0; el.appendChild(this.canvas);
@@ -452,7 +489,7 @@ class OfficeSim {
   }
   _spawn(id, ev) {
     const prov = String(ev.provider || 'other').toLowerCase(), h = hash(id), known = Object.prototype.hasOwnProperty.call(PROVIDERS, prov) ? PROVIDERS[prov] : null, runId = ev.runId == null ? '' : String(ev.runId);
-    const col = known ? known.color : EXTRA_COLORS[hash(prov) % EXTRA_COLORS.length], p = known || { label: String(ev.provider || 'Ajan'), color: col, cloth: col, hat: '', mark: 'dot' };
+    const col = known ? known.color : EXTRA_COLORS[hash(prov) % EXTRA_COLORS.length], p = known || { label: String(ev.provider || window.officeText("Ajan")), color: col, cloth: col, hat: '', mark: 'dot' };
     const small = ev.role === 'worker', leads = small ? [...this.agents.values()].filter(b => b.role === 'lead' && b.runId === runId && b.state !== 'offline') : [], parent = leads.find(b => b.provider === prov) || leads[0] || null;
     const start = parent ? this._nearFree(parent) : DOOR;
     const a = { id, provider: prov, providerLabel: p.label, color: p.color, name: p.label, role: '', runId, taskId: null, said: '', parent: parent ? parent.id : null,
@@ -577,8 +614,8 @@ class OfficeSim {
     else if (n.kind === 'coffee') { p.coffee = true; }
     else {
       const a = n.o;
-      if (p.coffee) { p.coffee = false; this.served++; this._part(a.x, a.y, 28, 0, -12, 1.5, '#ff6b8b', 'h'); this._say(a, pick(['Kahve için teşekkürler!', 'Tam zamanında geldi!', 'Bu iyi geldi, sağ ol!']), 'say'); this._emit('coffee', this.served); }
-      else this._say(a, (ROLE_LABEL[a.role] ? ROLE_LABEL[a.role] + ' · ' : '') + STATE_LABEL[a.state] + (a.taskId ? ' · görev ' + a.taskId : ''), 'say');
+      if (p.coffee) { p.coffee = false; this.served++; this._part(a.x, a.y, 28, 0, -12, 1.5, '#ff6b8b', 'h'); this._say(a, pick([window.officeText("Kahve için teşekkürler!"), window.officeText("Tam zamanında geldi!"), window.officeText("Bu iyi geldi, sağ ol!")]), 'say'); this._emit('coffee', this.served); }
+      else this._say(a, (ROLE_LABEL[a.role] ? ROLE_LABEL[a.role] + ' · ' : '') + STATE_LABEL[a.state] + (a.taskId ? (" " + window.officeText("· görev") + " ") + a.taskId : ''), 'say');
       this.select(a.id);
     }
   }
@@ -595,12 +632,12 @@ class OfficeSim {
     const cv = this.boards = mkCanvas(170, 130), c = cv.getContext('2d'), ox = 90, oy = 60, rn = this.run; this.boardO = [ox, oy];   // (0,0) köşesi
     // beyaz tahta: sol duvar, metin yukarı doğru tırmanır
     const bx = ox + SX(0, .7) - 76, by = oy + SY(0, .7, 0), Y = v => Math.round(by - v + 38);
-    drawText(c, 'GÜNDEM', bx + 3, Y(48), '#e86a92', -1);
-    const lines = wrap(rn.text || 'Henüz yok', 68, 2); lines.forEach((l, i) => drawText(c, l, bx + 3, Y(39 - i * 9), rn.text ? '#33405e' : '#a9b3c6', -1));
+    drawText(c, window.officeText("GÜNDEM"), bx + 3, Y(48), '#e86a92', -1);
+    const lines = wrap(rn.text || window.officeText("Henüz yok"), 68, 2); lines.forEach((l, i) => drawText(c, l, bx + 3, Y(39 - i * 9), rn.text ? '#33405e' : '#a9b3c6', -1));
     // ekran: sağ duvar
     const tx = ox + SX(1, 0), ty = oy + SY(1, 0, 0), T = (u, v, s, col) => drawText(c, s, tx + u, ty - v + Math.floor(u / 2), col, 1);
     const i = PHASES.indexOf(rn.phase), bad = rn.phase === 'cancelled' || rn.phase === 'failed', n = PHASES.length;
-    T(4, 48, 'AŞAMA', '#8fa3b8'); T(4, 39, PHASE_LABEL[rn.phase] || 'Bekleniyor', bad ? '#ff8a8d' : '#f4f1e8');
+    T(4, 48, window.officeText("AŞAMA"), '#8fa3b8'); T(4, 39, PHASE_LABEL[rn.phase] || window.officeText("Bekleniyor"), bad ? '#ff8a8d' : '#f4f1e8');
     for (let k = 0; k < n; k++) faceRect(c, 'y', tx, ty, 5 + k * 7.5 | 0, 23, 6, 3, bad ? '#7a2230' : k < i || rn.phase === 'done' ? '#4cc9a0' : k === i ? '#f2c14e' : '#2b3150');
   }
   _resize() {
@@ -686,9 +723,9 @@ class OfficeSim {
       if (end - ty > 5) { ctx.fillStyle = a.color; for (let y = ty; y < end; y += 2) ctx.fillRect(tx, y, 1, 1); }
       ctx.drawImage(b, r.x, r.y); ctx.fillStyle = '#1c1b2b'; ctx.fillRect(tx - 2, ty, 5, 1); ctx.fillRect(tx - 1, ty + 1, 3, 1); ctx.fillRect(tx, ty + 2, 1, 1); ctx.fillStyle = a.textKind === 'think' ? '#e4ecff' : '#fffdf6'; ctx.fillRect(tx - 1, ty - 1, 3, 1); ctx.fillRect(tx, ty, 1, 1);
     }
-    if (this.catText > this.time) this._hint(ctx, ox + this.catItem.ox + 8, oy + this.catItem.oy - 6, 'Miyav!');
+    if (this.catText > this.time) this._hint(ctx, ox + this.catItem.ox + 8, oy + this.catItem.oy - 6, window.officeText("Miyav!"));
     if (this.player && this.near && this.focused) { const n = this.near, o = n.kind === 'cat' ? this.catItem : n.kind === 'agent' ? n.o.screen : null, x = o ? ox + (o.sx0 + o.sx1) / 2 : ox + SX(.6, 7.5), y = o ? oy + o.sy1 + 3 : oy + SY(.6, 7.5, 44);
-      this._hint(ctx, Math.round(x), Math.round(y), 'E: ' + (n.kind === 'cat' ? 'sev' : n.kind === 'coffee' ? 'kahve al' : this.player.coffee ? 'kahve ver' : 'konuş')); }
+      this._hint(ctx, Math.round(x), Math.round(y), 'E: ' + (n.kind === 'cat' ? window.officeText("sev") : n.kind === 'coffee' ? window.officeText("kahve al") : this.player.coffee ? window.officeText("kahve ver") : window.officeText("konuş"))); }
   }
   _hint(ctx, x, y, s) { const w = textW(s) + 6; ctx.fillStyle = '#1c1b2b'; ctx.fillRect(x - (w >> 1), y, w, 10); ctx.fillStyle = '#f2c14e'; ctx.fillRect(x - (w >> 1), y + 9, w, 1); drawText(ctx, s, x - (w >> 1) + 3, y, '#fff6de'); }
 

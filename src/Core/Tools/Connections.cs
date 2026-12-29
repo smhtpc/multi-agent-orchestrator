@@ -81,7 +81,7 @@ public sealed partial class Connections(Store store, Hub ui, Func<CancellationTo
 
     public async Task SetAsync(string id, bool? enabled, bool? trusted)
     {
-        var c = All().Find(c => c.Id == id) ?? throw new UserError("Bağlantı bulunamadı.");
+        var c = All().Find(c => c.Id == id) ?? throw new UserError(I18n.T("Bağlantı bulunamadı."));
         lock (_gate)
         {
             var ch = _file.Choices.GetValueOrDefault(id) ?? (_file.Choices[id] = new());
@@ -98,11 +98,11 @@ public sealed partial class Connections(Store store, Hub ui, Func<CancellationTo
     public async Task AddAsync(string name, string target, string? key)
     {
         target = target.Trim();
-        if (target.Length == 0) throw new UserError("Adres ya da komut yazın.");
+        if (target.Length == 0) throw new UserError(I18n.T("Adres ya da komut yazın."));
         var c = new Connection { Id = NewId.Short(), Source = "custom" };
         if (Uri.TryCreate(target, UriKind.Absolute, out var u) && u.Scheme is "http" or "https")
         {
-            if (u.Scheme == "http" && !u.IsLoopback) throw new UserError("Bu bilgisayar dışındaki adresler https ile başlamalı.");
+            if (u.Scheme == "http" && !u.IsLoopback) throw new UserError(I18n.T("Bu bilgisayar dışındaki adresler https ile başlamalı."));
             (c.Url, c.Key) = (target, string.IsNullOrWhiteSpace(key) ? null : Protect(key.Trim()));
         }
         else
@@ -130,7 +130,7 @@ public sealed partial class Connections(Store store, Hub ui, Func<CancellationTo
             (c.Command, c.Args) = (Moved(command, root, folder, c.Cwd), [.. args.Select(a => Moved(a, root, folder, c.Cwd))]);
             var client = await StartAsync(c, ct);
             List<McpTool> tools;
-            try { tools = await client.ToolsAsync(ct); if (tools.Count == 0) throw new McpException("The server lists no tools."); }
+            try { tools = await client.ToolsAsync(ct); if (tools.Count == 0) throw new McpException(I18n.T("Sunucu hiçbir araç sunmuyor.")); }
             catch { await client.DisposeAsync(); throw; }
             await CloseAsync(c.Id);
             var l = Of(c.Id);
@@ -151,7 +151,7 @@ public sealed partial class Connections(Store store, Hub ui, Func<CancellationTo
 
     public async Task DeleteAsync(string id)
     {
-        lock (_gate) { if (_file.Own.RemoveAll(c => c.Id == id) == 0) throw new UserError("Bu bağlantı başka bir aracın ayarından geliyor. Buradan yalnızca kapatılabilir."); _file.Choices.Remove(id); }
+        lock (_gate) { if (_file.Own.RemoveAll(c => c.Id == id) == 0) throw new UserError(I18n.T("Bu bağlantı başka bir aracın ayarından geliyor. Buradan yalnızca kapatılabilir.")); _file.Choices.Remove(id); }
         await CloseAsync(id);
         Save(); Changed();
         Remove(Folder(id));
@@ -259,7 +259,7 @@ public sealed partial class Connections(Store store, Hub ui, Func<CancellationTo
     public async Task<JsonElement> CallAsync(Offered o, JsonElement args, CancellationToken ct)
     {
         var l = await OpenAsync(o.Connection, ct);
-        return l.Client is { } c ? await c.CallToolAsync(o.Tool.Name, args, ct) : throw new McpException(l.Error ?? "Bağlantı kapalı.");
+        return l.Client is { } c ? await c.CallToolAsync(o.Tool.Name, args, ct) : throw new McpException(l.Error ?? I18n.T("Bağlantı kapalı."));
     }
 
     // ---- reading other tools' settings ----

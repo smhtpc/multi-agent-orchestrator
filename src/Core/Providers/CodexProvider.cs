@@ -52,7 +52,7 @@ public class CodexProvider(string scratchDir) : IProvider
             if (rl.Obj(key) is { } w && w.Num("usedPercent") is { } used)
             {
                 var mins = w.Num("windowDurationMins");
-                var label = mins switch { null => key, <= 720 => $"{mins / 60:0.#} saatlik", >= 9000 and <= 11000 => "Haftalık", _ => $"{mins / 1440:0.#} günlük" };
+                var label = mins switch { null => key, 1440 => I18n.T("Günlük"), <= 720 => I18n.T("{0} saatlik", (mins.Value / 60).ToString("0.#", I18n.Culture)), >= 9000 and <= 11000 => I18n.T("Haftalık"), _ => I18n.T("{0} günlük", (mins.Value / 1440).ToString("0.#", I18n.Culture)) };
                 list.Add(new(key, label, used, w.Num("resetsAt") is { } r ? DateTimeOffset.FromUnixTimeSeconds((long)r) : null));
             }
         return list.Count == 0 ? null : new Quota { Windows = list };
@@ -138,7 +138,7 @@ public class CodexProvider(string scratchDir) : IProvider
                         break;
                     case "item/completed" when p.Obj("item") is { } i:
                         if (i.Str("type") == "commandExecution")
-                            r.OnActivity?.Invoke(new("output", $"{i.Str("aggregatedOutput")}\n[çıkış kodu {i.Num("exitCode")}]".Trim()));
+                            r.OnActivity?.Invoke(new("output", I18n.T("{0}\n[çıkış kodu {1}]", i.Str("aggregatedOutput"), i.Num("exitCode")).Trim()));
                         if (i.Str("type") == "agentMessage")
                         {
                             var final = i.Str("phase") != "commentary";
@@ -146,7 +146,7 @@ public class CodexProvider(string scratchDir) : IProvider
                         }
                         else if (i.Str("type") == "fileChange" && i.Obj("changes") is { ValueKind: JsonValueKind.Array } ch)
                             foreach (var f in ch.EnumerateArray())
-                                if (f.Str("path") is { } path) r.OnActivity?.Invoke(new("edit", "Düzenledi: " + Path.GetFileName(path), path));
+                                if (f.Str("path") is { } path) r.OnActivity?.Invoke(new("edit", I18n.T("Düzenledi:") + " " + Path.GetFileName(path), path));
                         break;
                     case "account/rateLimits/updated" when p.Obj("rateLimits") is { } rl && ParseLimits(rl) is { } q: r.OnQuota?.Invoke(q); break;
                     case "turn/completed" when p.Obj("turn") is { } tn: done.TrySetResult(tn.Clone()); break;
@@ -168,7 +168,7 @@ public class CodexProvider(string scratchDir) : IProvider
             ct.ThrowIfCancellationRequested();
             if (end.Str("status") == "completed") return AgentResult.FromText(text, session) with { Usage = usage };
             var error = end.Obj("error") ?? default;
-            var msg = error.Str("message") ?? "Codex görevi tamamlayamadı.";
+            var msg = error.Str("message") ?? I18n.T("Codex görevi tamamlayamadı.");
             return error.Str("codexErrorInfo") switch
             {
                 "usageLimitExceeded" => new(Failure.Quota, msg, null, session) { Usage = usage },
@@ -187,7 +187,7 @@ public class CodexProvider(string scratchDir) : IProvider
     public async Task<string> ListServersAsync(Account a, Settings s, CancellationToken ct)
     {
         var (code, output, error) = await Processes.CaptureAsync(Processes.Info(this.Require(s), ["mcp", "list", "--json"], scratchDir, Env(a)), null, TimeSpan.FromSeconds(30), ct);
-        return code == 0 && output.TrimStart().StartsWith('[') ? output : throw new IOException("Codex bağlantı listesi okunamadı. " + ActivityFeed.Trim(error, 200));
+        return code == 0 && output.TrimStart().StartsWith('[') ? output : throw new IOException(I18n.T("Codex bağlantı listesi okunamadı.") + " " + ActivityFeed.Trim(error, 200));
     }
 
     static string ShortCommand(string? command)
@@ -251,12 +251,12 @@ public class CodexProvider(string scratchDir) : IProvider
                 {
                     TaskCompletionSource<JsonElement>? tcs;
                     lock (_gate) _calls.Remove((int)id, out tcs);
-                    if (e.Obj("error") is { } err) tcs?.TrySetException(new RpcException(err.Str("message") ?? "Codex hatası"));
+                    if (e.Obj("error") is { } err) tcs?.TrySetException(new RpcException(err.Str("message") ?? I18n.T("Codex hatası")));
                     else tcs?.TrySetResult(e.TryGetProperty("result", out var res) ? res : default);
                 }
             }
             await _errors;
-            var why = "Codex bağlantısı kapandı. " + ActivityFeed.Trim(_lastError, 300);
+            var why = I18n.T("Codex bağlantısı kapandı.") + " " + ActivityFeed.Trim(_lastError, 300);
             List<TaskCompletionSource<JsonElement>> open;
             lock (_gate) { _closed = true; open = [.. _calls.Values]; _calls.Clear(); }
             foreach (var t in open) t.TrySetException(new IOException(why));
@@ -275,13 +275,13 @@ public class CodexProvider(string scratchDir) : IProvider
             int id;
             lock (_gate)
             {
-                if (_closed) throw new IOException("Codex bağlantısı kapalı. " + _lastError);
+                if (_closed) throw new IOException(I18n.T("Codex bağlantısı kapalı.") + " " + _lastError);
                 _calls[id = ++_next] = tcs;
             }
             Send(new { id, method, @params = args });
             try { return await tcs.Task.WaitAsync(TimeSpan.FromSeconds(60)); }
             catch (Exception) when (_ct.IsCancellationRequested) { throw new OperationCanceledException(_ct); }
-            catch (TimeoutException) { throw new IOException("Codex yanıt vermedi: " + method); }
+            catch (TimeoutException) { throw new IOException(I18n.T("Codex yanıt vermedi:") + " " + method); }
         }
 
         public async ValueTask DisposeAsync()

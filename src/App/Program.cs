@@ -122,6 +122,7 @@ static class Program
         });
         static Task Fail(HttpContext ctx, int code, string message) { ctx.Response.StatusCode = code; return ctx.Response.WriteAsJsonAsync(new { error = message }, Json.Options); }
 
+        app.MapGet("/language.js", () => Results.Text(I18n.ClientScript(), "text/javascript"));
         app.UseDefaultFiles();
         app.UseStaticFiles();
         var office = Path.Combine(AppContext.BaseDirectory, "office-sim");
@@ -135,8 +136,8 @@ static class Program
 
         // ---- API ----
 
-        Conversation Conv(string id) { lock (gate) return conversations.GetValueOrDefault(id) ?? throw new UserError("Sohbet bulunamadı."); }
-        Project Proj(string id) { lock (gate) return projects.Find(p => p.Id == id) ?? throw new UserError("Proje bulunamadı."); }
+        Conversation Conv(string id) { lock (gate) return conversations.GetValueOrDefault(id) ?? throw new UserError(I18n.T("Sohbet bulunamadı.")); }
+        Project Proj(string id) { lock (gate) return projects.Find(p => p.Id == id) ?? throw new UserError(I18n.T("Proje bulunamadı.")); }
         void ProjectsChanged() { lock (gate) { store.Save("projects", projects); ui.Publish(new { type = "projects", projects }); } }
         projectsChanged = ProjectsChanged;
         Conversation NewChat(string projectId, string? title = null)
@@ -165,9 +166,9 @@ static class Program
         Project AddFolder(string path)
         {
             path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-            if (!Directory.Exists(path)) throw new UserError("Klasör bulunamadı: " + path);
+            if (!Directory.Exists(path)) throw new UserError(I18n.T("Klasör bulunamadı:") + " " + path);
             if (Path.GetPathRoot(path) == path || path.Equals(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), StringComparison.OrdinalIgnoreCase))
-                throw new UserError("Bir sürücünün kökü ya da kullanıcı klasörünün tamamı proje olamaz. Bir alt klasör seçin.");
+                throw new UserError(I18n.T("Bir sürücünün kökü ya da kullanıcı klasörünün tamamı proje olamaz. Bir alt klasör seçin."));
             Project p;
             lock (gate)
             {
@@ -214,7 +215,7 @@ static class Program
             if (b.Label != null) accounts.Rename(id, b.Label);
             if (b.Active is { } on) accounts.SetActive(id, on);
         });
-        app.MapDelete("/api/accounts/{id}", (string id) => engine.AnyRunning ? throw new UserError("Çalışma sürerken hesap kaldırılamaz.") : accounts.RemoveAsync(id));
+        app.MapDelete("/api/accounts/{id}", (string id) => engine.AnyRunning ? throw new UserError(I18n.T("Çalışma sürerken hesap kaldırılamaz.")) : accounts.RemoveAsync(id));
 
         app.MapPost("/api/projects/pick", () => PickFolder() is { } path ? Results.Text(Json.Write(AddFolder(path)), "application/json") : Results.NoContent());
         app.MapPost("/api/projects", (AddProject b) => Results.Text(Json.Write(AddFolder(b.Path)), "application/json"));
@@ -224,7 +225,7 @@ static class Program
             var p = Proj(id);
             lock (gate)
             {
-                if (conversations.Values.Any(c => c.ProjectId == id && c.Busy)) throw new UserError("Bu projede çalışma sürüyor.");
+                if (conversations.Values.Any(c => c.ProjectId == id && c.Busy)) throw new UserError(I18n.T("Bu projede çalışma sürüyor."));
                 foreach (var c in conversations.Values.Where(c => c.ProjectId == id).ToList()) { conversations.Remove(c.Id); store.DeleteConversation(c); }
                 projects.Remove(p);
             }
@@ -237,11 +238,11 @@ static class Program
         {
             return NewChat(b.ProjectId).Id;
         });
-        app.MapGet("/api/conversations/{id}", (string id) => { var c = Conv(id); lock (c.Gate) return Results.Text(Json.Write(c), "application/json"); });
+        app.MapGet("/api/conversations/{id}", (string id) => { var c = Conv(id); store.RestoreModels(c); lock (c.Gate) return Results.Text(Json.Write(c), "application/json"); });
         app.MapDelete("/api/conversations/{id}", (string id) =>
         {
             var c = Conv(id);
-            if (c.Busy) throw new UserError("Çalışan bir sohbet silinemez. Önce durdurun.");
+            if (c.Busy) throw new UserError(I18n.T("Çalışan bir sohbet silinemez. Önce durdurun."));
             lock (gate) conversations.Remove(id);
             store.DeleteConversation(c);
             ui.Publish(new { type = "conversation.removed", id });
@@ -257,7 +258,7 @@ static class Program
         app.MapGet("/api/logs/{agentId}", (string agentId) => Results.Text(Json.Write(store.ReadLog(agentId)), "application/json"));
         app.MapPost("/api/providers/{id}/pick", (string id) =>
         {
-            if (!accounts.Providers.TryGetValue(id, out var p)) throw new UserError("Bilinmeyen sağlayıcı.");
+            if (!accounts.Providers.TryGetValue(id, out var p)) throw new UserError(I18n.T("Bilinmeyen sağlayıcı."));
             if (PickProgram(p.Name) is not { } path) return;
             accounts.Settings.CliPath[id] = path;
             accounts.SaveSettings(accounts.Settings);
@@ -266,21 +267,21 @@ static class Program
         app.MapPatch("/api/projects/{id}", (string id, PatchProject b) =>
         {
             var p = Proj(id);
-            if (b.Instructions is { } i) p.Instructions = i.Trim() is { Length: <= 20000 } t ? t : throw new UserError("Talimatlar en çok 20.000 karakter olabilir.");
+            if (b.Instructions is { } i) p.Instructions = i.Trim() is { Length: <= 20000 } t ? t : throw new UserError(I18n.T("Talimatlar en çok 20.000 karakter olabilir."));
             if (b.Pinned is { } pins) p.Pinned = [.. pins.Where(x => ProjectFiles.Resolve(p.Path, x) != null).Distinct().Take(50)];
             ProjectsChanged();
         });
         app.MapGet("/api/projects/{id}/files", (string id, string? path, string? q) => { var p = Proj(id); return Results.Text(Json.Write(string.IsNullOrWhiteSpace(q) ? ProjectFiles.List(p.Path, path ?? "") : ProjectFiles.Search(p.Path, q.Trim())), "application/json"); });
         app.MapPost("/api/projects/{id}/reveal", (string id, AddProject b) =>
         {
-            if (ProjectFiles.Resolve(Proj(id).Path, b.Path) is not { } full || !Path.Exists(full)) throw new UserError("Dosya bulunamadı.");
+            if (ProjectFiles.Resolve(Proj(id).Path, b.Path) is not { } full || !Path.Exists(full)) throw new UserError(I18n.T("Dosya bulunamadı."));
             var opened = Windows.WatchExplorer();
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{full}\""))?.Dispose();
             opened();
         });
         app.MapGet("/api/projects/{id}/text", (string id, string path) =>
         {
-            if (ProjectFiles.Resolve(Proj(id).Path, path) is not { } full || !File.Exists(full)) throw new UserError("Dosya bulunamadı.");
+            if (ProjectFiles.Resolve(Proj(id).Path, path) is not { } full || !File.Exists(full)) throw new UserError(I18n.T("Dosya bulunamadı."));
             var bytes = new byte[Math.Min(400_000, new FileInfo(full).Length)];
             using (var f = File.OpenRead(full)) f.ReadExactly(bytes);
             return Results.Text(Json.Write(new { text = bytes.Contains((byte)0) ? null : Encoding.UTF8.GetString(bytes) }), "application/json");
@@ -295,7 +296,7 @@ static class Program
         app.MapPost("/api/projects/{id}/views", (string id, AddView b) =>
         {
             var p = Proj(id);
-            if (ProjectFiles.Resolve(p.Path, b.Path) is not { } full || !File.Exists(full) || !ProjectFiles.Viewable(full)) throw new UserError("Bu dosya gösterilemiyor.");
+            if (ProjectFiles.Resolve(p.Path, b.Path) is not { } full || !File.Exists(full) || !ProjectFiles.Viewable(full)) throw new UserError(I18n.T("Bu dosya gösterilemiyor."));
             var v = new ProjectView { Path = Path.GetRelativePath(p.Path, full).Replace('\\', '/'), Title = ActivityFeed.Trim(b.Title is { Length: > 0 } t ? t : Path.GetFileNameWithoutExtension(full), 60) };
             lock (p.Views) { p.Views.RemoveAll(x => x.Path.Equals(v.Path, StringComparison.OrdinalIgnoreCase)); p.Views.Insert(0, v); }
             ProjectsChanged();
@@ -306,8 +307,8 @@ static class Program
         app.MapDelete("/api/schedules/{id}", (string id) => schedules.Remove(s => s.Id == id));
         app.MapPost("/api/schedules/{id}/run", (string id) =>
         {
-            var s = schedules.All.Find(s => s.Id == id) ?? throw new UserError("Zamanlama bulunamadı.");
-            if (!schedules.Run(s, DateTimeOffset.UtcNow)) throw new UserError("Şimdi başlatılamadı. Projede başka bir çalışma sürüyor olabilir.");
+            var s = schedules.All.Find(s => s.Id == id) ?? throw new UserError(I18n.T("Zamanlama bulunamadı."));
+            if (!schedules.Run(s, DateTimeOffset.UtcNow)) throw new UserError(I18n.T("Şimdi başlatılamadı. Projede başka bir çalışma sürüyor olabilir."));
             return s.LastConversationId;
         });
 
@@ -332,11 +333,11 @@ static class Program
         if (demo) foreach (var p in providers.OfType<DemoProvider>()) p.OnWork = async r =>
         {
             if (r.Prompt.Contains("(t2)") && DemoProvider.Permission && r.Tools is { } t && tools.Find(t.Token) is { } s)
-                await s.Ask("example.com sayfasında **Randevu al** seçilecek (form gönderme).", [new("yes", "İzin ver"), new("no", "Reddet")]);
+                await s.Ask(I18n.T("example.com sayfasında **Randevu al** seçilecek (form gönderme)."), [new("yes", I18n.T("İzin ver")), new("no", I18n.T("Reddet"))]);
         };
         _ = accounts.RefreshAllAsync();
-        _ = Task.Run(async () => { try { await connections.RefreshAsync(); } catch (Exception e) { ui.Publish(new { type = "toast", text = "Bağlantılar okunamadı: " + e.Message }); } });
-        using var clock = new System.Threading.Timer(_ => { try { schedules.Tick(DateTimeOffset.UtcNow); } catch (Exception e) { ui.Publish(new { type = "toast", text = "Zamanlanmış iş başlatılamadı: " + e.Message }); } }, null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(20));
+        _ = Task.Run(async () => { try { await connections.RefreshAsync(); } catch (Exception e) { ui.Publish(new { type = "toast", text = I18n.T("Bağlantılar okunamadı:") + " " + e.Message }); } });
+        using var clock = new System.Threading.Timer(_ => { try { schedules.Tick(DateTimeOffset.UtcNow); } catch (Exception e) { ui.Publish(new { type = "toast", text = I18n.T("Zamanlanmış iş başlatılamadı:") + " " + e.Message }); } }, null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(20));
         // Quotas also change through use outside this app. Reading them costs nothing.
         using var refresh = new System.Threading.Timer(_ => { if (ui.Count > 0) _ = accounts.RefreshAllAsync(); }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
 
@@ -351,8 +352,13 @@ static class Program
         using var tray = new NotifyIcon { Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "app.ico")), Text = "Multi-Agent Orchestrator", Visible = true };
         void OpenWindow() => Browser.Open(OpenUrl(), Path.Combine(data, "webview"));
         tray.ContextMenuStrip = new ContextMenuStrip();
-        tray.ContextMenuStrip.Items.Add("Aç", null, (_, _) => OpenWindow());
-        tray.ContextMenuStrip.Items.Add("Çık", null, (_, _) => Application.Exit());
+        tray.ContextMenuStrip.Items.Add(I18n.T("Aç"), null, (_, _) => OpenWindow());
+        tray.ContextMenuStrip.Items.Add(I18n.T("Çık"), null, (_, _) => Application.Exit());
+        tray.ContextMenuStrip.Opening += (_, _) =>
+        {
+            tray.ContextMenuStrip.Items[0].Text = I18n.T("Aç");
+            tray.ContextMenuStrip.Items[1].Text = I18n.T("Çık");
+        };
         tray.DoubleClick += (_, _) => OpenWindow();
         OpenWindow();
 
@@ -367,7 +373,7 @@ static class Program
             // Window closed: finish running work from the tray, otherwise exit.
             if (!seen || ++lonely < 5) return;
             if (!engine.AnyRunning && !schedules.Any) { Application.Exit(); return; }
-            if (!told) { told = true; tray.ShowBalloonTip(5000, engine.AnyRunning ? "Ajanlar çalışmaya devam ediyor" : "Zamanlanmış işler için açık kalıyor", "Pencereyi açmak için simgeye çift tıklayın. Kapatmak için sağ tıklayıp Çık'ı seçin.", ToolTipIcon.Info); }
+            if (!told) { told = true; tray.ShowBalloonTip(5000, engine.AnyRunning ? I18n.T("Ajanlar çalışmaya devam ediyor") : I18n.T("Zamanlanmış işler için açık kalıyor"), I18n.T("Pencereyi açmak için simgeye çift tıklayın. Kapatmak için sağ tıklayıp Çık'ı seçin."), ToolTipIcon.Info); }
         };
         timer.Start();
         Application.Run();
@@ -463,13 +469,13 @@ static class Program
 
     static string? PickFolder() => Pick(owner =>
     {
-        using var d = new FolderBrowserDialog { Description = "Proje klasörünü seçin", UseDescriptionForTitle = true, ShowNewFolderButton = true };
+        using var d = new FolderBrowserDialog { Description = I18n.T("Proje klasörünü seçin"), UseDescriptionForTitle = true, ShowNewFolderButton = true };
         return d.ShowDialog(owner) == DialogResult.OK ? d.SelectedPath : null;
     });
 
     static string? PickProgram(string name) => Pick(owner =>
     {
-        using var d = new OpenFileDialog { Title = name + " programını seçin", Filter = "Program (*.exe)|*.exe", CheckFileExists = true };
+        using var d = new OpenFileDialog { Title = I18n.T("{0} programını seçin", name), Filter = I18n.T("Program (*.exe)|*.exe"), CheckFileExists = true };
         return d.ShowDialog(owner) == DialogResult.OK ? d.FileName : null;
     });
 

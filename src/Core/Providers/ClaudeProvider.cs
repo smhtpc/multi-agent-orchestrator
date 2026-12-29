@@ -55,9 +55,9 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
             var name = m.Groups[1].Value.Trim();
             var (id, label, scoped) = name switch
             {
-                "session" => ("five_hour", "5 saatlik", false),
-                "week (all models)" or "week" => ("seven_day", "Haftalık", false),
-                _ => (name, "Haftalık " + name.Replace("week", "").Trim(' ', '(', ')'), true),
+                "session" => ("five_hour", I18n.T("5 saatlik"), false),
+                "week (all models)" or "week" => ("seven_day", I18n.T("Haftalık"), false),
+                _ => (name, I18n.T("Haftalık") + " " + name.Replace("week", "").Trim(' ', '(', ')'), true),
             };
             list.Add(new(id, label, double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), ParseReset(m.Groups[3].Value, now), scoped));
         }
@@ -90,7 +90,7 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         if (info.Obj("unifiedWindows") is { ValueKind: JsonValueKind.Object } w)
             foreach (var p in w.EnumerateObject())
                 if (p.Value.Num("utilization") is { } u)
-                    list.Add(new(p.Name, p.Name switch { "five_hour" => "5 saatlik", "seven_day" => "Haftalık", _ => p.Name }, Math.Round(u * 100, 1),
+                    list.Add(new(p.Name, p.Name switch { "five_hour" => I18n.T("5 saatlik"), "seven_day" => I18n.T("Haftalık"), _ => p.Name }, Math.Round(u * 100, 1),
                         Unix(p.Value.Num("resetsAt")), p.Name is not ("five_hour" or "seven_day")));
         var rejected = info.Str("status") == "rejected";
         if (list.Count == 0 && !rejected) return null;
@@ -175,7 +175,7 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         }
         var (code, err) = await Processes.RunAsync(Processes.Info(this.Require(r.Settings), args, r.Cwd, env), UserLine(r.Prompt) + "\n", OnLine, ct, Ready);
         if (result != null) return result with { Usage = usage };
-        return new(Failure.Other, $"Claude Code sonuç vermeden kapandı (kod {code}). {ActivityFeed.Trim(err, 400)}", null, session);
+        return new(Failure.Other, I18n.T("Claude Code sonuç vermeden kapandı (kod {0}). {1}", code, ActivityFeed.Trim(err, 400)), null, session);
     }
 
     public static AgentResult ParseResult(JsonElement e, string? session, DateTimeOffset? blocked)
@@ -185,7 +185,7 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
             return e.Obj("structured_output") is { } data ? new(Failure.None, text, data.Clone(), session) : AgentResult.FromText(text, session);
         var status = e.Num("api_error_status");
         if (blocked != null || (status == 429 && LimitText().IsMatch(text))) return new(Failure.Quota, text, null, session) { ResetsAt = blocked };
-        return new(status is 401 or 403 ? Failure.Auth : Failure.Other, text.Length > 0 ? text : e.Str("subtype") ?? "Bilinmeyen hata", null, session);
+        return new(status is 401 or 403 ? Failure.Auth : Failure.Other, text.Length > 0 ? text : e.Str("subtype") ?? I18n.T("Bilinmeyen hata"), null, session);
     }
 
     /// <summary>Tokens of this turn. "modelUsage" would also count the earlier turns of a resumed session.</summary>

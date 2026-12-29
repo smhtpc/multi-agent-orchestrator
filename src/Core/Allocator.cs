@@ -45,12 +45,12 @@ public static partial class Allocator
     /// <summary>Tells the user why this account got the task.</summary>
     public static string Explain(PlanTask t, Account chosen, IReadOnlyCollection<Account> pool, Func<string, string> name, DateTimeOffset now)
     {
-        if (t.Pinned && t.PreferredProvider == chosen.Provider) return t.ChosenByUser ? "Bu ajanı siz seçtiniz." : "İsteğinizde bu ajan belirtilmişti.";
-        string Left(Account a) => $"{name(a.Provider)} {(a.Quota?.Remaining(now) is { } q ? $"%{q:0}" : "bilinmiyor")}";
-        var quota = "Kalan kota: " + string.Join(", ", pool.Select(Left)) + ".";
-        if (t.Pinned) return $"{name(t.PreferredProvider)} şu an kullanılamıyor. {quota}";
-        if (pool.Count == 1) return "Kullanılabilir tek ajan. " + quota;
-        return (t.PreferredProvider == chosen.Provider ? "Plan bu ajanı önerdi. " : t.PreferredProvider == "any" ? "Kota ve yüke göre en uygunu. " : "Planın önerdiği ajan yerine, kota ve yük nedeniyle. ") + quota;
+        if (t.Pinned && t.PreferredProvider == chosen.Provider) return t.ChosenByUser ? I18n.T("Bu ajanı siz seçtiniz.") : I18n.T("İsteğinizde bu ajan belirtilmişti.");
+        string Left(Account a) => $"{name(a.Provider)} {(a.Quota?.Remaining(now) is { } q ? (q / 100.0).ToString("P0", I18n.Culture) : I18n.T("bilinmiyor"))}";
+        var quota = I18n.T("Kalan kota:") + " " + string.Join(", ", pool.Select(Left)) + ".";
+        if (t.Pinned) return I18n.T("{0} şu an kullanılamıyor. {1}", name(t.PreferredProvider), quota);
+        if (pool.Count == 1) return I18n.T("Kullanılabilir tek ajan.") + " " + quota;
+        return (t.PreferredProvider == chosen.Provider ? (I18n.T("Plan bu ajanı önerdi.") + " ") : t.PreferredProvider == "any" ? (I18n.T("Kota ve yüke göre en uygunu.") + " ") : (I18n.T("Planın önerdiği ajan yerine, kota ve yük nedeniyle.") + " ")) + quota;
     }
 
     /// <summary>Fills in who would get each unstarted task if work began now.</summary>
@@ -104,22 +104,22 @@ public static partial class Allocator
     /// <summary>Returns the problem with a plan, or null when it can be executed.</summary>
     public static string? Validate(Plan plan)
     {
-        if (plan.Tasks.Count == 0) return "The plan has no tasks.";
-        if (plan.Tasks.Count > 24) return "The plan has more than 24 tasks; merge small ones.";
-        if (plan.Tasks.GroupBy(t => t.Id).FirstOrDefault(g => g.Count() > 1 || g.Key == "") is { } dup) return $"Task id '{dup.Key}' is empty or used twice.";
-        if (plan.Tasks.Find(t => !TaskId().IsMatch(t.Id)) is { } odd) return $"Task id '{odd.Id}' must be 1 to 24 letters, digits, '-' or '_'.";
+        if (plan.Tasks.Count == 0) return I18n.T("Planda görev yok.");
+        if (plan.Tasks.Count > 24) return I18n.T("Planda 24'ten fazla görev var. Küçük görevleri birleştirin.");
+        if (plan.Tasks.GroupBy(t => t.Id).FirstOrDefault(g => g.Count() > 1 || g.Key == "") is { } dup) return I18n.T("Görev kimliği '{0}' boş veya tekrarlanmış.", dup.Key);
+        if (plan.Tasks.Find(t => !TaskId().IsMatch(t.Id)) is { } odd) return I18n.T("Görev kimliği '{0}' 1–24 karakter olmalı. Harf, rakam, '-' ve '_' kullanılabilir.", odd.Id);
         var ids = plan.Tasks.Select(t => t.Id).ToHashSet();
         foreach (var t in plan.Tasks)
         {
-            if (t.DependsOn.FirstOrDefault(d => !ids.Contains(d)) is { } missing) return $"Task '{t.Id}' depends on unknown task '{missing}'.";
-            if (t.Files.FirstOrDefault(f => f.Contains("..") || Path.IsPathRooted(f)) is { } bad) return $"Task '{t.Id}' lists '{bad}', which is not a path inside the project.";
+            if (t.DependsOn.FirstOrDefault(d => !ids.Contains(d)) is { } missing) return I18n.T("'{0}' görevi bilinmeyen '{1}' görevine bağlı.", t.Id, missing);
+            if (t.Files.FirstOrDefault(f => f.Contains("..") || Path.IsPathRooted(f)) is { } bad) return I18n.T("'{0}' görevindeki '{1}' yolu proje klasörünün dışında.", t.Id, bad);
         }
         var left = plan.Tasks.ToList();
         var ok = new HashSet<string>();
         while (left.Count > 0)
         {
             var next = left.Where(t => t.DependsOn.All(ok.Contains)).ToList();
-            if (next.Count == 0) return "The task dependencies form a cycle.";
+            if (next.Count == 0) return I18n.T("Görev bağımlılıkları döngü oluşturuyor.");
             foreach (var t in next) { ok.Add(t.Id); left.Remove(t); }
         }
         return null;

@@ -52,7 +52,7 @@ public record AgentResult(Failure Failure, string Text, System.Text.Json.JsonEle
         if (a >= 0 && b > a)
             try { return new(Failure.None, text, System.Text.Json.JsonDocument.Parse(text[a..(b + 1)]).RootElement.Clone(), session); }
             catch (System.Text.Json.JsonException) { }
-        return new(Failure.Other, "Ajan beklenen biçimde yanıt vermedi: " + ActivityFeed.Trim(text, 300), null, session);
+        return new(Failure.Other, I18n.T("Ajan beklenen biçimde yanıt vermedi:") + " " + ActivityFeed.Trim(text, 300), null, session);
     }
 }
 
@@ -97,5 +97,5 @@ public static class Cli
     }
 
     public static string Require(this IProvider p, Settings s) =>
-        p.FindExecutable(s) ?? throw new FileNotFoundException($"{p.Name} bu bilgisayarda bulunamadı. Kurulum: {p.InstallUrl}");
+        p.FindExecutable(s) ?? throw new FileNotFoundException(I18n.T("{0} bu bilgisayarda bulunamadı. Kurulum: {1}", p.Name, p.InstallUrl));
 }

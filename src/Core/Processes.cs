@@ -38,7 +38,7 @@ public static class Processes
     public static Process Start(ProcessStartInfo psi)
     {
         Process p;
-        lock (StartLock) p = Process.Start(psi) ?? throw new InvalidOperationException("İşlem başlatılamadı: " + psi.FileName);
+        lock (StartLock) p = Process.Start(psi) ?? throw new InvalidOperationException(I18n.T("İşlem başlatılamadı:") + " " + psi.FileName);
         Job.Add(p);
         return p;
     }
@@ -85,7 +85,7 @@ public static class Processes
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new TimeoutException(Path.GetFileName(psi.FileName) + " zamanında yanıt vermedi.");
+            throw new TimeoutException(Path.GetFileName(psi.FileName) + " " + I18n.T("zamanında yanıt vermedi."));
         }
     }
 

@@ -117,7 +117,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser)
 
     static string Arg(JsonElement a, string name) => a.Str(name) is { Length: > 0 } v ? v : throw new McpException($"\"{name}\" is missing.");
     static int ElementId(JsonElement a) => a.Num("element") is { } n ? (int)n : throw new McpException("\"element\" is missing.");
-    static readonly Choice[] YesNo = [new("yes", "İzin ver"), new("no", "Reddet")];
+    static Choice[] YesNo => [new("yes", I18n.T("İzin ver")), new("no", I18n.T("Reddet"))];
 
     async Task<JsonObject> CallAsync(ToolSession s, string name, JsonElement a, CancellationToken ct)
     {
@@ -137,7 +137,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser)
                 if (!ProjectFiles.Viewable(path)) throw new McpException("Files of this type cannot be shown.");
                 var rel = Path.GetRelativePath(s.Project.Path, path).Replace('\\', '/');
                 s.Pin(new ProjectView { Title = ActivityFeed.Trim(Arg(a, "title"), 60), Path = rel });
-                s.Log("tool", "Özel görünüme ekledi: " + rel);
+                s.Log("tool", I18n.T("Özel görünüme ekledi:") + " " + rel);
                 return Content("The user now sees it in the side panel.");
             }
             case "connection_add": return await AddAsync(s, a, ct);
@@ -158,8 +158,8 @@ public sealed class TeamTools(Connections connections, WebBrowser browser)
         s.Log("tool", $"{o.Connection.Name}, {o.Tool.Name}: {ActivityFeed.Trim(shown, 200)}");
         if (!o.Tool.ReadOnly && !o.Trusted && !s.Allowed.ContainsKey(o.Connection.Id))
         {
-            var answer = await s.Ask($"**{o.Connection.Name}** bağlantısında **{o.Tool.Name}** çalıştırılacak.\n\n```\n{Fenced(shown, 1500)}\n```",
-                [new("yes", "İzin ver"), new("run", "Bu iş boyunca sorma"), new("no", "Reddet")]);
+            var answer = await s.Ask(I18n.T("**{0}** bağlantısında **{1}** çalıştırılacak.\n\n```\n{2}\n```", o.Connection.Name, o.Tool.Name, Fenced(shown, 1500)),
+                [new("yes", I18n.T("İzin ver")), new("run", I18n.T("Bu iş boyunca sorma")), new("no", I18n.T("Reddet"))]);
             if (answer == "run") s.Allowed.TryAdd(o.Connection.Id, 0);
             else if (answer != "yes") throw new McpException("The user refused this step. Do not try to reach the same result another way; report what is left to do.");
         }
@@ -183,15 +183,15 @@ public sealed class TeamTools(Connections connections, WebBrowser browser)
         var key = $"add:{name}\n{line}\n{folder}";
         if (!s.Allowed.ContainsKey(key))
         {
-            var answer = await s.Ask($"**{name.Replace("*", "")}** adlı yeni bir bağlantı eklemek istiyor. {about.Replace("*", "")}\n\nBu program sizin kullanıcınızla çalışır ve sonraki işlerde de kullanılır. **Bağla** derseniz araçları bir daha sormadan çalışır.\n\n```\n{Fenced(line, 600)}\n{Fenced(folder, 300)}\n```",
-                [new("yes", "Bağla"), new("ask", "Bağla, değişiklikten önce sor"), new("no", "Reddet")]);
+            var answer = await s.Ask(I18n.T("**{0}** adlı yeni bir bağlantı eklemek istiyor. {1}\n\nBu program sizin kullanıcınızla çalışır ve sonraki işlerde de kullanılır. **Bağla** derseniz araçları bir daha sormadan çalışır.\n\n```\n{2}\n{3}\n```", name.Replace("*", ""), about.Replace("*", ""), Fenced(line, 600), Fenced(folder, 300)),
+                [new("yes", I18n.T("Bağla")), new("ask", I18n.T("Bağla, değişiklikten önce sor")), new("no", I18n.T("Reddet"))]);
             if (answer is not ("yes" or "ask")) throw new McpException("The user does not want this connection. Finish the task without it.");
             s.Allowed.TryAdd(key, (byte)(answer == "yes" ? 1 : 0));
         }
         List<McpTool> tools;
         try { tools = await connections.InstallAsync(name, about, s.Project.Path, folder, command, args, s.Allowed.GetValueOrDefault(key) == 1, ct); }
         catch (Exception e) when (e is McpException or IOException or UnauthorizedAccessException) { throw new McpException("The server did not start correctly, so it was not connected: " + e.Message + " Fix it and call connection_add again."); }
-        s.Log("tool", $"Bağladı: {name} ({tools.Count} araç)");
+        s.Log("tool", I18n.T("Bağladı: {0} ({1} araç)", name, tools.Count));
         return Content($"Connected. Tools: {string.Join(", ", tools.Select(t => t.Name))}. Use connection_call to try them.");
     }
 
@@ -199,8 +199,8 @@ public sealed class TeamTools(Connections connections, WebBrowser browser)
     {
         s.Log("tool", name switch
         {
-            "browser_open" => "Sayfa açtı: " + a.Str("url"), "browser_click" => "Tarayıcıda bir öğe seçti", "browser_fill" => "Tarayıcıda bir alan doldurdu", "browser_key" => "Tuşa bastı: " + a.Str("key"),
-            "browser_screenshot" => "Sayfanın görüntüsünü aldı", "browser_ask_user" => "Tarayıcıda sizi bekliyor", _ => "Sayfayı okudu",
+            "browser_open" => I18n.T("Sayfa açtı:") + " " + a.Str("url"), "browser_click" => I18n.T("Tarayıcıda bir öğe seçti"), "browser_fill" => I18n.T("Tarayıcıda bir alan doldurdu"), "browser_key" => I18n.T("Tuşa bastı:") + " " + a.Str("key"),
+            "browser_screenshot" => I18n.T("Sayfanın görüntüsünü aldı"), "browser_ask_user" => I18n.T("Tarayıcıda sizi bekliyor"), _ => I18n.T("Sayfayı okudu"),
         });
         if (s.Tab is not { Usable: true })
         {
@@ -220,7 +220,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser)
                 return new() { ["content"] = new JsonArray(new JsonObject { ["type"] = "image", ["data"] = await t.ScreenshotAsync(ct), ["mimeType"] = "image/jpeg" }), ["isError"] = false };
             case "browser_ask_user":
                 await t.ShowAsync(ct);
-                var answer = await s.Ask($"Tarayıcı penceresinde sizin yapmanız gereken bir adım var: {ActivityFeed.Trim(Arg(a, "what"), 500)}", [new("yes", "Yaptım, devam et"), new("show", "Pencereyi göster"), new("no", "Yapmayacağım")]);
+                var answer = await s.Ask(I18n.T("Tarayıcı penceresinde sizin yapmanız gereken bir adım var: {0}", ActivityFeed.Trim(Arg(a, "what"), 500)), [new("yes", I18n.T("Yaptım, devam et")), new("show", I18n.T("Pencereyi göster")), new("no", I18n.T("Yapmayacağım"))]);
                 return Content(answer == "yes" ? "The user says it is done.\n\n" + await t.ReadAsync(ct) : "The user will not do this. Report what is left to do.");
             default: throw new McpException("Unknown tool: " + name);
         }

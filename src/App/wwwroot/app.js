@@ -2,10 +2,10 @@
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const S = { accounts: [], projects: [], conversations: [], providers: [], settings: {}, models: {}, agents: new Map(), runs: new Map(), conv: null, projectId: null, tab: pref('tab') || 'threads', connections: [], schedules: [], toggled: new Map(), log: null, login: null, mode: 'team', panel: pref('panel') === '1' };
-const EFFORT = { low: 'Düşük', medium: 'Orta', high: 'Yüksek', xhigh: 'Çok yüksek', max: 'En yüksek', ultra: 'Ultra' };
-const TIER = { light: 'Hafif', standard: 'Standart', strong: 'Güçlü' };
-const TASK = { pending: 'Sırada', running: 'Çalışıyor', asking: 'Yanıtınızı bekliyor', waiting: 'Kota bekliyor', done: 'Bitti', failed: 'Tamamlanamadı', skipped: 'İptal edildi' };
-const MODE = { team: ['Ekip', 'Ajanlar tartışır, plan yapar ve işi paylaşır'], quick: ['Hızlı yanıt', 'Tek ajan yanıtlar, dosya değiştirmez'] };
+
+const TIER = { light: L("Hafif"), standard: L("Standart"), strong: L("Güçlü") };
+const TASK = { pending: L("Sırada"), running: L("Çalışıyor"), asking: L("Yanıtınızı bekliyor"), waiting: L("Kota bekliyor"), done: L("Bitti"), failed: L("Tamamlanamadı"), skipped: L("İptal edildi") };
+const MODE = { team: [L("Ekip"), L("Ajanlar tartışır, plan yapar ve işi paylaşır")], quick: [L("Hızlı yanıt"), L("Tek ajan yanıtlar, dosya değiştirmez")] };
 
 const PATHS = {
   plus: 'M12 5v14M5 12h14', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.8v4.4M9 14.8v4.4', folder: 'M3.5 6.5a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5h8a1.5 1.5 0 0 1 1.5 1.5v8.500a1.500 1.500 0 0 1-1.500 1.500H5a1.500 1.500 0 0 1-1.500-1.500z', addfolder: 'M12 19H5a1.500 1.500 0 0 1-1.500-1.500v-11A1.500 1.500 0 0 1 5 5h4l2 2.500h8A1.500 1.500 0 0 1 20.500 9v3M18 15v6M15 18h6',
@@ -14,26 +14,33 @@ const PATHS = {
   list: 'M8.500 6.500H20M8.500 12H20M8.500 17.500H20M4.200 6.500h.1M4.200 12h.1M4.200 17.500h.1', undo: 'M8.500 5L4.500 9l4 4M5 9h9a5.500 5.500 0 0 1 0 11h-3', redo: 'M15.500 5l4 4-4 4M19 9h-9a5.500 5.500 0 0 0 0 11h3', dots: 'M5.500 12h.1M12 12h.1M18.500 12h.1', open: 'M13.500 4.500h6v6M19.500 4.500L11 13M17 13.500V18a1.500 1.500 0 0 1-1.500 1.500H6A1.500 1.500 0 0 1 4.500 18V8.500A1.500 1.500 0 0 1 6 7h4.500',
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400', moon: 'M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z',
   team: 'M9 11.500a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM3 19c.6-3 3-4.700 6-4.700s5.400 1.700 6 4.700M16 5.400a3.200 3.200 0 0 1 0 5.900M18 14.700c1.600.7 2.700 2.200 3 4.300', bolt: 'M13 3.500L5.500 13.500H12l-1 7 7.500-10H12z', circle: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', clock: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 7.500V12l3 2', ask: 'M9 9.300a3 3 0 1 1 4.300 2.700c-.9.500-1.300 1-1.300 2M12 17.500v.1', dash: 'M7 12h10',
-  file: 'M13.500 4H7.500A1.500 1.500 0 0 0 6 5.500v13A1.500 1.500 0 0 0 7.500 20h9a1.500 1.500 0 0 0 1.500-1.500V8.500zM13.500 4v4.500H18', book: 'M12 6.500C10 5 7.500 4.700 4 5v13c3.500-.3 6 0 8 1.500 2-1.500 4.500-1.800 8-1.500V5c-3.500-.3-6 0-8 1.500zM12 6.500v13', star: 'M12 4l2.400 5 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.700 9.600 9z', office: 'M4 20V6.500L13 4v16M13 9l7 2v9M3 20h18M7.500 9.500h2M7.500 13h2M7.500 16.500h2M16 14h1.500M16 17h1.500', search: 'M10.800 17a6.200 6.200 0 1 0 0-12.400 6.200 6.200 0 0 0 0 12.400zM15.500 15.500L20 20', wide: 'M14 4.500h5.500V10M19.500 4.500L13.500 10.500M10 19.500H4.500V14M4.500 19.500l6-6', narrow: 'M19.500 10H14V4.500M14 10l5.500-5.500M4.500 14H10v5.500M10 14l-5.500 5.500', pin: 'M9 4h6l-.8 6 3.300 3.500h-11L9.800 10zM12 13.500V20', play: 'M8 5.500v13l10-6.500z', plug: 'M9 4v5M15 4v5M6.500 9h11v2.500a5.500 5.500 0 0 1-11 0zM12 17v3.500',
-  claude: 'M12 3.500v17M3.500 12h17M6 6l12 12M18 6L6 18', codex: 'M5 7l5 5-5 5M12.500 17.500H19.500', gemini: 'M12 3c.7 5.300 3.700 8.300 9 9-5.300.7-8.300 3.700-9 9-.7-5.300-3.700-8.300-9-9 5.300-.7 8.300-3.700 9-9z', other: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z',
+  file: 'M13.500 4H7.500A1.500 1.500 0 0 0 6 5.500v13A1.500 1.500 0 0 0 7.500 20h9a1.500 1.500 0 0 0 1.500-1.500V8.500zM13.500 4v4.500H18', book: 'M12 6.500C10 5 7.500 4.700 4 5v13c3.500-.3 6 0 8 1.500 2-1.500 4.500-1.800 8-1.500V5c-3.500-.3-6 0-8 1.500zM12 6.500v13', star: 'M12 4l2.400 5 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.700 9.600 9z', office: 'M3 8l9-5 9 5-9 5zM3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5v4', search: 'M10.800 17a6.200 6.200 0 1 0 0-12.400 6.200 6.200 0 0 0 0 12.400zM15.500 15.500L20 20', wide: 'M14 4.500h5.500V10M19.500 4.500L13.500 10.500M10 19.500H4.500V14M4.500 19.500l6-6', narrow: 'M19.500 10H14V4.500M14 10l5.500-5.500M4.500 14H10v5.500M10 14l-5.500 5.500', pin: 'M9 4h6l-.8 6 3.300 3.500h-11L9.800 10zM12 13.500V20', play: 'M8 5.500v13l10-6.500z', plug: 'M9 4v5M15 4v5M6.500 9h11v2.500a5.500 5.500 0 0 1-11 0zM12 17v3.500',
+  claude: 'M12 3.500v17M3.500 12h17M6 6l12 12M18 6L6 18', codex: 'M8.5 14.02V6.4l5.1-2.95a5.4 5.4 0 0 1 7.48 7.19', gemini: 'M12 3c.7 5.300 3.700 8.300 9 9-5.300.7-8.300 3.700-9 9-.7-5.300-3.700-8.300-9-9 5.300-.7 8.300-3.700 9-9z', other: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z',
 };
-const ic = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"${n === 'dots' || n === 'list' ? ' stroke-width="2.2"' : ''}/></svg>`;
+const directionalIcons = new Set(['panel', 'chev', 'undo', 'redo']);
+const chatGptIcon = `<svg viewBox="0 0 24 24" aria-hidden="true" style="stroke-width:1.55;fill:none">${Array.from({ length: 6 }, (_, i) => `<path transform="rotate(${i * 60} 12 12)" d="${PATHS.codex}"/>`).join('')}</svg>`;
+const ic = n => n === 'codex' ? chatGptIcon : `<svg class="${directionalIcons.has(n) ? 'directional' : ''}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[n]}"${n === 'dots' || n === 'list' ? ' stroke-width="2.2"' : ''}/></svg>`;
 const mark = p => `<span class="mark" data-p="${esc(p ?? '')}">${ic(['claude', 'codex', 'gemini'].includes(p) ? p : 'other')}</span>`;
 
 const pname = id => S.providers.find(p => p.id === id)?.name ?? id;
-const mname = (p, id) => S.models[p]?.models.find(m => m.id === id)?.label ?? id;
+const mname = (p, id) => {
+  const name = S.models[p]?.models.find(m => m.id === id)?.label;
+  return !name || id.startsWith(p + '-') && ['small','medium','large'].includes(id.slice(p.length + 1)) ? id : name;
+};
 const tierModel = (p, tier) => S.settings.tierModel?.[p + ':' + tier] || S.models[p]?.tiers[tier];
 const live = c => ['running', 'approval', 'question'].includes(c?.status);
 const busy = () => live(S.conv);
-const num = n => n < 1000 ? String(n) : n < 1e6 ? (n / 1000).toLocaleString('tr-TR', { maximumFractionDigits: n < 1e4 ? 1 : 0 }) + ' bin' : (n / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' milyon';
-const tokens = u => `${num(u.input)} token okudu${u.cached ? ` (${num(u.cached)} önbellekten)` : ''}, ${num(u.output)} token yazdı`;
+const compact = new Intl.NumberFormat(uiLocale, { notation: 'compact', maximumFractionDigits: 1 });
+const percent = new Intl.NumberFormat(uiLocale, { style: 'percent' });
+const num = n => compact.format(n);
+const tokens = u => `${num(u.input)} ${L("token okudu")}${u.cached ? ` (${L("{0} önbellekten", num(u.cached))})` : ''}, ${num(u.output)} ${L("token yazdı")}`;
 
 async function api(method, url, body) {
   const r = await fetch(url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   const text = await r.text();
   let data = null;
   try { data = text ? JSON.parse(text) : null; } catch { data = text; }
-  if (!r.ok) throw new Error(data?.error ?? 'İşlem başarısız oldu (' + r.status + ')');
+  if (!r.ok) throw new Error(data?.error ?? L("İşlem başarısız oldu (") + r.status + ')');
   return data;
 }
 let toastTimer;
@@ -63,15 +70,21 @@ function md(src) {
 // ---- limits ----
 const left = w => w.resetsAt && Date.parse(w.resetsAt) <= Date.now() ? 100 : Math.max(0, Math.round(100 - w.usedPercent));
 function until(iso) {
-  if (!iso) return 'Sıfırlanma zamanı bilinmiyor';
+  if (!iso) return L("Sıfırlanma zamanı bilinmiyor");
   const m = Math.ceil((Date.parse(iso) - Date.now()) / 6e4);
-  if (m <= 0) return 'Sıfırlandı';
-  const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), at = new Date(iso);
-  const span = d ? `${d} gün${h ? ` ${h} sa` : ''}` : h ? `${h} sa${m % 60 ? ` ${m % 60} dk` : ''}` : `${m} dk`;
-  const clock = at.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-  return `${span} sonra sıfırlanır (${at.toDateString() === new Date().toDateString() ? clock : at.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' }) + ' ' + clock})`;
+  if (m <= 0) return L("Sıfırlandı");
+  const d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
+  const span = d ? `${d} ${L("gün")}${h ? ` ${h} ${L("sa")}` : ''}` : h ? `${h} ${L("sa")}${m % 60 ? ` ${m % 60} ${L("dk")}` : ''}` : `${m} ${L("dk")}`;
+
+  return L("{0} sonra sıfırlanır", span);
 }
-const wname = w => w.id === 'five_hour' || /5 saat/.test(w.label) ? '5 saatlik sınır' : w.label === 'Haftalık' ? 'Haftalık sınır' : w.label;
+const quotaLine = w => `${wname(w)} ${percent.format(left(w) / 100)} – ${until(w.resetsAt)}`;
+function wname(w) {
+  if (['daily', 'one_day', 'day'].includes(w.id)) return L("Günlük");
+  if (w.id === 'five_hour') return L("5 saatlik");
+  if (w.id === 'seven_day') return L("Haftalık");
+  return w.label;
+}
 function quota(a) {
   const q = a.quota, ws = q?.windows ?? [], blocked = q?.blockedUntil && Date.parse(q.blockedUntil) > Date.now();
   const main = ws.filter(w => !w.scoped), tight = main.length ? Math.min(...main.map(left)) : null;
@@ -80,7 +93,7 @@ function quota(a) {
 const accountTip = a => {
   const q = quota(a);
   if (a.status !== 'ready') return a.error ?? '';
-  return [a.email, ...q.ws.map(w => `${wname(w)}: %${left(w)} kaldı, ${until(w.resetsAt)}`), q.blocked ? 'Kota dolu, ' + until(q.until) : '', q.ws.length ? '' : 'Kalan kota bilinmiyor'].filter(Boolean).join('\n');
+  return [a.email, ...q.ws.map(quotaLine), q.blocked ? (L("Kota dolu,") + " ") + until(q.until) : '', q.ws.length ? '' : L("Kalan kota bilinmiyor")].filter(Boolean).join('\n');
 };
 
 // ---- menu and tooltip ----
@@ -96,7 +109,7 @@ function openMenu(anchor, build, side) {
   hideTip(); draw(); menu.showPopover(); menuFor = { anchor, draw };
   anchor.setAttribute('aria-expanded', 'true');
   const a = anchor.getBoundingClientRect(), m = menu.getBoundingClientRect();
-  const x = side === 'end' ? a.right - m.width : a.left, y = side === 'up' || a.bottom + 6 + m.height > innerHeight ? a.top - m.height - 6 : a.bottom + 4;
+  const x = (side === 'end') !== (document.documentElement.dir === 'rtl') ? a.right - m.width : a.left, y = side === 'up' || a.bottom + 6 + m.height > innerHeight ? a.top - m.height - 6 : a.bottom + 4;
   menu.style.left = Math.max(8, Math.min(innerWidth - m.width - 8, x)) + 'px'; menu.style.top = Math.max(8, y) + 'px';
   menu.querySelector('.mi')?.focus({ focusVisible: false });
 }
@@ -113,8 +126,9 @@ function showTip(t) {
   // An open menu or dialog is in the browser's top layer, so the tip has to be inside it to be seen.
   (t.closest('dialog, #menu') ?? document.body).append(tip);
   tip.textContent = t.dataset.tip; tip.hidden = !t.dataset.tip;
-  const a = t.getBoundingClientRect(), b = tip.getBoundingClientRect(), beside = t.dataset.side === 'right' && a.right + b.width + 12 < innerWidth;
-  const x = beside ? a.right + 8 : Math.max(8, Math.min(innerWidth - b.width - 8, a.left + (a.width - b.width) / 2)), y = beside ? Math.max(8, Math.min(innerHeight - b.height - 8, a.top + (a.height - b.height) / 2)) : a.bottom + b.height + 8 > innerHeight ? a.top - b.height - 6 : a.bottom + 6;
+  const a = t.getBoundingClientRect(), b = tip.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
+  const beside = t.dataset.side === 'right' && (rtl ? a.left > b.width + 12 : a.right + b.width + 12 < innerWidth);
+  const x = beside ? (rtl ? a.left - b.width - 8 : a.right + 8) : Math.max(8, Math.min(innerWidth - b.width - 8, a.left + (a.width - b.width) / 2)), y = beside ? Math.max(8, Math.min(innerHeight - b.height - 8, a.top + (a.height - b.height) / 2)) : a.bottom + b.height + 8 > innerHeight ? a.top - b.height - 6 : a.bottom + 6;
   tip.style.left = x + 'px'; tip.style.top = y + 'px';
 }
 document.addEventListener('mouseover', e => { const t = e.target.closest?.('[data-tip]'); hideTip(); if (t) tipTimer = setTimeout(() => t.isConnected && showTip(t), t.dataset.side ? 120 : 400); });
@@ -125,7 +139,7 @@ document.addEventListener('mousedown', hideTip, true); document.addEventListener
 function drawAccounts() {
   $('accountList').innerHTML = S.accounts.map(a => {
     const q = quota(a), n = q.tight;
-    const end = a.status === 'login' ? '<span class="spin"></span>' : a.status === 'signed_out' || a.status === 'error' ? '<span class="n warnt">Giriş gerekli</span>' : a.status === 'new' ? '<span class="spin"></span>' : !a.active ? '<span class="n">Kapalı</span>' : n == null ? '' : `<span class="n">%${n}</span><span class="ring ${n < 15 ? 'low' : ''}" style="--v:${n}%"></span>`;
+    const end = a.status === 'login' ? '<span class="spin"></span>' : a.status === 'signed_out' || a.status === 'error' ? `<span class="n warnt">${L("Giriş gerekli")}</span>` : a.status === 'new' ? '<span class="spin"></span>' : !a.active ? `<span class="n">${L("Kapalı")}</span>` : n == null ? '' : `<span class="n">${percent.format(n / 100)}</span><span class="ring ${n < 15 ? 'low' : ''}" style="--v:${n}%"></span>`;
     return `<button class="nav acc ${a.active ? '' : 'off'}" data-id="${a.id}" data-side="right" data-tip="${esc(accountTip(a))}" aria-haspopup="menu">${mark(a.provider)}<span class="grow">${esc(a.label)}</span>${end}</button>`;
   }).join('');
   if (menuFor?.anchor.dataset.id) { menuFor.draw(); menuFor.anchor = document.querySelector(`.acc[data-id="${menuFor.anchor.dataset.id}"]`) ?? menuFor.anchor; }
@@ -137,75 +151,85 @@ function accountMenu(id, anchor) {
     if (!a) return [];
     const q = quota(a), others = S.accounts.some(x => x !== a && x.provider === a.provider);
     return [`<div class="mh">${esc([pname(a.provider) + (a.plan ? ' ' + a.plan[0].toUpperCase() + a.plan.slice(1) : ''), a.email].filter(Boolean).join('\n')).replace('\n', '<br>')}</div>`,
-      ...(a.status === 'ready' ? q.ws.map(w => `<div class="q" tabindex="0" data-side="right" data-tip="${esc(until(w.resetsAt))}"><span>${esc(wname(w))}</span><span>%${left(w)} kaldı</span></div>`) : []),
-      a.status === 'ready' && !q.ws.length ? '<div class="mh">Kalan kota bilinmiyor</div>' : '', q.blocked ? `<div class="mh warnt">Kota dolu, ${esc(until(q.until))}</div>` : '', a.error ? `<div class="mh warnt">${esc(a.error)}</div>` : '', '<hr>',
-      ...(a.status === 'ready' ? [{ icon: 'team', label: 'Çalışmalarda kullan', on: a.active, sub: !a.active && others ? 'Aynı araçtan tek hesap etkin olur' : '', act: () => api('PATCH', '/api/accounts/' + id, { active: !a.active }) }] : []),
-      { icon: 'pen', label: 'Yeniden adlandır', act: () => renameAccount(a) },
-      ...(a.status === 'login' ? [{ icon: 'login', label: 'Giriş penceresini göster', act: () => loginDialog(id) }] : [{ icon: 'login', label: a.status === 'ready' ? 'Yeniden giriş yap' : 'Giriş yap', act: () => startLogin(id) }]),
-      { icon: 'trash', label: 'Kaldır', danger: true, act: () => confirmDialog(`${a.label} kaldırılsın mı?`, a.home ? 'Bu hesabın uygulamadaki oturumu kapatılır.' : 'Yalnızca bu listeden çıkar. Bilgisayardaki oturumunuz açık kalır.', 'Kaldır', () => api('DELETE', '/api/accounts/' + id)) }].filter(Boolean);
+      ...(a.status === 'ready' ? q.ws.map(w => `<div class="q" tabindex="0"><span>${esc(quotaLine(w))}</span></div>`) : []),
+      a.status === 'ready' && !q.ws.length ? `<div class="mh">${L("Kalan kota bilinmiyor")}</div>` : '', q.blocked ? `<div class="mh warnt">${L("Kota dolu,")} ${esc(until(q.until))}</div>` : '', a.error ? `<div class="mh warnt">${esc(a.error)}</div>` : '', '<hr>',
+      ...(a.status === 'ready' ? [{ icon: 'team', label: L("Çalışmalarda kullan"), on: a.active, sub: !a.active && others ? L("Aynı araçtan tek hesap etkin olur") : '', act: () => api('PATCH', '/api/accounts/' + id, { active: !a.active }) }] : []),
+      { icon: 'pen', label: L("Yeniden adlandır"), act: () => renameAccount(a) },
+      ...(a.status === 'login' ? [{ icon: 'login', label: L("Giriş penceresini göster"), act: () => loginDialog(id) }] : [{ icon: 'login', label: a.status === 'ready' ? L("Yeniden giriş yap") : L("Giriş yap"), act: () => startLogin(id) }]),
+      { icon: 'trash', label: L("Kaldır"), danger: true, act: () => confirmDialog(L("{0} kaldırılsın mı?", a.label), a.home ? L("Bu hesabın uygulamadaki oturumu kapatılır.") : L("Yalnızca bu listeden çıkar. Bilgisayardaki oturumunuz açık kalır."), L("Kaldır"), () => api('DELETE', '/api/accounts/' + id)) }].filter(Boolean);
   }, 'up');
   api('POST', `/api/accounts/${id}/refresh`).catch(() => { });
 }
 function drawProjects() {
   $('projectList').innerHTML = S.projects.map(p => {
     const cs = S.conversations.filter(c => c.projectId === p.id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    return `<div class="item proj" data-project="${p.id}"><button data-act="new" data-side="right" data-tip="${esc(p.path)}">${ic('folder')}<span class="clip">${esc(p.name)}</span></button><button class="icon" data-act="pmenu" aria-label="${esc(p.name)} menüsü" aria-haspopup="menu">${ic('dots')}</button></div>` +
-      cs.map(c => `<div class="item conv ${S.conv?.id === c.id ? 'on' : ''}" data-conv="${c.id}"><button data-act="open"><span class="clip">${esc(c.title)}</span>${live(c) ? `<span class="dot ${c.status === 'running' ? '' : 'wait'}"></span>` : ''}</button>${live(c) ? '' : `<button class="icon" data-act="rmconv" data-tip="Sohbeti sil" aria-label="Sohbeti sil">${ic('trash')}</button>`}</div>`).join('');
-  }).join('') || '<p class="small dim" style="padding:0 8px;margin:4px 0">Bir klasör ekleyin.</p>';
+    return `<div class="item proj" data-project="${p.id}"><button data-act="new" data-side="right" data-tip="${esc(p.path)}">${ic('folder')}<span class="clip">${esc(p.name)}</span></button><button class="icon" data-act="pmenu" aria-label="${esc(p.name)} ${L("menüsü")}" aria-haspopup="menu">${ic('dots')}</button></div>` +
+      cs.map(c => `<div class="item conv ${S.conv?.id === c.id ? 'on' : ''}" data-conv="${c.id}"><button data-act="open"><span class="clip">${esc(c.title)}</span>${live(c) ? `<span class="dot ${c.status === 'running' ? '' : 'wait'}"></span>` : ''}</button>${live(c) ? '' : `<button class="icon" data-act="rmconv" data-tip="${L("Sohbeti sil")}" aria-label="${L("Sohbeti sil")}">${ic('trash')}</button>`}</div>`).join('');
+  }).join('') || `<p class="small dim" style="padding:0 8px;margin:4px 0">${L("Bir klasör ekleyin.")}</p>`;
 }
 
 // ---- conversation ----
 const project = () => S.projects.find(p => p.id === (S.conv?.projectId ?? S.projectId));
 const plan = () => S.conv?.messages.findLast(m => m.plan);
-const logBtn = (id, name) => id ? `<button class="icon" data-act="log" data-agent="${esc(id)}" data-name="${esc(name)}" data-tip="Adımları göster" aria-label="${esc(name)}: adımları göster">${ic('list')}</button>` : '';
+const logBtn = (id, name) => id ? `<button class="icon" data-act="log" data-agent="${esc(id)}" data-name="${esc(name)}" data-tip="${L("Adımları göster")}" aria-label="${esc(name)}: ${L("adımları göster")}">${ic('list')}</button>` : '';
 const isOpen = (key, auto) => S.toggled.get(key) ?? auto;
-const byLine = (m, note) => `<div class="by">${mark(m.provider)}<b>${esc(m.name)}</b>${note ? `<span class="dim">${note}</span>` : ''}${logBtn(m.agentId, m.name)}</div>`;
+const supportedEfforts = (id, model) => {
+  const catalog = S.models[id]?.models ?? [];
+  const selected = catalog.find(m => m.id === model);
+  if (selected) return [...selected.efforts];
+  const levels = new Set(catalog.flatMap(m => m.efforts ?? []));
+  return levels.size ? [...levels] : ['low', 'medium', 'high'];
+};
+const effortNames = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra' };
+const effortLabel = e => effortNames[e] ?? e;
+const modelInfo = m => [m.model && mname(m.provider, m.model), effortLabel(m.effort)].filter(Boolean).join(' · ');
+const byLine = (m, note) => `<div class="by">${mark(m.provider)}<b>${esc(m.name)}</b><span class="modelInfo">${esc(modelInfo(m))}</span>${note ? `<span class="dim">${note}</span>` : ''}${logBtn(m.agentId, m.name)}</div>`;
 const stateIcon = s => `<span class="s" data-s="${esc(s)}" data-tip="${TASK[s] ?? esc(s)}" role="img" aria-label="${TASK[s] ?? esc(s)}">${s === 'running' ? '<span class="spin"></span>' : ic({ done: 'check', failed: 'x', asking: 'ask', waiting: 'clock', skipped: 'dash' }[s] ?? 'circle')}</span>`;
 
 function planHtml(m) {
   const p = m.plan, wait = S.conv.status === 'approval' && plan() === m && !p.approved;
-  return `<div class="plan">${byLine(m, 'planı hazırladı')}<h3>${esc(p.title)}</h3>${md(p.summary)}${p.decision ? `<p class="why">${esc(p.decision)}</p>` : ''}
+  return `<div class="plan">${byLine(m, L("planı hazırladı"))}<h3>${esc(p.title)}</h3>${md(p.summary)}${p.decision ? `<p class="why">${esc(p.decision)}</p>` : ''}
     <div class="tasks">${p.tasks.map(t => taskHtml(t, wait)).join('')}</div>
-    ${wait ? '<div class="acts"><button class="btn main" data-act="approve">Başlat</button><button class="btn" data-act="reject">Vazgeç</button><span class="small dim">Değişiklik için aşağıya yazın.</span></div>' : ''}</div>`;
+    ${wait ? `<div class="acts"><button class="btn main" data-act="approve">${L("Başlat")}</button><button class="btn" data-act="reject">${L("Vazgeç")}</button><span class="small dim">${L("Değişiklik için aşağıya yazın.")}</span></div>` : ''}</div>`;
 }
 function pickHtml(t) {
   const opt = (v, label, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(label)}</option>`, pinned = t.preferredProvider !== 'any' && t.pinned ? t.preferredProvider : null, p = pinned ?? t.expectedProvider;
   const on = S.accounts.filter(a => a.active && a.status === 'ready').map(a => a.provider), known = S.models[p]?.models ?? [];
-  const efforts = known.find(m => m.id === t.usedModel)?.efforts ?? [], levels = (efforts.length ? efforts : ['low', 'medium', 'high', 'xhigh', 'max']).filter(e => e !== 'ultra');
+  const levels = supportedEfforts(p, t.model || t.usedModel).filter(e => ['low', 'medium', 'high', 'xhigh', 'max'].includes(e));
   if (!levels.includes(t.effort)) levels.push(t.effort);
-  return `<div class="pick" data-task="${esc(t.id)}"><select data-k="provider" aria-label="Ajan">${opt('any', t.expectedProvider && !pinned ? pname(t.expectedProvider) + ' (otomatik)' : 'Otomatik', !pinned)}${[...new Set(on)].map(x => opt(x, pname(x), x === pinned)).join('')}</select>
-    <select data-k="model" aria-label="Model">${Object.entries(TIER).map(([k, l]) => opt('tier:' + k, p && tierModel(p, k) ? `${mname(p, tierModel(p, k))}, ${l.toLocaleLowerCase('tr')}` : l, !t.model && t.tier === k)).join('')}${pinned && known.length ? `<optgroup label="Tüm modeller">${known.map(m => opt('model:' + m.id, m.label, t.model === m.id)).join('')}</optgroup>` : ''}</select>
-    <select data-k="effort" aria-label="Efor">${levels.map(e => opt(e, (EFFORT[e] ?? e) + ' efor', e === t.effort)).join('')}</select></div>`;
+  return `<div class="pick" data-task="${esc(t.id)}"><select data-k="provider" aria-label="${L("Ajan")}">${opt('any', t.expectedProvider && !pinned ? pname(t.expectedProvider) + (" " + L("(otomatik)")) : L("Otomatik"), !pinned)}${[...new Set(on)].map(x => opt(x, pname(x), x === pinned)).join('')}</select>
+    <select data-k="model" aria-label="${L("Model")}">${Object.entries(TIER).map(([k, l]) => opt('tier:' + k, p && tierModel(p, k) ? `${mname(p, tierModel(p, k))}, ${l.toLocaleLowerCase(uiLocale)}` : l, !t.model && t.tier === k)).join('')}${pinned && known.length ? `<optgroup label="${L("Tüm modeller")}">${known.map(m => opt('model:' + m.id, m.label, t.model === m.id)).join('')}</optgroup>` : ''}</select>
+    <select data-k="effort" aria-label="${L("Efor")}">${levels.map(e => opt(e, effortLabel(e), e === t.effort)).join('')}</select></div>`;
 }
 function taskHtml(t, edit) {
   const by = t.provider ?? t.expectedProvider, line = (label, v) => v ? `<p><strong>${label}</strong> ${esc(v)}</p>` : '';
-  const meta = [by && pname(by), by && t.usedModel && mname(by, t.usedModel), EFFORT[t.effort] && EFFORT[t.effort].toLocaleLowerCase('tr') + ' efor'].filter(Boolean).join(', ');
+  const meta = [by && pname(by), by && t.usedModel && mname(by, t.usedModel), effortLabel(t.effort)].filter(Boolean).join(', ');
   return `<div class="task">${stateIcon(t.status)}<div><details data-key="${esc('t' + t.id)}" ${isOpen('t' + t.id) ? 'open' : ''}><summary><b>${esc(t.title)}</b>${edit ? '' : `<div class="meta">${esc(meta)}</div>`}</summary>
-    <div class="body"><p>${esc(t.result || t.instructions)}</p>${t.result ? line('Talimat:', t.instructions) : ''}${t.warning ? `<p class="warnt">${esc(t.warning)}</p>` : ''}${line('Model ve efor:', t.why)}${line('Ajan:', t.assignReason)}${line('Sonradan gelen:', (t.notes ?? []).join(' '))}
-    ${line('Dosyalar:', t.files.join(', '))}${line('Önce:', t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line('Kullanım:', tokens(t.usage)) : ''}</div></details>${edit ? pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
+    <div class="body"><p>${esc(t.result || t.instructions)}</p>${t.result ? line(L("Talimat:"), t.instructions) : ''}${t.warning ? `<p class="warnt">${esc(t.warning)}</p>` : ''}${line(L("Model ve efor:"), t.why)}${line(L("Ajan:"), t.assignReason)}${line(L("Sonradan gelen:"), (t.notes ?? []).join(' '))}
+    ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
 }
 function questionHtml(m) {
   const q = m.question, open = q.state === 'open';
-  if (q.choices) return `<div class="ask" data-msg="${m.id}">${byLine(m, (open ? 'soruyor' : 'sordu') + (q.taskTitle ? ': ' + esc(q.taskTitle) : ''))}${md(m.text)}
+  if (q.choices) return `<div class="ask" data-msg="${m.id}">${byLine(m, (open ? L("soruyor") : L("sordu")) + (q.taskTitle ? ': ' + esc(q.taskTitle) : ''))}${md(m.text)}
     ${open ? `<div class="acts">${q.choices.map((c, i) => `<button class="btn ${i ? '' : 'main'}" data-act="choose" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>`
-      : `<p class="why">${q.state === 'answered' ? 'Yanıtınız: ' + esc(q.choices.find(c => c.id === q.answer)?.label ?? q.answer) : 'Çalışma durduğu için yanıtlanmadı.'}</p>`}</div>`;
-  return `<div class="ask" data-msg="${m.id}">${byLine(m, (open ? 'soruyor' : 'sordu') + (q.taskTitle ? ': ' + esc(q.taskTitle) : ''))}${md(m.text)}
-    ${open ? `<div class="in"><textarea rows="1" data-draft="${m.id}" aria-label="Yanıtınız" placeholder="Yanıtınız"></textarea><button class="btn main" data-act="answer">Yanıtla</button></div><div class="acts" style="margin-top:8px"><button class="textlink" data-act="decide">Kararı ajana bırak</button></div>`
-      : `<p class="why">${q.state === 'answered' ? (q.answer ? 'Yanıtınız: ' + esc(q.answer) : 'Kararı ajana bıraktınız.') : 'Çalışma durduğu için yanıtlanmadı.'}</p>`}</div>`;
+      : `<p class="why">${q.state === 'answered' ? (L("Yanıtınız:") + " ") + esc(q.choices.find(c => c.id === q.answer)?.label ?? q.answer) : L("Çalışma durduğu için yanıtlanmadı.")}</p>`}</div>`;
+  return `<div class="ask" data-msg="${m.id}">${byLine(m, (open ? L("soruyor") : L("sordu")) + (q.taskTitle ? ': ' + esc(q.taskTitle) : ''))}${md(m.text)}
+    ${open ? `<div class="in"><textarea dir="auto" rows="1" data-draft="${m.id}" aria-label="${L("Yanıtınız")}" placeholder="${L("Yanıtınız")}"></textarea><button class="btn main" data-act="answer">${L("Yanıtla")}</button></div><div class="acts" style="margin-top:8px"><button class="textlink" data-act="decide">${L("Kararı ajana bırak")}</button></div>`
+      : `<p class="why">${q.state === 'answered' ? (q.answer ? (L("Yanıtınız:") + " ") + esc(q.answer) : L("Kararı ajana bıraktınız.")) : L("Çalışma durduğu için yanıtlanmadı.")}</p>`}</div>`;
 }
 function changesHtml(m) {
   const fs = m.changes.files, undone = fs.filter(f => f.undone).length, sum = k => fs.reduce((n, f) => n + (f[k] ?? 0), 0), off = busy() ? 'disabled' : '';
   const d = (a, r) => `${a ? `<span class="add">+${a}</span> ` : ''}${r ? `<span class="del">−${r}</span>` : ''}`;
-  return `<div class="changes" data-msg="${m.id}"><div class="head"><b>${fs.length} dosya değişti</b><span class="d small">${d(sum('added'), sum('removed'))}</span><span class="grow"></span>${undone < fs.length ? `<button class="quiet" data-act="undo" ${off}>${ic('undo')}Geri al</button>` : ''}${undone ? `<button class="quiet" data-act="redo" ${off}>${ic('redo')}Yeniden uygula</button>` : ''}</div>
-    ${fs.map((f, i) => `<div class="file ${f.undone ? 'undone' : ''}" data-i="${i}"><button class="name clip" data-act="diff">${esc(f.path)}</button><span class="small dim">${f.undone ? 'geri alındı' : { A: 'yeni', D: 'silindi' }[f.status] ?? ''}</span><span class="d">${d(f.added, f.removed)}</span><button class="icon" data-act="${f.undone ? 'redo' : 'undo'}" data-tip="${f.undone ? 'Yeniden uygula' : 'Bu dosyayı geri al'}" aria-label="${esc(f.path)}: ${f.undone ? 'yeniden uygula' : 'geri al'}" ${off}>${ic(f.undone ? 'redo' : 'undo')}</button></div>`).join('')}</div>`;
+  return `<div class="changes" data-msg="${m.id}"><div class="head"><b>${fs.length === 1 ? L("1 dosya değişti") : fs.length + " " + L("dosya değişti")}</b><span class="d small">${d(sum('added'), sum('removed'))}</span><span class="grow"></span>${undone < fs.length ? `<button class="quiet" data-act="undo" ${off}>${ic('undo')}${L("Geri al")}</button>` : ''}${undone ? `<button class="quiet" data-act="redo" ${off}>${ic('redo')}${L("Yeniden uygula")}</button>` : ''}</div>
+    ${fs.map((f, i) => `<div class="file ${f.undone ? 'undone' : ''}" data-i="${i}"><button class="name clip" dir="ltr" data-act="diff">${esc(f.path)}</button><span class="small dim">${f.undone ? L("geri alındı") : { A: L("yeni"), D: L("silindi") }[f.status] ?? ''}</span><span class="d">${d(f.added, f.removed)}</span><button class="icon" data-act="${f.undone ? 'redo' : 'undo'}" data-tip="${f.undone ? L("Yeniden uygula") : L("Bu dosyayı geri al")}" aria-label="${esc(f.path)}: ${f.undone ? L("yeniden uygula") : L("geri al")}" ${off}>${ic(f.undone ? 'redo' : 'undo')}</button></div>`).join('')}</div>`;
 }
 function debateHtml(ms, planned) {
-  const key = 'd' + ms[0].id, who = [...new Set(ms.map(m => m.provider))], rounds = Math.max(0, ...ms.map(m => parseInt(m.tags[0]) || 0)), last = ms.filter(m => /tur$/.test(m.tags[0] ?? '')).slice(-who.length);
-  const names = who.map(pname).join(' ve '), done = rounds && last.length && last.every(m => m.tags.includes('Uzlaştı'));
-  const text = who.length < 2 ? `${names} yaklaşımını yazdı` : !rounds ? `${names} yaklaşımlarını yazdı` : `${names} ${rounds} tur tartıştı${done ? ' ve uzlaştı' : ''}`;
+  const key = 'd' + ms[0].id, who = [...new Set(ms.map(m => m.provider))], rounds = Math.max(0, ...ms.map(m => parseInt(m.tags[0]) || 0)), last = ms.filter(m => /^\d/.test(m.tags[0] ?? '')).slice(-who.length);
+  const names = who.map(pname).join(" " + L("ve") + " "), done = rounds && last.length && last.every(m => m.tags.includes(L("Uzlaştı")));
+  const text = who.length < 2 ? `${names} ${L("yaklaşımını yazdı")}` : !rounds ? `${names} ${L("yaklaşımlarını yazdı")}` : `${names} ${rounds === 1 ? L("bir tur tartıştı") : L("{0} tur tartıştı", rounds)}${done ? (" " + L("ve uzlaştı")) : ''}`;
   return `<details class="debate" data-key="${key}" ${isOpen(key, !planned) ? 'open' : ''}><summary>${ic('chev')}${who.map(mark).join('')}<span>${esc(text)}</span></summary><div class="in">${ms.map(msgHtml).join('')}</div></details>`;
 }
-const NOTE = { 'Uzlaştı': 'uzlaştı', 'İtirazı var': 'itiraz etti', 'Düzeltme gerekiyor': 'düzeltme istedi', 'Açık sorunlar var': 'açık sorunlar var', 'Plan denetimi': 'planı denetledi' };
+const NOTE = { [L("Uzlaştı")]: L("uzlaştı"), [L("İtirazı var")]: L("itiraz etti"), [L("Düzeltme gerekiyor")]: L("düzeltme istedi"), [L("Açık sorunlar var")]: L("açık sorunlar var"), [L("Plan denetimi")]: L("planı denetledi") };
 function msgHtml(m) {
   if (m.author === 'user') return `<div class="user"><div>${esc(m.text)}</div></div>`;
   if (m.plan) return planHtml(m);
@@ -213,7 +237,7 @@ function msgHtml(m) {
   if (m.kind === 'notice') return `<div class="notice">${md(m.text)}</div>`;
   if (m.kind === 'error') return `<div class="error">${md(m.text)}</div>`;
   const us = Object.entries(m.usage ?? {}), sum = us.reduce((n, [, u]) => n + u.input + u.output, 0);
-  return `<div class="msg">${byLine(m, esc(m.tags.map(t => NOTE[t] ?? t).join(', ')))}${md(m.text)}${m.changes ? changesHtml(m) : ''}${sum ? `<span class="usage" tabindex="0" data-tip="${esc(us.map(([p, u]) => pname(p) + ': ' + tokens(u)).join('\n'))}">${num(sum)} token kullanıldı</span>` : ''}</div>`;
+  return `<div class="msg">${byLine(m, esc(m.tags.map(t => NOTE[t] ?? t).join(', ')))}${md(m.text)}${m.changes ? changesHtml(m) : ''}${sum ? `<span class="usage" tabindex="0" data-tip="${esc(us.map(([p, u]) => pname(p) + ': ' + tokens(u)).join('\n'))}">${num(sum)} ${L("token kullanıldı")}</span>` : ''}</div>`;
 }
 function drawLog(stick) {
   const log = $('log'), box = $('msgs');
@@ -241,24 +265,31 @@ function drawLog(stick) {
 }
 function drawHello() {
   const acc = S.accounts.some(a => a.status === 'ready'), p = project();
-  $('hello').innerHTML = !acc ? `<h2>Önce bir hesap bağlayın</h2><p>Giriş, aracın kendi sayfasında tarayıcınızda yapılır.</p><div class="choices">${S.providers.map(providerChoice).join('')}</div>`
-    : !p ? `<h2>Bir proje klasörü seçin</h2><p>Ajanlar yalnızca bu klasörde çalışır.</p><div class="acts" style="justify-content:center"><button class="btn main" data-act="folder">Klasör seç</button></div>`
-      : `<h2>Ne yapalım?</h2>`;
+  $('hello').innerHTML = !acc ? `<h2>${L("Önce bir hesap bağlayın")}</h2><p>${L("Giriş, aracın kendi sayfasında tarayıcınızda yapılır.")}</p><div class="choices">${S.providers.map(providerChoice).join('')}</div>`
+    : !p ? `<h2>${L("Bir proje klasörü seçin")}</h2><p>${L("Ajanlar yalnızca bu klasörde çalışır.")}</p><div class="acts" style="justify-content:center"><button class="btn main" data-act="folder">${L("Klasör seç")}</button></div>`
+      : `<h2>${L("Ne yapalım?")}</h2>`;
   document.body.classList.toggle('setup', !acc || !p);
 }
 function drawTop() {
   const p = project(), st = S.conv?.status, on = busy();
+  $('officeBtn').hidden = !S.hasOffice;
+  $('officeBtn').innerHTML = ic('office') + (S.office ? L("Sohbet") : L("Ofis"));
+  $('effortBtn').hidden = on || !S.accounts.some(a => a.active && a.status === 'ready');
+  const efforts = [...new Set(S.accounts.filter(a => a.active && a.status === 'ready').map(a => S.settings.leadEffort?.[a.provider] || ''))];
+  $('effortBtn').innerHTML = esc(efforts.length === 1 && efforts[0] ? effortLabel(efforts[0]) : L("Efor")) + ic('down');
+  if (S.office) showAgent();
   document.body.classList.toggle('fresh', !S.conv); if (S.conv) document.body.classList.remove('setup');
   $('title').textContent = S.conv?.title ?? '';
   $('stop').hidden = !on || st === 'approval'; $('mode').hidden = on; $('resume').hidden = st !== 'interrupted'; $('folder').hidden = !p;
   $('folder').innerHTML = ic('folder') + `<span class="clip">${esc(p?.name)}</span>`; $('folder').dataset.tip = p?.path ?? '';
   $('mode').innerHTML = ic(S.mode === 'team' ? 'team' : 'bolt') + MODE[S.mode][0] + ic('down');
   $('send').disabled = !p || !$('input').value.trim();
-  const r = [...S.runs.values()].at(-1), asks = S.conv?.messages.filter(m => m.question?.state === 'open').length ?? 0;
-  const act = [...S.agents.values()].filter(a => ['thinking', 'debating', 'coding', 'reviewing'].includes(a.state)).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
+  const activeRun = S.conversations.find(c => c.id === S.conv?.id)?.run;
+  const r = S.runs.get(activeRun), asks = S.conv?.messages.filter(m => m.question?.state === 'open').length ?? 0;
+  const act = [...S.agents.values()].filter(a => a.runId === activeRun && ['thinking', 'debating', 'coding', 'reviewing'].includes(a.state)).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
   $('live').hidden = !on || st === 'approval' || (st === 'question' && !act);
-  if (!$('live').hidden) $('live').innerHTML = `<span class="spin"></span><span class="clip">${esc(r?.text ?? 'Çalışıyor')}${act?.text && act.text !== r?.text ? ` <span class="dim">${esc(' · ' + act.name + ': ' + act.text)}</span>` : ''}</span>`;
-  $('input').placeholder = on && asks === 1 && !plan()?.plan.approved ? 'Ajanın sorusunu yanıtlayın' : st === 'approval' ? 'Planda ne değişsin?' : on ? 'Çalışan ekibe mesaj yazın' : S.conv ? 'Yanıtlayın ya da yeni bir iş verin' : 'Ne yapılmasını istediğinizi yazın';
+  if (!$('live').hidden) $('live').innerHTML = `<span class="spin"></span><span class="clip">${esc(r?.text ?? L("Çalışıyor"))}${act?.text && act.text !== r?.text ? ` <span class="dim">${esc(' · ' + [act.name, modelInfo(act)].filter(Boolean).join(' · ') + ': ' + act.text)}</span>` : ''}</span>`;
+  $('input').placeholder = on && asks === 1 && !plan()?.plan.approved ? L("Ajanın sorusunu yanıtlayın") : st === 'approval' ? L("Planda ne değişsin?") : on ? L("Çalışan ekibe mesaj yazın") : S.conv ? L("Yanıtlayın ya da yeni bir iş verin") : L("Ne yapılmasını istediğinizi yazın");
   drawPanel();
 }
 function draw() { drawProjects(); drawAccounts(); drawLog(); drawTop(); }
@@ -269,12 +300,13 @@ function fresh(pid) { S.conv = null; if (pid) S.projectId = pid; draw(); $('inpu
 function onUi(e) {
   const m = JSON.parse(e.data);
   if (m.type === 'hello') return load();
-  if (m.type === 'accounts') { S.accounts = m.accounts; drawAccounts(); if (!S.conv) { drawLog(); drawTop(); } }
-  if (m.type === 'settings') S.settings = m.settings;
-  if (m.type === 'models') { S.models[m.provider] = m.catalog; drawLog(); }
+  if (m.type === 'accounts') { S.accounts = m.accounts; drawAccounts(); if (!S.conv) drawLog(); drawTop(); }
+  if (m.type === 'settings') { S.settings = m.settings; drawTop(); }
+  if (m.type === 'models') { S.models[m.provider] = m.catalog; drawLog(); drawTop(); }
   if (m.type === 'toast') toast(m.text);
   if (m.type === 'connections') { S.connections = m.connections; if (dlg.open && S.section === 'connections') settingsDialog('connections'); }
   if (m.type === 'schedules') { S.schedules = m.schedules; drawPanel(); }
+  if (m.type === 'log' && S.office && S.focusAgent === m.agentId) addActivity([m.entry]);
   if (m.type === 'log' && S.log === m.agentId && dlg.open) appendLog([m.entry]);
   if (m.type === 'projects') { S.projects = m.projects; if (S.conv && !project()) S.conv = null; draw(); }
   if (m.type === 'conversation' && !S.conversations.some(c => c.id === m.conversation.id)) { S.conversations.push(m.conversation); drawProjects(); }
@@ -297,16 +329,36 @@ function onActivity(e) {
   const m = JSON.parse(e.data);
   if (m.type === 'hello') { S.agents.clear(); S.runs.clear(); }
   if (m.type === 'agent') S.agents.set(m.agentId, m);
-  if (m.type === 'agent.removed') S.agents.delete(m.agentId);
+  if (m.type === 'agent.removed') {
+    if (S.focusAgent === m.agentId && S.office) {
+      const agent = S.agents.get(m.agentId);
+      if (agent) { agent.state = 'offline'; agent.text = ''; showAgent(); }
+    }
+    S.agents.delete(m.agentId);
+  }
   if (m.type === 'run') { S.runs.delete(m.runId); S.runs.set(m.runId, m); }
+  if (S.office && S.focusAgent) showAgent();
   if (!panelQueued) { panelQueued = true; setTimeout(() => { panelQueued = false; drawTop(); }, 120); }
 }
 async function load() {
   const s = await api('GET', '/api/state');
   Object.assign(S, { accounts: s.accounts, projects: s.projects, conversations: s.conversations, providers: s.providers, settings: s.settings, models: s.models, hasOffice: s.hasOffice, connections: s.connections, schedules: s.schedules });
   document.title = 'Multi-Agent Orchestrator' + (s.demo ? ' (demo)' : '');
+  const restore = JSON.parse(sessionStorage.getItem('languageSwitch') || 'null');
+  if (restore) {
+    sessionStorage.removeItem('languageSwitch');
+    S.projectId = restore.projectId;
+  }
   S.projectId ??= S.projects.at(-1)?.id;
-  if (S.conv) await openConv(S.conv.id).catch(() => { S.conv = null; draw(); }); else draw();
+  const activeId = restore?.id ?? S.conv?.id;
+  if (activeId) await openConv(activeId).catch(() => { S.conv = null; draw(); }); else draw();
+  if (restore) {
+    $('input').value = restore.input;
+    $('input').dispatchEvent(new Event('input'));
+    const drafts = new Map(restore.drafts);
+    for (const t of document.querySelectorAll('textarea[data-draft]')) t.value = drafts.get(t.dataset.draft) ?? '';
+    settingsDialog();
+  }
 }
 function connect() {
   const es = new EventSource('/api/stream'), on = fn => e => { try { Promise.resolve(fn(e)).catch(x => toast(x.message)); } catch (x) { toast(x.message); } };
@@ -315,7 +367,7 @@ function connect() {
 }
 
 // ---- dialogs ----
-const dlg = $('dlg'), closeBtn = `<button class="icon" data-act="close" aria-label="Kapat">${ic('x')}</button>`;
+const dlg = $('dlg'), closeBtn = `<button class="icon" data-act="close" aria-label="${L("Kapat")}">${ic('x')}</button>`;
 function dialog(html, handlers, cls) {
   S.log = null; S.login = null; S.section = null;
   dlg.className = cls ?? ''; dlg.onchange = null;
@@ -325,19 +377,19 @@ function dialog(html, handlers, cls) {
 }
 dlg.addEventListener('close', () => { S.log = null; S.login = null; S.section = null; });
 function confirmDialog(title, text, label, fn) {
-  dialog(`<header><h2>${esc(title)}</h2></header><p class="dim">${esc(text)}</p><div class="acts"><button class="btn" data-act="close">Vazgeç</button><button class="btn bad" data-act="ok">${esc(label)}</button></div>`, { async ok() { dlg.close(); await fn(); } });
+  dialog(`<header><h2>${esc(title)}</h2></header><p class="dim">${esc(text)}</p><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn bad" data-act="ok">${esc(label)}</button></div>`, { async ok() { dlg.close(); await fn(); } });
 }
 function renameAccount(a) {
   const save = async () => { await api('PATCH', '/api/accounts/' + a.id, { label: $('accLabel').value }); dlg.close(); };
-  dialog(`<header><h2>Hesabı adlandır</h2></header><input type="text" id="accLabel" maxlength="40" value="${esc(a.label)}" aria-label="Ad"><div class="acts"><button class="btn" data-act="close">Vazgeç</button><button class="btn main" data-act="save">Kaydet</button></div>`, { save });
+  dialog(`<header><h2>${L("Hesabı adlandır")}</h2></header><input dir="auto" type="text" id="accLabel" maxlength="40" value="${esc(a.label)}" aria-label="${L("Ad")}"><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn main" data-act="save">${L("Kaydet")}</button></div>`, { save });
   $('accLabel').select(); $('accLabel').onkeydown = e => { if (e.key === 'Enter') run(save)(); };
 }
 
 // Signing in: the CLI opens the browser and waits there; this dialog only follows the account's state.
 const providerChoice = p => p.installed ? `<button class="choice" data-act="provider" data-id="${p.id}">${mark(p.id)}<span>${esc(p.name)}</span>${ic('chev')}</button>`
-  : `<a class="choice" style="color:inherit;text-decoration:none" href="${esc(p.installUrl)}" target="_blank" rel="noopener">${mark(p.id)}<span>${esc(p.name)}</span><span class="sub">Bu bilgisayarda kurulu değil</span>${ic('open')}</a>`;
+  : `<a class="choice" style="color:inherit;text-decoration:none" href="${esc(p.installUrl)}" target="_blank" rel="noopener">${mark(p.id)}<span>${esc(p.name)}</span><span class="sub">${L("Bu bilgisayarda kurulu değil")}</span>${ic('open')}</a>`;
 function addAccount(anchor) {
-  openMenu(anchor, () => S.providers.map(p => ({ mark: p.id, label: p.name, sub: p.installed ? '' : 'Kurulu değil, kurulum sayfasını açar', act: () => p.installed ? addProvider(p.id) : void window.open(p.installUrl, '_blank', 'noopener') })), 'up');
+  openMenu(anchor, () => S.providers.map(p => ({ mark: p.id, label: p.name, sub: p.installed ? '' : L("Kurulu değil, kurulum sayfasını açar"), act: () => p.installed ? addProvider(p.id) : void window.open(p.installUrl, '_blank', 'noopener') })), 'up');
 }
 async function addProvider(provider) {
   const p = S.providers.find(x => x.id === provider), create = async existing => {
@@ -345,15 +397,15 @@ async function addProvider(provider) {
     if (!existing) loginDialog(id); else dlg.close();
   };
   if (S.accounts.some(a => a.provider === provider && !a.home)) return create(false);
-  dialog(`<header><h2>${esc(p.name)} hesabı ekle</h2>${closeBtn}</header>
-    <button class="choice" data-act="existing">${ic('user')}<span>Bu bilgisayardaki oturumu kullan</span><span class="sub">Zaten giriş yapılmışsa hemen eklenir</span></button>
-    <button class="choice" data-act="login">${ic('login')}<span>Başka bir hesapla giriş yap</span><span class="sub">Tarayıcıda ${esc(p.name)} giriş sayfası açılır</span></button>`, { existing: () => create(true), login: () => create(false) });
+  dialog(`<header><h2>${esc(L("{0} hesabı ekle", p.name))}</h2>${closeBtn}</header>
+    <button class="choice" data-act="existing">${ic('user')}<span>${L("Bu bilgisayardaki oturumu kullan")}</span><span class="sub">${L("Zaten giriş yapılmışsa hemen eklenir")}</span></button>
+    <button class="choice" data-act="login">${ic('login')}<span>${L("Başka bir hesapla giriş yap")}</span><span class="sub">${esc(L("Tarayıcıda {0} giriş sayfası açılır", p.name))}</span></button>`, { existing: () => create(true), login: () => create(false) });
 }
 async function startLogin(id) { await api('POST', `/api/accounts/${id}/login`); loginDialog(id); }
 function loginDialog(id) {
   dialog('<div class="login"></div>', {
     async cancel() { dlg.close(); await api('POST', `/api/accounts/${id}/cancel-login`); },
-    async reopen() { await api('POST', `/api/accounts/${id}/restart-login`); toast('Giriş sayfası tarayıcıda yeniden açılıyor.'); },
+    async reopen() { await api('POST', `/api/accounts/${id}/restart-login`); toast(L("Giriş sayfası tarayıcıda yeniden açılıyor.")); },
     async retry() { await api('POST', `/api/accounts/${id}/login`); },
   });
   S.login = id; S.loginDrawn = null; drawLogin();
@@ -362,52 +414,53 @@ function drawLogin() {
   if (!S.login || !dlg.open) return;
   const a = S.accounts.find(x => x.id === S.login), box = dlg.querySelector('.login'); if (!box) return;
   if (!a) { if (S.loginDrawn) dlg.close(); return; }
-  const key = a.status + a.error + a.email; if (S.loginDrawn === key) return; S.loginDrawn = key;
+  const key = a.status + a.error + a.email + a.loginFailed; if (S.loginDrawn === key) return; S.loginDrawn = key;
   const p = S.providers.find(x => x.id === a.provider);
-  box.innerHTML = a.status === 'ready' && !a.error?.startsWith('Giriş') ? `<div class="big" style="color:var(--good)">${ic('check')}</div><h2>Hesap bağlandı</h2><p class="dim">${esc(a.email ?? a.label)}</p>${a.error ? `<p class="warnt small">${esc(a.error)}</p>` : ''}<div class="acts"><button class="btn main" data-act="close">Tamam</button></div>`
-    : a.status === 'login' || a.status === 'new' ? `<div class="big" data-p="${esc(a.provider)}"><span class="spin"></span></div><h2>${p.console ? 'Açılan pencerede girişi tamamlayın' : 'Tarayıcıda girişi tamamlayın'}</h2><p class="dim">${p.console ? `${esc(p.name)} girişi kendi penceresinde soruyor.` : `${esc(p.name)} giriş sayfası açıldı. İşiniz bitince burası kendiliğinden güncellenir. Farklı bir hesap ekliyorsanız tarayıcıda önce o hesaba geçin.`}</p><div class="acts"><button class="btn" data-act="cancel">Vazgeç</button><button class="btn" data-act="reopen">Sayfayı yeniden aç</button></div>`
-      : `<div class="big" style="color:var(--bad)">${ic('x')}</div><h2>Giriş tamamlanmadı</h2><p class="dim">${esc((a.error ?? '').replace(/^Giriş tamamlanmadı\.\s*/, ''))}${a.status === 'ready' ? ' Önceki oturum açık kaldı.' : ''}</p><div class="acts"><button class="btn" data-act="close">Kapat</button><button class="btn main" data-act="retry">Yeniden dene</button></div>`;
+  box.innerHTML = a.status === 'ready' && !a.loginFailed ? `<div class="big" style="color:var(--good)">${ic('check')}</div><h2>${L("Hesap bağlandı")}</h2><p class="dim">${esc(a.email ?? a.label)}</p>${a.error ? `<p class="warnt small">${esc(a.error)}</p>` : ''}<div class="acts"><button class="btn main" data-act="close">${L("Tamam")}</button></div>`
+    : a.status === 'login' || a.status === 'new' ? `<div class="big" data-p="${esc(a.provider)}"><span class="spin"></span></div><h2>${p.console ? L("Açılan pencerede girişi tamamlayın") : L("Tarayıcıda girişi tamamlayın")}</h2><p class="dim">${p.console ? `${esc(p.name)} ${L("girişi kendi penceresinde soruyor.")}` : `${esc(p.name)} ${L("giriş sayfası açıldı. İşiniz bitince burası kendiliğinden güncellenir. Farklı bir hesap ekliyorsanız tarayıcıda önce o hesaba geçin.")}`}</p><div class="acts"><button class="btn" data-act="cancel">${L("Vazgeç")}</button><button class="btn" data-act="reopen">${L("Sayfayı yeniden aç")}</button></div>`
+      : `<div class="big" style="color:var(--bad)">${ic('x')}</div><h2>${L("Giriş tamamlanmadı")}</h2><p class="dim">${esc((a.error ?? '').replace(L("Giriş tamamlanmadı."), '').trim())}${a.status === 'ready' ? (" " + L("Önceki oturum açık kaldı.")) : ''}</p><div class="acts"><button class="btn" data-act="close">${L("Kapat")}</button><button class="btn main" data-act="retry">${L("Yeniden dene")}</button></div>`;
 }
 
-const SECTIONS = { general: 'Genel', connections: 'Bağlantılar', models: 'Modeller', team: 'Ekip çalışması' };
-const SOURCE = { claude: 'Claude Code ayarından', desktop: 'Claude uygulamasından', codex: 'Codex ayarından', custom: 'Sizin eklediğiniz', agent: 'Ajanların yazdığı' };
+const SECTIONS = { general: L("Genel"), connections: L("Bağlantılar"), models: L("Modeller"), team: L("Ekip çalışması") };
+const SOURCE = { claude: L("Claude Code ayarından"), desktop: L("Claude uygulamasından"), codex: L("Codex ayarından"), custom: L("Sizin eklediğiniz"), agent: L("Ajanların yazdığı") };
 const ADVISED = { debateRounds: 2, reviewRounds: 1, maxParallel: 3, maxPerProvider: 2 };
 function settingsDialog(tab = 'general') {
   const s = S.settings, here = S.providers.filter(p => p.installed);
   const line = (t, sub, control) => `<div class="set1"><div>${esc(t)}${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div>${control}</div>`;
   const sw = (k, t) => `<input type="checkbox" class="switch" role="switch" data-k="${k}" aria-label="${esc(t)}" ${s[k] ? 'checked' : ''}>`;
   const sel = (k, t, opts, cur) => `<select data-k="${esc(k)}" aria-label="${esc(t)}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(v) === String(cur ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
-  const level = (k, t, sub, names) => line(t, sub, sel(k, t, names.map((n, i) => [i, n + (i === ADVISED[k] ? ' (önerilen)' : '')]).filter(Boolean), s[k]));
+  const level = (k, t, sub, names) => line(t, sub, sel(k, t, names.map((n, i) => [i, n + (i === ADVISED[k] ? (" " + L("(önerilen)")) : '')]).filter(Boolean), s[k]));
   const models = p => { const c = S.models[p.id], own = [...Object.entries(s.tierModel).filter(([k]) => k.startsWith(p.id + ':')).map(([, v]) => v), s.leadModel[p.id]].filter(Boolean); return [...new Set([...(c?.models.map(m => m.id) ?? []), ...own])].map(id => [id, mname(p.id, id)]); };
   const body = {
-    general: () => line('Görünüm', '', `<select id="themeSel" aria-label="Görünüm">${[['', 'Windows ile aynı'], ['light', 'Açık'], ['dark', 'Koyu']].map(([v, l]) => `<option value="${v}" ${pref('theme') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`) +
-      line('Planı önce bana göster', 'Kapalıysa ajanlar planı onayınızı beklemeden uygular.', sw('approvePlan', 'Planı önce bana göster')) +
-      line('Komut çalıştırma', 'Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler.', sel('permission', 'Komut çalıştırma', [['auto', 'Otomatik'], ['edits', 'Sınırlı']], s.permission)) +
-      line('Codex internete erişebilsin', 'Paket kurması gereken işlerde açın.', sw('codexNetwork', 'Codex internete erişebilsin')),
-    connections: () => `<p class="small dim" style="margin:6px 0 4px">Açtığınız bağlantıları (MCP) Claude Code ve Codex, bütün hesaplarda birlikte kullanır.</p>` +
+    general: () => line(L("Dil"), '', sel('language', L("Dil"), [['', L("Windows ile aynı")], ...Object.entries(languages)], s.language || '')) +
+      line(L("Görünüm"), '', `<select id="themeSel" aria-label="${L("Görünüm")}">${[['', L("Windows ile aynı")], ['light', L("Açık")], ['dark', L("Koyu")]].map(([v, l]) => `<option value="${v}" ${pref('theme') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`) +
+      line(L("Planı önce bana göster"), L("Kapalıysa ajanlar planı onayınızı beklemeden uygular."), sw('approvePlan', L("Planı önce bana göster"))) +
+      line(L("Komut çalıştırma"), L("Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler."), sel('permission', L("Komut çalıştırma"), [['auto', L("Otomatik")], ['edits', L("Sınırlı")]], s.permission)) +
+      line(L("Codex internete erişebilsin"), L("Paket kurması gereken işlerde açın."), sw('codexNetwork', L("Codex internete erişebilsin"))),
+    connections: () => `<p class="small dim" style="margin:6px 0 4px">${L("Açtığınız bağlantıları (MCP) Claude Code ve Codex, bütün hesaplarda birlikte kullanır.")}</p>` +
       S.connections.map(c => {
-        const state = c.state === 'error' ? `<span class="err">${esc(c.error)}</span>` : esc([SOURCE[c.source], c.state === 'ready' ? `${c.tools} araç` : c.state === 'starting' ? 'başlatılıyor' : c.detail].filter(Boolean).join(', '));
-        return `<div class="set1 conn" data-id="${esc(c.id)}"><div><span>${esc(c.name)}</span><div class="sub">${state}</div>${c.enabled && c.state !== 'error' ? `<select data-trust aria-label="${esc(c.name)}, izin"><option value="">Değişiklikten önce sorsun</option><option value="1" ${c.trusted ? 'selected' : ''}>Sormadan kullansın</option></select>` : ''}</div>
-          ${['custom', 'agent'].includes(c.source) ? `<button class="icon" data-act="delConn" data-tip="Kaldır" aria-label="${esc(c.name)}: kaldır">${ic('trash')}</button>` : ''}<input type="checkbox" class="switch" role="switch" data-conn aria-label="${esc(c.name)}" ${c.enabled ? 'checked' : ''}></div>`;
-      }).join('') + (S.connections.length ? '' : '<p class="dim" style="margin:18px 0">Bu bilgisayarda kurulu bağlantı bulunamadı.</p>') +
-      `<div class="acts" style="justify-content:flex-start"><button class="btn" data-act="addConn">Bağlantı ekle</button><button class="btn" data-act="scanConn">Yeniden tara</button></div>`,
-    models: () => `<p class="small dim" style="margin:6px 0 0">Plan her görev için bir seviye seçer. Seviyelerin hangi modeli kullanacağını buradan değiştirebilirsiniz.</p>` + here.map(p => `<h3>${mark(p.id)}${esc(p.name)}</h3>` +
-      Object.entries(TIER).map(([k, l]) => line(l, '', sel(`tierModel.${p.id}:${k}`, `${p.name}, ${l}`, [['', 'Otomatik' + (S.models[p.id]?.tiers[k] ? ` (${mname(p.id, S.models[p.id].tiers[k])})` : '')], ...models(p)], s.tierModel[p.id + ':' + k]))).join('') +
-      line('Tartışma ve denetim', '', sel(`leadModel.${p.id}`, `${p.name}, tartışma modeli`, [['', 'Aracın varsayılanı'], ...models(p)], s.leadModel[p.id])) +
-      line('Tartışma eforu', '', sel(`leadEffort.${p.id}`, `${p.name}, tartışma eforu`, [['', 'Aracın varsayılanı'], ...['low', 'medium', 'high', 'xhigh', 'max'].map(e => [e, EFFORT[e]])], s.leadEffort[p.id]))).join(''),
-    team: () => level('debateRounds', 'Plan öncesi tartışma', 'Ajanlar plandan önce birbirinin fikrini eleştirir. Anlaşırlarsa erken biter.', ['Tartışmasınlar', ...[1, 2, 3, 4, 5].map(n => `En çok ${n} tur`)]) +
-      level('reviewRounds', 'Biten işi denetleme', 'Bir ajan sonucu denetler, sorun bulursa düzelttirir. Her düzeltme biraz daha kota harcar.', ['Denetlemesinler', ...[1, 2, 3].map(n => `En çok ${n} düzeltme`)]) +
-      level('maxParallel', 'Aynı anda çalışan ajan', 'Çok ajan işi hızlandırır, kotayı da daha çabuk bitirir.', [, ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => `En çok ${n} ajan`)]) +
-      level('maxPerProvider', 'Aynı araçtan çalışan ajan', 'Yukarıdaki sayının içinde, örneğin en çok kaç Claude Code çalışsın.', [, ...[1, 2, 3, 4, 5, 6].map(n => `En çok ${n} ajan`)]) +
-      (Object.keys(ADVISED).some(k => s[k] !== ADVISED[k]) ? '<div class="acts" style="justify-content:flex-start;margin-top:14px"><button class="textlink" data-act="advised">Önerilen ayarlara dön</button></div>' : '') +
-      S.providers.filter(p => !p.installed || s.cliPath[p.id]).map(p => line(p.name, p.installed ? 'Seçtiğiniz program kullanılıyor.' : 'Bu bilgisayarda bulunamadı.', p.installed ? `<button class="btn" data-act="unpick" data-id="${p.id}">Seçimi kaldır</button>`
-        : `<div class="row"><a class="btn" href="${esc(p.installUrl)}" target="_blank" rel="noopener">Kur</a><button class="btn" data-act="pick" data-id="${p.id}">Dosyayı seç</button></div>`)).join(''),
+        const state = c.state === 'error' ? `<span class="err">${esc(c.error)}</span>` : esc([SOURCE[c.source], c.state === 'ready' ? `${c.tools} ${L("araç")}` : c.state === 'starting' ? L("başlatılıyor") : c.detail].filter(Boolean).join(', '));
+        return `<div class="set1 conn" data-id="${esc(c.id)}"><div><span>${esc(c.name)}</span><div class="sub">${state}</div>${c.enabled && c.state !== 'error' ? `<select data-trust aria-label="${esc(c.name)}, ${L("izin")}"><option value="">${L("Değişiklikten önce sorsun")}</option><option value="1" ${c.trusted ? 'selected' : ''}>${L("Sormadan kullansın")}</option></select>` : ''}</div>
+          ${['custom', 'agent'].includes(c.source) ? `<button class="icon" data-act="delConn" data-tip="${L("Kaldır")}" aria-label="${esc(c.name)}: ${L("Kaldır")}">${ic('trash')}</button>` : ''}<input type="checkbox" class="switch" role="switch" data-conn aria-label="${esc(c.name)}" ${c.enabled ? 'checked' : ''}></div>`;
+      }).join('') + (S.connections.length ? '' : `<p class="dim" style="margin:18px 0">${L("Bu bilgisayarda kurulu bağlantı bulunamadı.")}</p>`) +
+      `<div class="acts" style="justify-content:flex-start"><button class="btn" data-act="addConn">${L("Bağlantı ekle")}</button><button class="btn" data-act="scanConn">${L("Yeniden tara")}</button></div>`,
+    models: () => `<p class="small dim" style="margin:6px 0 0">${L("Plan her görev için bir seviye seçer. Seviyelerin hangi modeli kullanacağını buradan değiştirebilirsiniz.")}</p>` + here.map(p => `<h3>${mark(p.id)}${esc(p.name)}</h3>` +
+      Object.entries(TIER).map(([k, l]) => line(l, '', sel(`tierModel.${p.id}:${k}`, `${p.name}, ${l}`, [['', L("Otomatik") + (S.models[p.id]?.tiers[k] ? ` (${mname(p.id, S.models[p.id].tiers[k])})` : '')], ...models(p)], s.tierModel[p.id + ':' + k]))).join('') +
+      line(L("Tartışma ve denetim"), '', sel(`leadModel.${p.id}`, `${p.name}${L(", tartışma modeli")}`, [['', L("Aracın varsayılanı")], ...models(p)], s.leadModel[p.id])) +
+      line(L("Tartışma eforu"), '', sel(`leadEffort.${p.id}`, `${p.name}${L(", tartışma eforu")}`, [['', L("Aracın varsayılanı")], ...supportedEfforts(p.id, s.leadModel[p.id]).map(e => [e, effortLabel(e)])], s.leadEffort[p.id]))).join(''),
+    team: () => level('debateRounds', L("Plan öncesi tartışma"), L("Ajanlar plandan önce birbirinin fikrini eleştirir. Anlaşırlarsa erken biter."), [L("Tartışmasınlar"), ...[1, 2, 3, 4, 5].map(n => `${L("En çok")} ${n} ${L("tur")}`)]) +
+      level('reviewRounds', L("Biten işi denetleme"), L("Bir ajan sonucu denetler, sorun bulursa düzelttirir. Her düzeltme biraz daha kota harcar."), [L("Denetlemesinler"), ...[1, 2, 3].map(n => `${L("En çok")} ${n} ${L("düzeltme")}`)]) +
+      level('maxParallel', L("Aynı anda çalışan ajan"), L("Çok ajan işi hızlandırır, kotayı da daha çabuk bitirir."), [, ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => `${L("En çok")} ${n} ${L("ajan")}`)]) +
+      level('maxPerProvider', L("Aynı araçtan çalışan ajan"), L("Yukarıdaki sayının içinde, örneğin en çok kaç Claude Code çalışsın."), [, ...[1, 2, 3, 4, 5, 6].map(n => `${L("En çok")} ${n} ${L("ajan")}`)]) +
+      (Object.keys(ADVISED).some(k => s[k] !== ADVISED[k]) ? `<div class="acts" style="justify-content:flex-start;margin-top:14px"><button class="textlink" data-act="advised">${L("Önerilen ayarlara dön")}</button></div>` : '') +
+      S.providers.filter(p => !p.installed || s.cliPath[p.id]).map(p => line(p.name, p.installed ? L("Seçtiğiniz program kullanılıyor.") : L("Bu bilgisayarda bulunamadı."), p.installed ? `<button class="btn" data-act="unpick" data-id="${p.id}">${L("Seçimi kaldır")}</button>`
+        : `<div class="row"><a class="btn" href="${esc(p.installUrl)}" target="_blank" rel="noopener">${L("Kur")}</a><button class="btn" data-act="pick" data-id="${p.id}">${L("Dosyayı seç")}</button></div>`)).join(''),
   };
-  dialog(`<div class="setnav" role="tablist"><h2>Ayarlar</h2>${Object.entries(SECTIONS).map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div><div class="setbody"><header><h2>${SECTIONS[tab]}</h2>${closeBtn}</header>${body[tab]()}</div>`, {
+  dialog(`<div class="setnav" role="tablist"><h2>${L("Ayarlar")}</h2>${Object.entries(SECTIONS).map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</div><div class="setbody"><header><h2>${SECTIONS[tab]}</h2>${closeBtn}</header>${body[tab]()}</div>`, {
     tab: b => settingsDialog(b.dataset.k),
     addConn: () => connectionDialog(),
     async scanConn() { await api('POST', '/api/connections/refresh'); },
-    delConn: b => { const c = S.connections.find(c => c.id === b.closest('.conn').dataset.id); confirmDialog(`${c.name} kaldırılsın mı?`, 'Ajanlar bu bağlantıyı artık kullanamaz.', 'Kaldır', async () => { await api('DELETE', '/api/connections/' + encodeURIComponent(c.id)); settingsDialog('connections'); }); },
+    delConn: b => { const c = S.connections.find(c => c.id === b.closest('.conn').dataset.id); confirmDialog(L("{0} kaldırılsın mı?", c.name), L("Ajanlar bu bağlantıyı artık kullanamaz."), L("Kaldır"), async () => { await api('DELETE', '/api/connections/' + encodeURIComponent(c.id)); settingsDialog('connections'); }); },
     async advised() { await api('PUT', '/api/settings', { ...S.settings, ...ADVISED }); await load(); settingsDialog('team'); },
     async pick(b) { await api('POST', `/api/providers/${b.dataset.id}/pick`); await load(); settingsDialog('team'); },
     async unpick(b) { const n = structuredClone(S.settings); delete n.cliPath[b.dataset.id]; await api('PUT', '/api/settings', n); await load(); settingsDialog('team'); },
@@ -421,12 +474,18 @@ function settingsDialog(tab = 'general') {
     const [k, sub] = e.target.dataset.k.split(/\.(.*)/s), n = structuredClone(S.settings), v = e.target.type === 'checkbox' ? e.target.checked : e.target.value.trim();
     if (sub === undefined) n[k] = typeof n[k] === 'number' ? +v : v; else if (v) n[k][sub] = v; else delete n[k][sub];
     await api('PUT', '/api/settings', n); S.settings = n;
+    if (k === 'language') {
+      const drafts = [...document.querySelectorAll('textarea[data-draft]')].map(t => [t.dataset.draft, t.value]);
+      sessionStorage.setItem('languageSwitch', JSON.stringify({ projectId: S.projectId, id: S.conv?.id, input: $('input').value, drafts }));
+      location.reload();
+      return;
+    }
     if (k in ADVISED) settingsDialog('team');
   });
 }
 function connectionDialog() {
-  dialog(`<header><h2>Bağlantı ekle</h2>${closeBtn}</header><label class="field">Adres ya da komut<input type="text" id="cTarget" spellcheck="false" placeholder="https://ornek.com/mcp"></label><label class="field">Ad<input type="text" id="cName" maxlength="40"></label>
-    <label class="field" id="cKeyRow">Erişim anahtarı, sunucu istiyorsa<input type="password" id="cKey" autocomplete="off"></label><div class="acts"><button class="btn" data-act="back">Vazgeç</button><button class="btn main" data-act="save">Ekle</button></div>`, {
+  dialog(`<header><h2>${L("Bağlantı ekle")}</h2>${closeBtn}</header><label class="field">${L("Adres ya da komut")}<input dir="ltr" type="text" id="cTarget" spellcheck="false" placeholder="https://example.com/mcp"></label><label class="field">${L("Ad")}<input dir="auto" type="text" id="cName" maxlength="40"></label>
+    <label class="field" id="cKeyRow">${L("Erişim anahtarı, sunucu istiyorsa")}<input type="password" id="cKey" autocomplete="off"></label><div class="acts"><button class="btn" data-act="back">${L("Vazgeç")}</button><button class="btn main" data-act="save">${L("Ekle")}</button></div>`, {
     back: () => settingsDialog('connections'),
     async save(b) { b.disabled = true; try { await api('POST', '/api/connections', { target: $('cTarget').value, name: $('cName').value, key: $('cKey').value }); settingsDialog('connections'); } finally { b.disabled = false; } },
   });
@@ -437,32 +496,32 @@ async function diffDialog(m, f) {
   let a = 0, b = 0;
   const rows = diff.split('\n').slice(Math.max(0, diff.split('\n').findIndex(l => l.startsWith('@@')))).filter((l, i, all) => l || i < all.length - 1).map(l => {
     const h = l.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/);
-    if (h) { a = +h[1]; b = +h[2]; return `<tr class="hunk"><td colspan="2"></td><td>Satır ${b || a}</td></tr>`; }
+    if (h) { a = +h[1]; b = +h[2]; return `<tr class="hunk"><td colspan="2"></td><td>${L("Satır")} ${b || a}</td></tr>`; }
     const k = l[0], text = esc(l.slice(1).replace(/\r$/, ''));
     if (k === '+') return `<tr class="p"><td></td><td>${b++}</td><td><i>+</i>${text}</td></tr>`;
     if (k === '-') return `<tr class="m"><td>${a++}</td><td></td><td><i>−</i>${text}</td></tr>`;
     if (k === ' ') return `<tr><td>${a++}</td><td>${b++}</td><td><i> </i>${text}</td></tr>`;
     return l.startsWith('\\') ? '' : `<tr><td></td><td></td><td>${esc(l)}</td></tr>`;
   }).join('');
-  dialog(`<header><h2 class="clip">${esc(f.path)}</h2>${closeBtn}</header>${f.added == null ? '<p class="dim">Bu dosya metin değil, içeriği gösterilemiyor.</p>' : rows.includes('<tr') && diff.includes('@@') ? `<div class="scroll"><table class="diff">${rows}</table></div>` : '<p class="dim">Dosyanın içeriği boş.</p>'}`, {}, 'wide');
+  dialog(`<header><h2 class="clip">${esc(f.path)}</h2>${closeBtn}</header>${f.added == null ? `<p class="dim">${L("Bu dosya metin değil, içeriği gösterilemiyor.")}</p>` : rows.includes('<tr') && diff.includes('@@') ? `<div class="scroll"><table class="diff">${rows}</table></div>` : `<p class="dim">${L("Dosyanın içeriği boş.")}</p>`}`, {}, 'wide');
 }
 function applyDialog(m, undo, files) {
   const go = async () => {
     const { skipped } = await api('POST', `/api/conversations/${S.conv.id}/apply`, { messageId: m.id, paths: files.map(f => f.path), undo });
-    if (skipped.length) toast('Sonradan değiştirildiği için dokunulmadı: ' + skipped.join(', '));
+    if (skipped.length) toast((L("Sonradan değiştirildiği için dokunulmadı:") + " ") + skipped.join(', '));
   };
-  const what = files.length === 1 ? files[0].path : files.length + ' dosya';
-  confirmDialog(undo ? 'Değişiklikler geri alınsın mı?' : 'Değişiklikler yeniden uygulansın mı?', `${what} ${undo ? 'çalışmadan önceki haline döner. Yeniden uygulayabilirsiniz.' : 'çalışmanın bıraktığı hale döner.'} Sonradan düzenlenmiş dosyalara dokunulmaz.`, undo ? 'Geri al' : 'Uygula', go);
+  const what = files.length === 1 ? files[0].path : files.length + (" " + L("dosya"));
+  confirmDialog(undo ? L("Değişiklikler geri alınsın mı?") : L("Değişiklikler yeniden uygulansın mı?"), `${what} ${undo ? L("çalışmadan önceki haline döner. Yeniden uygulayabilirsiniz.") : L("çalışmanın bıraktığı hale döner.")} ${L("Sonradan düzenlenmiş dosyalara dokunulmaz.")}`, undo ? L("Geri al") : L("Uygula"), go);
 }
-const KIND = { prompt: 'Verilen talimat', user: 'Sizden gelen mesaj', text: '', tool: 'Araç', edit: 'Dosya', output: 'Çıktı', model: 'Model', result: 'Yanıt', error: 'Hata' };
+const KIND = { prompt: L("Verilen talimat"), user: L("Sizden gelen mesaj"), text: '', tool: L("Araç"), edit: L("Dosya"), output: L("Çıktı"), model: L("Model"), result: L("Yanıt"), error: L("Hata") };
 function entryHtml(e) {
-  const at = `<time>${new Date(e.at).toLocaleTimeString('tr-TR')}</time>`;
+  const at = `<time>${new Date(e.at).toLocaleTimeString(uiLocale)}</time>`;
   if (e.kind === 'usage') { try { return `<div class="entry dim">${at}<div>${esc(tokens(JSON.parse(e.text)))}</div></div>`; } catch { return ''; } }
   let body = esc(e.text);
   if (e.kind === 'result') try { body = esc(JSON.stringify(JSON.parse(e.text), null, 2)); } catch { }
   const lines = e.text.split('\n').length, fold = ['prompt', 'result'].includes(e.kind) || (e.kind === 'output' && (lines > 6 || e.text.length > 500));
   if (!e.text.trim()) return '';
-  return `<div class="entry" data-k="${esc(e.kind)}">${at}<div>${fold ? `<details><summary>${KIND[e.kind]}${e.kind === 'output' ? `, ${lines} satır` : ''}</summary><pre>${body}</pre></details>` : e.kind === 'output' ? `<pre>${body}</pre>` : e.kind === 'text' ? md(e.text) : `<span class="k">${KIND[e.kind] ?? esc(e.kind)}</span> ${body}`}</div></div>`;
+  return `<div class="entry" data-k="${esc(e.kind)}">${at}<div>${fold ? `<details><summary>${KIND[e.kind]}${e.kind === 'output' ? `, ${lines} ${L("satır")}` : ''}</summary><pre>${body}</pre></details>` : e.kind === 'output' ? `<pre>${body}</pre>` : e.kind === 'text' ? md(e.text) : `<span class="k">${KIND[e.kind] ?? esc(e.kind)}</span> ${body}`}</div></div>`;
 }
 function appendLog(entries) {
   const box = $('entries'), end = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
@@ -471,18 +530,18 @@ function appendLog(entries) {
 }
 async function logDialog(id, name) {
   const entries = await api('GET', '/api/logs/' + encodeURIComponent(id));
-  dialog(`<header><h2 class="clip">${esc(name)}</h2>${closeBtn}</header><div id="entries" class="scroll" tabindex="0">${entries.length ? '' : '<p class="dim">Bu ajan henüz bir adım atmadı.</p>'}</div>`, {}, 'wide');
+  dialog(`<header><h2 class="clip">${esc(name)}</h2>${closeBtn}</header><div id="entries" class="scroll" tabindex="0">${entries.length ? '' : `<p class="dim">${L("Bu ajan henüz bir adım atmadı.")}</p>`}</div>`, {}, 'wide');
   S.log = id;
   appendLog(entries);
 }
 
 // ---- wiring ----
-$('newChat').innerHTML = ic('edit') + 'Yeni sohbet'; $('addProject').innerHTML = ic('addfolder'); $('addAccount').innerHTML = ic('plus') + 'Hesap ekle'; $('settingsBtn').innerHTML = ic('gear') + 'Ayarlar';
+$('newChat').innerHTML = ic('edit') + L("Yeni sohbet"); $('addProject').innerHTML = ic('addfolder'); $('addAccount').innerHTML = ic('plus') + L("Hesap ekle"); $('settingsBtn').innerHTML = ic('gear') + L("Ayarlar");
 $('panelBtn').innerHTML = ic('panel'); $('send').innerHTML = ic('up'); $('stop').innerHTML = ic('stop');
 $('newChat').onclick = () => fresh();
 $('addAccount').onclick = e => addAccount(e.currentTarget);
 $('settingsBtn').onclick = () => settingsDialog();
-function setTheme(t) { if (t !== undefined) pref('theme', t); applyTheme(); const d = isDark(), l = d ? 'Açık görünüme geç' : 'Koyu görünüme geç'; $('themeBtn').innerHTML = ic(d ? 'sun' : 'moon'); $('themeBtn').dataset.tip = l; $('themeBtn').setAttribute('aria-label', l); }
+function setTheme(t) { if (t !== undefined) pref('theme', t); applyTheme(); const d = isDark(), l = d ? L("Açık görünüme geç") : L("Koyu görünüme geç"); $('themeBtn').innerHTML = ic(d ? 'sun' : 'moon'); $('themeBtn').dataset.tip = l; $('themeBtn').setAttribute('aria-label', l); }
 $('themeBtn').onclick = () => { hideTip(); setTheme(isDark() ? 'light' : 'dark'); };
 sysDark.addEventListener('change', () => setTheme()); setTheme();
 const pickFolder = run(async () => { const p = await api('POST', '/api/projects/pick'); if (p) fresh(p.id); });
@@ -490,16 +549,16 @@ $('addProject').onclick = pickFolder;
 $('hello').onclick = run(async e => { const b = e.target.closest('[data-act]'); if (b?.dataset.act === 'folder') await pickFolder(); if (b?.dataset.act === 'provider') await addProvider(b.dataset.id); });
 $('accountList').onclick = e => { const b = e.target.closest('.acc'); if (b) accountMenu(b.dataset.id, b); };
 const openFolder = id => api('POST', `/api/projects/${id}/open`);
-$('folder').onclick = e => openMenu(e.currentTarget, () => S.conv ? [{ icon: 'open', label: 'Klasörü aç', act: () => openFolder(project().id) }]
-  : [...S.projects.map(p => ({ icon: 'folder', label: p.name, on: p.id === S.projectId, act: () => fresh(p.id) })), '<hr>', { icon: 'addfolder', label: 'Başka klasör seç', act: pickFolder }], 'up');
+$('folder').onclick = e => openMenu(e.currentTarget, () => S.conv ? [{ icon: 'open', label: L("Klasörü aç"), act: () => openFolder(project().id) }]
+  : [...S.projects.map(p => ({ icon: 'folder', label: p.name, on: p.id === S.projectId, act: () => fresh(p.id) })), '<hr>', { icon: 'addfolder', label: L("Başka klasör seç"), act: pickFolder }], 'up');
 $('mode').onclick = e => openMenu(e.currentTarget, () => Object.entries(MODE).map(([k, [l, sub]]) => ({ icon: k === 'team' ? 'team' : 'bolt', label: l, sub, on: S.mode === k, act: () => { S.mode = k; drawTop(); $('input').focus(); } })), 'up');
 $('projectList').onclick = run(async e => {
   const b = e.target.closest('[data-act]'), act = b?.dataset.act, pid = e.target.closest('[data-project]')?.dataset.project, cid = e.target.closest('[data-conv]')?.dataset.conv;
   if (act === 'open') await openConv(cid);
   if (act === 'new') fresh(pid);
-  if (act === 'pmenu') openMenu(b, () => [{ icon: 'edit', label: 'Yeni sohbet', act: () => fresh(pid) }, { icon: 'open', label: 'Klasörü aç', act: () => openFolder(pid) },
-    { icon: 'trash', label: 'Listeden kaldır', danger: true, act: () => confirmDialog('Proje listeden kaldırılsın mı?', 'Sohbetleri ve geri alma kayıtları silinir. Klasördeki dosyalara dokunulmaz.', 'Kaldır', () => api('DELETE', '/api/projects/' + pid)) }]);
-  if (act === 'rmconv') confirmDialog('Sohbet silinsin mi?', 'Geri getirilemez. Proje dosyaları etkilenmez.', 'Sil', () => api('DELETE', '/api/conversations/' + cid));
+  if (act === 'pmenu') openMenu(b, () => [{ icon: 'edit', label: L("Yeni sohbet"), act: () => fresh(pid) }, { icon: 'open', label: L("Klasörü aç"), act: () => openFolder(pid) },
+    { icon: 'trash', label: L("Listeden kaldır"), danger: true, act: () => confirmDialog(L("Proje listeden kaldırılsın mı?"), L("Sohbetleri ve geri alma kayıtları silinir. Klasördeki dosyalara dokunulmaz."), L("Kaldır"), () => api('DELETE', '/api/projects/' + pid)) }]);
+  if (act === 'rmconv') confirmDialog(L("Sohbet silinsin mi?"), L("Geri getirilemez. Proje dosyaları etkilenmez."), L("Sil"), () => api('DELETE', '/api/conversations/' + cid));
 });
 const openLog = b => logDialog(b.dataset.agent, b.dataset.name);
 $('log').onclick = run(async e => {
@@ -513,7 +572,7 @@ $('log').onclick = run(async e => {
   }
   if (act === 'answer' || act === 'decide') {
     const t = box.querySelector('textarea'), text = act === 'answer' ? t.value.trim() : '';
-    if (act === 'answer' && !text) { t.focus(); return toast('Önce yanıtınızı yazın.'); }
+    if (act === 'answer' && !text) { t.focus(); return toast(L("Önce yanıtınızı yazın.")); }
     await api('POST', url + '/answer', { messageId: m.id, text });
   }
   const i = b.closest('.file')?.dataset.i, f = i && m.changes.files[i];

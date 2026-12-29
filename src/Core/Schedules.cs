@@ -17,9 +17,9 @@ public class Schedules(Store store, Hub ui, Func<Schedule, string?> start)
         s.Title = ActivityFeed.Trim(s.Title, 60);
         s.Request = s.Request.Trim();
         s.Days = [.. s.Days.Where(d => d is >= 0 and <= 6).Distinct().Order()];
-        if (s.Request == "") throw new UserError("Ne yapılacağını yazın.");
+        if (s.Request == "") throw new UserError(I18n.T("Ne yapılacağını yazın."));
         if (s.Title == "") s.Title = ActivityFeed.Trim(s.Request, 60);
-        s.NextAt = s.Next(DateTimeOffset.UtcNow) ?? throw new UserError("Saat geçersiz.");
+        s.NextAt = s.Next(DateTimeOffset.UtcNow) ?? throw new UserError(I18n.T("Saat geçersiz."));
         lock (_gate)
         {
             var i = _all.FindIndex(x => x.Id == s.Id);

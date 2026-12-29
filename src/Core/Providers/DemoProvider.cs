@@ -18,7 +18,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
     public Task<Quota?> ReadQuotaAsync(Account a, Settings s, CancellationToken ct) => Task.FromResult<Quota?>(Snapshot());
     Quota Snapshot() => new()
     {
-        Windows = [new("five_hour", "5 saatlik", _used, DateTimeOffset.UtcNow.AddHours(2.5)), new("seven_day", "Haftalık", _used / 2, DateTimeOffset.UtcNow.AddDays(3))],
+        Windows = [new("five_hour", I18n.T("5 saatlik"), _used, DateTimeOffset.UtcNow.AddHours(2.5)), new("seven_day", I18n.T("Haftalık"), _used / 2, DateTimeOffset.UtcNow.AddDays(3))],
     };
 
     /// <summary>Test hook: replaces the reply for a request when it returns something.</summary>
@@ -32,16 +32,17 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
     public static bool Permission { get; private set; }
     static readonly List<string> Efforts = ["low", "medium", "high"];
     public Task<ModelCatalog> ModelsAsync(Account a, Settings s, CancellationToken ct) => Task.FromResult(new ModelCatalog(
-        [new(id + "-small", "Küçük", "", Efforts), new(id + "-medium", "Orta", "", Efforts), new(id + "-large", "Büyük", "", Efforts)],
+        [new(id + "-small", I18n.T("Küçük"), "", Efforts), new(id + "-medium", I18n.T("Orta"), "", Efforts), new(id + "-large", I18n.T("Büyük"), "", Efforts)],
         new() { ["light"] = id + "-small", ["standard"] = id + "-medium", ["strong"] = id + "-large" }));
 
     public async Task<AgentResult> RunAsync(AgentRequest r, CancellationToken ct)
     {
         lock (Requests) Requests.Add(r);
+        r.OnActivity?.Invoke(new("model", r.Model ?? id + "-medium"));
         r.Steering?.Open(m => { lock (Steered) Steered.Add(m); return Task.FromResult(true); });
         if (r.Schema == Prompts.ProposalSchema && r.ResumeId is null)
             (_ask, Permission) = (r.Prompt.Contains("soru sor", StringComparison.OrdinalIgnoreCase), r.Prompt.Contains("izin iste", StringComparison.OrdinalIgnoreCase));
-        foreach (var step in new[] { "Proje dosyalarını okuyor", "Seçenekleri tartıyor", "Yanıtı yazıyor" })
+        foreach (var step in new[] { I18n.T("Proje dosyalarını okuyor"), I18n.T("Seçenekleri tartıyor"), I18n.T("Yanıtı yazıyor") })
         {
             r.OnActivity?.Invoke(new("text", step));
             await Task.Delay(pace, ct);
@@ -50,43 +51,43 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
         _used = Math.Min(97, _used + 2);
         r.OnQuota?.Invoke(Snapshot());
         object data;
-        if (r.Schema == Prompts.AnswerSchema) data = new { answer = "Demo yanıtı: gerçek bir model çağrılmadı." };
-        else if (r.Schema == Prompts.ProposalSchema && _ask && r.ResumeId is null) data = new { kind = "question", answer = "Veriler dosyada mı, veritabanında mı tutulsun?", summary = "", approach = "", risks = Array.Empty<string>() };
+        if (r.Schema == Prompts.AnswerSchema) data = new { answer = I18n.T("Demo yanıtı: gerçek bir model çağrılmadı.") };
+        else if (r.Schema == Prompts.ProposalSchema && _ask && r.ResumeId is null) data = new { kind = "question", answer = I18n.T("Veriler dosyada mı, veritabanında mı tutulsun?"), summary = "", approach = "", risks = Array.Empty<string>() };
         else if (r.Schema == Prompts.ProposalSchema)
             data = new
             {
-                kind = "work", answer = "", summary = id == "claude" ? "Katmanlı yapı, ince arayüz" : "Tek modül, az bağımlılık",
-                approach = id == "claude" ? "Veri, iş kuralları ve arayüz ayrı dosyalarda olsun." : "Önce çalışan en küçük sürüm, sonra bölme.", risks = new[] { "Kapsamın büyümesi" },
+                kind = "work", answer = "", summary = id == "claude" ? I18n.T("Katmanlı yapı, ince arayüz") : I18n.T("Tek modül, az bağımlılık"),
+                approach = id == "claude" ? I18n.T("Veri, iş kuralları ve arayüz ayrı dosyalarda olsun.") : I18n.T("Önce çalışan en küçük sürüm, sonra bölme."), risks = new[] { I18n.T("Kapsamın büyümesi") },
             };
         else if (r.Schema == Prompts.CritiqueSchema)
-            data = new { agree = r.ResumeId?.EndsWith('2') == true, critique = "Dosya ayrımı doğru, ancak ilk sürümde üç dosya yeterli.", revisedApproach = "Üç dosya: veri, mantık, arayüz." };
+            data = new { agree = r.ResumeId?.EndsWith('2') == true, critique = I18n.T("Dosya ayrımı doğru, ancak ilk sürümde üç dosya yeterli."), revisedApproach = I18n.T("Üç dosya: veri, mantık, arayüz.") };
         else if (r.Schema == Prompts.PlanReviewSchema) data = new { approve = true, objections = "" };
-        else if (r.Schema == Prompts.WorkSchema && _ask && r.ResumeId is null && r.Prompt.Contains("(t1)")) data = new { status = "needs_input", summary = "", notes = "", question = "Kayıtlar silinince geri alınabilsin mi?" };
+        else if (r.Schema == Prompts.WorkSchema && _ask && r.ResumeId is null && r.Prompt.Contains("(t1)")) data = new { status = "needs_input", summary = "", notes = "", question = I18n.T("Kayıtlar silinince geri alınabilsin mi?") };
         else if (r.Schema == Prompts.WorkSchema)
         {
             if (OnWork != null) await OnWork(r);
             var file = Path.Combine(r.Cwd, "demo", Guid.NewGuid().ToString("N")[..6] + ".txt");
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             await File.WriteAllTextAsync(file, "demo\n", ct);
-            r.OnActivity?.Invoke(new("edit", "Yazdı: " + Path.GetFileName(file)));
-            r.OnActivity?.Invoke(new("output", "1 test geçti"));
+            r.OnActivity?.Invoke(new("edit", I18n.T("Yazdı:") + " " + Path.GetFileName(file)));
+            r.OnActivity?.Invoke(new("output", I18n.T("1 test geçti")));
             await Task.Delay(pace * 4, ct);
-            data = new { status = "done", summary = "Görev tamamlandı ve denetlendi.", notes = "" };
+            data = new { status = "done", summary = I18n.T("Görev tamamlandı ve denetlendi."), notes = "" };
         }
-        else if (r.Schema == Prompts.ReviewSchema) data = new { ok = true, summary = "Parçalar birlikte çalışıyor.", issues = Array.Empty<object>() };
+        else if (r.Schema == Prompts.ReviewSchema) data = new { ok = true, summary = I18n.T("Parçalar birlikte çalışıyor."), issues = Array.Empty<object>() };
         else if (r.Schema.Contains("\"forward\""))
-            data = new { reply = "Mesajınızı çalışan göreve ilettim.", forward = new[] { new { taskId = "t2", message = "Kullanıcının isteğini uygula." } }, newTasks = Array.Empty<object>(), cancel = Array.Empty<string>(), answers = Array.Empty<object>() };
+            data = new { reply = I18n.T("Mesajınızı çalışan göreve ilettim."), forward = new[] { new { taskId = "t2", message = I18n.T("Kullanıcının isteğini uygula.") } }, newTasks = Array.Empty<object>(), cancel = Array.Empty<string>(), answers = Array.Empty<object>() };
         else
             data = new
             {
-                title = "Demo planı", summary = "Üç parçalı küçük uygulama.", decision = "Üç dosyalı yapı seçildi: hem sade hem paralel çalışmaya uygun.",
+                title = I18n.T("Demo planı"), summary = I18n.T("Üç parçalı küçük uygulama."), decision = I18n.T("Üç dosyalı yapı seçildi: hem sade hem paralel çalışmaya uygun."),
                 tasks = new object[]
                 {
-                    new { id = "t1", title = "Veri katmanı", instructions = "Kayıt okuma ve yazma.", files = new[] { "demo/data/**" }, dependsOn = Array.Empty<string>(), size = "S", tier = "light", effort = "low", why = "Küçük ve tanımı net.", preferredProvider = "any" },
-                    new { id = "t2", title = "Arayüz", instructions = "Liste ve form.", files = new[] { "demo/ui/**" }, dependsOn = Array.Empty<string>(), size = "M", tier = "standard", effort = "medium", why = "Olağan arayüz işi.", preferredProvider = "claude", pinned = false },
-                    new { id = "t3", title = "Birleştirme ve testler", instructions = "Parçaları bağla.", files = new[] { "demo/app/**" }, dependsOn = new[] { "t1", "t2" }, size = "M", tier = "strong", effort = "high", why = "Parçaların uyumu bu adımda belli oluyor.", preferredProvider = "any" },
+                    new { id = "t1", title = I18n.T("Veri katmanı"), instructions = I18n.T("Kayıt okuma ve yazma."), files = new[] { "demo/data/**" }, dependsOn = Array.Empty<string>(), size = "S", tier = "light", effort = "low", why = I18n.T("Küçük ve tanımı net."), preferredProvider = "any" },
+                    new { id = "t2", title = I18n.T("Arayüz"), instructions = I18n.T("Liste ve form."), files = new[] { "demo/ui/**" }, dependsOn = Array.Empty<string>(), size = "M", tier = "standard", effort = "medium", why = I18n.T("Olağan arayüz işi."), preferredProvider = "claude", pinned = false },
+                    new { id = "t3", title = I18n.T("Birleştirme ve testler"), instructions = I18n.T("Parçaları bağla."), files = new[] { "demo/app/**" }, dependsOn = new[] { "t1", "t2" }, size = "M", tier = "strong", effort = "high", why = I18n.T("Parçaların uyumu bu adımda belli oluyor."), preferredProvider = "any" },
                 },
-                verification = new[] { "Testleri çalıştır" },
+                verification = new[] { I18n.T("Testleri çalıştır") },
             };
         var turn = r.ResumeId is { } s && int.TryParse(s.Split('-')[^1], out var n) ? n + 1 : 1;
         return new(Failure.None, "", JsonSerializer.SerializeToElement(data, Json.Options), $"demo-{turn}") { Usage = new(12000, 8000, 900) };

@@ -42,6 +42,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     {
         public string Id { get; } = NewId.Short();
         public Conversation Conv => conv;
+        public ConcurrentDictionary<string, (string? Model, string? Effort)> Invocations { get; } = new();
         public Project Project => project;
         public CancellationTokenSource Cts { get; } = new();
         public CancellationToken Ct => Cts.Token;
@@ -81,7 +82,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     public void Send(Conversation conv, Project project, string text, string mode, bool auto = false)
     {
         text = text.Trim();
-        if (text.Length == 0) throw new UserError("Mesaj boş.");
+        if (text.Length == 0) throw new UserError(I18n.T("Mesaj boş."));
         if (_runs.TryGetValue(conv.Id, out var live) && Interject(live, text)) return;
         var run = Begin(conv, project);
         run.History = History(conv);
@@ -102,11 +103,11 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             msg = conv.Messages.FindLast(m => m.Plan is { Approved: true });
             request = conv.Messages.FindLast(m => m.Author == "user")?.Text ?? "";
         }
-        if (msg?.Plan is null || msg.Plan.Tasks.All(t => t.Finished)) throw new UserError("Devam edilecek bir plan yok.");
+        if (msg?.Plan is null || msg.Plan.Tasks.All(t => t.Finished)) throw new UserError(I18n.T("Devam edilecek bir plan yok."));
         var run = Begin(conv, project);
         run.Request = request;
         foreach (var t in msg.Plan.Tasks.Where(t => !t.Finished)) (t.Status, t.Result) = ("pending", null);
-        Post(conv, new ChatMessage { Kind = "notice", Text = "Kalan görevlere devam ediliyor." });
+        Post(conv, new ChatMessage { Kind = "notice", Text = I18n.T("Kalan görevlere devam ediliyor.") });
         Launch(run, async () => { run.Leads = MakeLeads(run); await BuildAsync(run, msg); });
     }
 
@@ -141,7 +142,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 await before;
                 try { await work(); }
                 catch (OperationCanceledException) { }
-                catch (Exception e) { Post(r.Conv, new ChatMessage { Kind = "error", Text = "Mesajınız işlenemedi: " + e.Message }); }
+                catch (Exception e) { Post(r.Conv, new ChatMessage { Kind = "error", Text = I18n.T("Mesajınız işlenemedi:") + " " + e.Message }); }
                 finally { lock (r) r.Triaging--; Pulse(); }
             });
             if (inOrder) r.Triage = task;
@@ -152,23 +153,23 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     public void Answer(string conversationId, string messageId, string text)
     {
         text = text.Trim();
-        if (!_runs.TryGetValue(conversationId, out var r) || !r.Asked.TryGetValue(messageId, out var q)) throw new UserError("Bu soru artık yanıt beklemiyor.");
+        if (!_runs.TryGetValue(conversationId, out var r) || !r.Asked.TryGetValue(messageId, out var q)) throw new UserError(I18n.T("Bu soru artık yanıt beklemiyor."));
         lock (r.Conv.Gate)
-            if (r.Conv.Messages.Find(m => m.Id == messageId)?.Question?.Choices is { } choices && choices.All(c => c.Id != text)) throw new UserError("Bu soru düğmelerden biriyle yanıtlanır.");
+            if (r.Conv.Messages.Find(m => m.Id == messageId)?.Question?.Choices is { } choices && choices.All(c => c.Id != text)) throw new UserError(I18n.T("Bu soru düğmelerden biriyle yanıtlanır."));
         if (!q.TrySetResult(text))
-            throw new UserError("Bu soru artık yanıt beklemiyor.");
+            throw new UserError(I18n.T("Bu soru artık yanıt beklemiyor."));
     }
 
     /// <summary>Changes who does a task that has not started, and with which model and effort.</summary>
     public void EditTask(string conversationId, string taskId, string provider, string tier, string? model, string effort)
     {
-        if (!_runs.TryGetValue(conversationId, out var r) || r.PlanMessage is not { Plan: { } plan } msg) throw new UserError("Değiştirilebilecek bir plan yok.");
+        if (!_runs.TryGetValue(conversationId, out var r) || r.PlanMessage is not { Plan: { } plan } msg) throw new UserError(I18n.T("Değiştirilebilecek bir plan yok."));
         if (provider != "any" && !accounts.Providers.ContainsKey(provider) || tier is not ("light" or "standard" or "strong") || effort is not ("low" or "medium" or "high" or "xhigh" or "max"))
-            throw new UserError("Geçersiz seçim.");
+            throw new UserError(I18n.T("Geçersiz seçim."));
         lock (r.Conv.Gate)
         {
-            var t = plan.Tasks.Find(t => t.Id == taskId) ?? throw new UserError("Görev bulunamadı.");
-            if (t.Status is not ("pending" or "waiting")) throw new UserError("Bu görev çoktan başladı.");
+            var t = plan.Tasks.Find(t => t.Id == taskId) ?? throw new UserError(I18n.T("Görev bulunamadı."));
+            if (t.Status is not ("pending" or "waiting")) throw new UserError(I18n.T("Bu görev çoktan başladı."));
             if (t.PreferredProvider != provider) (t.PreferredProvider, t.Pinned) = (provider, provider != "any");
             (t.Tier, t.Effort, t.Model, t.ChosenByUser, t.ModelFallback) = (tier, effort, provider == "any" || string.IsNullOrWhiteSpace(model) ? null : model.Trim(), true, false);
             Preview(plan);
@@ -184,7 +185,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     public async Task<List<string>> ApplyChangesAsync(Conversation conv, Project project, string messageId, List<string>? paths, bool undo)
     {
         var msg = Changes(conv, messageId);
-        if (!_busyProjects.TryAdd(project.Id, 0)) throw new UserError("Bu projede bir çalışma sürüyor. Bitince yeniden deneyin.");
+        if (!_busyProjects.TryAdd(project.Id, 0)) throw new UserError(I18n.T("Bu projede bir çalışma sürüyor. Bitince yeniden deneyin."));
         try
         {
             var skipped = await Snapshots.ApplyAsync(project, msg.Changes!, paths ?? msg.Changes!.Files.Select(f => f.Path).ToList(), undo);
@@ -196,7 +197,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     public Task<string> DiffAsync(Conversation conv, Project project, string messageId, string path) => Snapshots.DiffAsync(project, Changes(conv, messageId).Changes!, path);
     static ChatMessage Changes(Conversation conv, string messageId)
     {
-        lock (conv.Gate) return conv.Messages.Find(m => m.Id == messageId && m.Changes != null) ?? throw new UserError("Değişiklik kaydı bulunamadı.");
+        lock (conv.Gate) return conv.Messages.Find(m => m.Id == messageId && m.Changes != null) ?? throw new UserError(I18n.T("Değişiklik kaydı bulunamadı."));
     }
 
     public void Stop(string conversationId) { if (_runs.TryGetValue(conversationId, out var r)) r.Cts.Cancel(); }
@@ -204,7 +205,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     public void Decide(string conversationId, bool ok, string feedback)
     {
         if (!_runs.TryGetValue(conversationId, out var r) || r.Approval is not { } a || !a.TrySetResult((ok, feedback.Trim())))
-            throw new UserError("Onay bekleyen bir plan yok.");
+            throw new UserError(I18n.T("Onay bekleyen bir plan yok."));
     }
 
     public async Task StopAllAsync()
@@ -215,9 +216,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
 
     Run Begin(Conversation conv, Project project)
     {
-        if (!Directory.Exists(project.Path)) throw new UserError("Proje klasörü bulunamadı: " + project.Path);
-        if (accounts.ActiveReady().Count == 0) throw new UserError("Kullanılabilir hesap yok. Önce Hesap Ekle ile giriş yapın.");
-        if (!_busyProjects.TryAdd(project.Id, 0)) throw new UserError("Bu projede zaten bir çalışma sürüyor.");
+        if (!Directory.Exists(project.Path)) throw new UserError(I18n.T("Proje klasörü bulunamadı:") + " " + project.Path);
+        if (accounts.ActiveReady().Count == 0) throw new UserError(I18n.T("Kullanılabilir hesap yok. Önce Hesap Ekle ile giriş yapın."));
+        if (!_busyProjects.TryAdd(project.Id, 0)) throw new UserError(I18n.T("Bu projede zaten bir çalışma sürüyor."));
         var run = new Run(conv, project);
         _runs[conv.Id] = run;
         lock (conv.Gate) conv.Runs.Add(run.Id);
@@ -246,7 +247,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         catch (OperationCanceledException) when (run.Ct.IsCancellationRequested)
         {
             phase = "cancelled";
-            Post(run.Conv, new ChatMessage { Kind = "notice", Text = "Çalışma durduruldu." });
+            Post(run.Conv, new ChatMessage { Kind = "notice", Text = I18n.T("Çalışma durduruldu.") });
         }
         catch (Exception e)
         {
@@ -261,7 +262,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 foreach (var t in run.Conv.Messages.Where(m => m.Plan is { Approved: true }).SelectMany(m => m.Plan!.Tasks).Where(t => t.Status is "running" or "waiting" or "asking"))
                     t.Status = "pending";
             lock (run.Conv.Gate) unfinished = run.Conv.Messages.FindLast(m => m.Plan != null)?.Plan is { Approved: true } p && p.Tasks.Any(t => !t.Finished);
-            feed.Run(run.Id, phase, phase switch { "done" => "Tamamlandı", "cancelled" => "Durduruldu", _ => "Hata ile bitti" });
+            feed.Run(run.Id, phase, phase switch { "done" => I18n.T("Tamamlandı"), "cancelled" => I18n.T("Durduruldu"), _ => I18n.T("Hata ile bitti") });
             foreach (var a in feed.Agents(run.Id).Where(a => a.State is not ("done" or "error"))) feed.Agent(a with { State = "idle", Text = "", TaskId = null });
             _busyProjects.TryRemove(run.Project.Id, out _);
             _runs.TryRemove(run.Conv.Id, out _);
@@ -276,7 +277,13 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     {
         lock (c.Gate)
         {
-            if (!c.Messages.Contains(m)) c.Messages.Add(m);
+            if (!c.Messages.Contains(m))
+            {
+                if (m.AgentId is { } id && _runs.TryGetValue(c.Id, out var run) &&
+                    run.Invocations.TryGetValue(id, out var invocation))
+                    (m.Model, m.Effort) = invocation;
+                c.Messages.Add(m);
+            }
             c.UpdatedAt = DateTimeOffset.UtcNow;
             ui.Publish(new { type = "message", conversationId = c.Id, title = c.Title, message = m });
         }
@@ -340,7 +347,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     {
         var now = DateTimeOffset.UtcNow;
         var ready = accounts.ActiveReady().OrderByDescending(a => a.Quota?.Remaining(now) ?? 50).ToList();
-        if (ready.Count == 0) throw new RunFailed("Kullanılabilir hesap kalmadı. Hesaplardan birine yeniden giriş yapın.");
+        if (ready.Count == 0) throw new RunFailed(I18n.T("Kullanılabilir hesap kalmadı. Hesaplardan birine yeniden giriş yapın."));
         var leads = ready.Select(a => new Lead($"{r.Id}-lead-{a.Provider}", accounts.Providers[a.Provider].Name, a)).ToList();
         foreach (var l in leads) Show(r, l, "idle", "");
         return leads;
@@ -352,6 +359,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         Action<Activity> onActivity, CancellationToken ct, Steering? steering = null, string? taskTitle = null)
     {
         if (resume is null) prompt = Prompts.Project(r.Project) + prompt;
+        r.Invocations[agentId] = (model, effort);
+        feed.SetModel(agentId, model, effort);
         Log(agentId, "prompt", prompt);
         AgentResult res;
         // Only agents that carry out work get tools: they can change things outside the project as well.
@@ -360,7 +369,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             Project = r.Project, Allowed = r.Allowed, Ct = ct, CanAdd = taskTitle != null,
             Ask = async (text, choices) =>
             {
-                onActivity(new("text", "Yanıtınızı bekliyor"));
+                onActivity(new("text", I18n.T("Yanıtınızı bekliyor")));
                 var answer = await AskUserAsync(r, a.Provider, Name(a.Provider), agentId, text, taskTitle, ct, choices);
                 Log(agentId, "user", choices.FirstOrDefault(c => c.Id == answer)?.Label ?? answer);
                 return answer;
@@ -376,7 +385,16 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             res = await accounts.Providers[a.Provider].RunAsync(new(a, r.Project.Path, prompt, schema, access, S)
             {
-                Model = model, Effort = effort, ResumeId = resume, Steering = steering, Tools = tools, OnActivity = x => { Log(agentId, x.Kind, x.Text); if (x.Kind != "output") onActivity(x); }, OnQuota = q => accounts.UpdateQuota(a, q),
+                Model = model, Effort = effort, ResumeId = resume, Steering = steering, Tools = tools, OnActivity = x =>
+                {
+                    if (x.Kind == "model")
+                    {
+                        r.Invocations[agentId] = (x.Text, effort);
+                        feed.SetModel(agentId, x.Text, effort);
+                    }
+                    Log(agentId, x.Kind, x.Text);
+                    if (x.Kind != "output") onActivity(x);
+                }, OnQuota = q => accounts.UpdateQuota(a, q),
             }, ct);
         }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { res = new(Failure.Other, e.Message); }
@@ -411,7 +429,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             Post(r.Conv, new ChatMessage
             {
                 Kind = "notice", Provider = l.Account.Provider,
-                Text = res.Failure == Failure.Quota ? $"{l.Name} kotası doldu, tartışmaya diğerleriyle devam ediliyor." : $"{l.Name} yanıt veremedi: {ActivityFeed.Trim(res.Text, 300)}",
+                Text = res.Failure == Failure.Quota ? I18n.T("{0} kotası doldu, tartışmaya diğerleriyle devam ediliyor.", l.Name) : I18n.T("{0} yanıt veremedi: {1}", l.Name, ActivityFeed.Trim(res.Text, 300)),
             });
             return null;
         }
@@ -431,9 +449,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     async Task WaitForQuotaAsync(Run r)
     {
         var limited = r.Leads.Where(l => l.Account.Status == "ready" && l.Account.Quota?.Exhausted(DateTimeOffset.UtcNow) == true).ToList();
-        if (limited.Count == 0) throw new RunFailed("Hiçbir ajan yanıt veremedi. Hesapların durumunu denetleyip yeniden deneyin.");
+        if (limited.Count == 0) throw new RunFailed(I18n.T("Hiçbir ajan yanıt veremedi. Hesapların durumunu denetleyip yeniden deneyin."));
         var at = Allocator.NextReset(limited.Select(l => l.Account), DateTimeOffset.UtcNow) ?? DateTimeOffset.UtcNow.AddMinutes(30);
-        Post(r.Conv, new ChatMessage { Kind = "notice", Text = $"Tüm kotalar dolu. {at.ToLocalTime():dd.MM HH:mm} itibarıyla kendiliğinden devam edilecek." });
+        Post(r.Conv, new ChatMessage { Kind = "notice", Text = I18n.T("Tüm kotalar dolu. {0} itibarıyla kendiliğinden devam edilecek.", at.ToLocalTime().ToString("g", I18n.Culture)) });
         while (DateTimeOffset.UtcNow < at) await Task.Delay(Min(at - DateTimeOffset.UtcNow + TimeSpan.FromMilliseconds(50), MaxWait), r.Ct);
         foreach (var l in limited) l.Out = false;
     }
@@ -445,7 +463,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     async Task QuickAsync(Run r)
     {
         r.Leads = MakeLeads(r);
-        feed.Run(r.Id, "propose", "Hızlı yanıt");
+        feed.Run(r.Id, "propose", I18n.T("Hızlı yanıt"));
         var (l, d) = await AskAnyAsync(r, "thinking", _ => Prompts.Answer(r.History, r.Request), Prompts.AnswerSchema);
         lock (r) r.Handled = l.Seen;
         Say(r, l, "text", d.Str("answer") ?? "");
@@ -464,7 +482,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     /// <summary>Returns true when the message was answered without any work to plan.</summary>
     async Task<bool> ProposeAsync(Run r)
     {
-        feed.Run(r.Id, "propose", "Öneriler hazırlanıyor");
+        feed.Run(r.Id, "propose", I18n.T("Öneriler hazırlanıyor"));
         while (true)
         {
             using var others = CancellationTokenSource.CreateLinkedTokenSource(r.Ct);
@@ -506,14 +524,14 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
 
     void Plan(Run r, JsonElement d)
     {
-        var x = d.Obj("schedule") ?? throw new RunFailed("Zamanlama bilgisi eksik geldi. Zamanlanmış sekmesinden kendiniz ekleyebilirsiniz.");
+        var x = d.Obj("schedule") ?? throw new RunFailed(I18n.T("Zamanlama bilgisi eksik geldi. Zamanlanmış sekmesinden kendiniz ekleyebilirsiniz."));
         var s = new Schedule
         {
             ProjectId = r.Project.Id, Title = ActivityFeed.Trim(x.Str("title"), 60), Request = x.Str("request") ?? "", Time = x.Str("time") ?? "",
             Days = x.Obj("days") is { ValueKind: JsonValueKind.Array } days ? [.. days.EnumerateArray().Where(n => n.ValueKind == JsonValueKind.Number).Select(n => n.GetInt32()).Where(n => n is >= 0 and <= 6).Distinct().Order()] : [],
         };
         s.NextAt = s.Next(DateTimeOffset.UtcNow);
-        if (s.Title == "" || s.Request == "" || s.NextAt is null || ScheduleAdded is null) throw new RunFailed("Zamanlama kurulamadı. Zamanlanmış sekmesinden kendiniz ekleyebilirsiniz.");
+        if (s.Title == "" || s.Request == "" || s.NextAt is null || ScheduleAdded is null) throw new RunFailed(I18n.T("Zamanlama kurulamadı. Zamanlanmış sekmesinden kendiniz ekleyebilirsiniz."));
         ScheduleAdded(s);
     }
 
@@ -529,7 +547,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             if (!news)
             {
                 if (asked++ == 3) return d;
-                Show(r, l, "idle", "Yanıtınızı bekliyor");
+                Show(r, l, "idle", I18n.T("Yanıtınızı bekliyor"));
                 var a = await AskUserAsync(r, l.Account.Provider, l.Name, l.AgentId, q, null, ct);
                 lock (r) r.Notes.Add(Prompts.Note(q, a));
             }
@@ -544,7 +562,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             var on = r.Leads.Where(l => !l.Out && l.Position != "").ToList();
             if (on.Count < 2) return;
-            feed.Run(r.Id, "debate", $"Tartışma, {round}. tur");
+            feed.Run(r.Id, "debate", I18n.T("Tartışma, {0}. tur", round));
             var before = on.ToDictionary(l => l, l => l.Position);
             var replies = await Task.WhenAll(on.Select(async l => (Lead: l, Data: await AskLeadAsync(r, l, "debating",
                 Prompts.Critique(before[l], string.Join("\n\n", on.Where(o => o != l).Select(o => $"## {o.Name}\n{before[o]}"))), Prompts.CritiqueSchema, r.Ct))));
@@ -552,7 +570,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 if (data is { } d)
                 {
                     if (d.Str("revisedApproach") is { Length: > 0 } rev) l.Position = rev;
-                    Say(r, l, "critique", d.Str("critique") ?? "", $"{round}. tur", d.Bool("agree") ? "Uzlaştı" : "İtirazı var");
+                    Say(r, l, "critique", d.Str("critique") ?? "", I18n.T("{0}. tur", round), d.Bool("agree") ? I18n.T("Uzlaştı") : I18n.T("İtirazı var"));
                 }
             var questions = replies.Where(x => x.Data?.Str("question") is { Length: > 0 }).Select(x => (x.Lead, Text: x.Data!.Value.Str("question")!)).ToList();
             var answers = await Task.WhenAll(questions.Select(q => AskUserAsync(r, q.Lead.Account.Provider, q.Lead.Name, q.Lead.AgentId, q.Text, null, r.Ct)));
@@ -577,7 +595,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         Lead? author = null;
         while (true)
         {
-            feed.Run(r.Id, "plan", "Plan hazırlanıyor");
+            feed.Run(r.Id, "plan", I18n.T("Plan hazırlanıyor"));
             var positions = string.Join("\n\n", r.Leads.Where(l => l.Position != "").Select(l => $"## {l.Name}\n{l.Position}"));
             Plan? plan = null;
             var covered = 0;
@@ -595,14 +613,14 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 if (critic is null || attempt == 2) break;
                 if (await AskLeadAsync(r, critic, "reviewing", Prompts.PlanReview(Prompts.Render(plan)), Prompts.PlanReviewSchema, r.Ct) is not { } v || v.Bool("approve"))
                 {
-                    if (!critic.Out) Say(r, critic, "critique", "Planı onaylıyorum.", "Plan denetimi", "Uzlaştı");
+                    if (!critic.Out) Say(r, critic, "critique", I18n.T("Planı onaylıyorum."), I18n.T("Plan denetimi"), I18n.T("Uzlaştı"));
                     break;
                 }
-                Say(r, critic, "critique", v.Str("objections") ?? "", "Plan denetimi", "İtirazı var");
+                Say(r, critic, "critique", v.Str("objections") ?? "", I18n.T("Plan denetimi"), I18n.T("İtirazı var"));
                 if (attempt == 1) break; // One revision is enough; what is left is shown to the user with the plan.
                 problem = $"{v.Str("objections")}\n\nThe rejected plan:\n{Prompts.Render(plan)}";
             }
-            if (plan is null) throw new RunFailed("Geçerli bir plan çıkarılamadı: " + problem);
+            if (plan is null) throw new RunFailed(I18n.T("Geçerli bir plan çıkarılamadı:") + " " + problem);
 
             Preview(plan);
             foreach (var l in r.Leads.Where(l => !l.Out)) Show(r, l, "idle", "");
@@ -622,13 +640,13 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             }
             if (!ask) { plan.Approved = true; Post(r.Conv, msg); return msg; }
             Post(r.Conv, msg);
-            feed.Run(r.Id, "approval", "Plan onayınızı bekliyor");
+            feed.Run(r.Id, "approval", I18n.T("Plan onayınızı bekliyor"));
             SetStatus(r.Conv, "approval");
             var (ok, feedback) = await r.Approval!.Task.WaitAsync(r.Ct);
             lock (r) { r.Approval = null; if (ok) r.Phase = "build"; }
             SetStatus(r.Conv, "running");
             if (ok) { lock (r.Conv.Gate) plan.Approved = true; Post(r.Conv, msg); return msg; }
-            if (feedback == "") { Post(r.Conv, new ChatMessage { Kind = "notice", Text = "Plan reddedildi." }); return null; }
+            if (feedback == "") { Post(r.Conv, new ChatMessage { Kind = "notice", Text = I18n.T("Plan reddedildi.") }); return null; }
             Post(r.Conv, new ChatMessage { Author = "user", Text = feedback });
             r.Request += "\n\nAdditional instruction from the user on the plan: " + feedback;
             problem = $"The user asked for this change: {feedback}\n\nThe previous plan:\n{Prompts.Render(plan)}";
@@ -653,7 +671,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         try { before = await Snapshots.TakeAsync(r.Project); }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or UnauthorizedAccessException)
         {
-            Post(r.Conv, new ChatMessage { Kind = "notice", Text = "Bu çalışmanın değişiklikleri geri alınamayacak, çünkü dosyaların önceki hali kaydedilemedi: " + e.Message });
+            Post(r.Conv, new ChatMessage { Kind = "notice", Text = I18n.T("Bu çalışmanın değişiklikleri geri alınamayacak, çünkü dosyaların önceki hali kaydedilemedi:") + " " + e.Message });
         }
         async Task<ChangeSet?> ChangesAsync()
         {
@@ -667,13 +685,13 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         void Finish(Account? by, string text, ChangeSet? changes, params string[] tags)
         {
             var lines = changes is null ? Lines(null) : [];
-            var files = lines.Count == 0 ? "" : $"\n\n**Değişen dosyalar ({lines.Count})**\n" + string.Join('\n', lines.Take(40).Select(c => $"- `{c}`")) + (lines.Count > 40 ? $"\n- … ve {lines.Count - 40} dosya daha" : "");
+            var files = lines.Count == 0 ? "" : "\n\n" + I18n.T("**Değişen dosyalar ({0})**", lines.Count) + "\n" + string.Join('\n', lines.Take(40).Select(c => $"- `{c}`")) + (lines.Count > 40 ? ("\n" + I18n.T("- … ve {0} dosya daha", lines.Count - 40)) : "");
             finished = true;
             Dictionary<string, TokenUsage> usage;
             lock (r) usage = new(r.Usage);
             Post(r.Conv, new ChatMessage
             {
-                Author = "agent", Kind = "final", Provider = by?.Provider, Name = by is null ? "Orkestratör" : Name(by.Provider), AgentId = by is null ? null : r.Id + "-review",
+                Author = "agent", Kind = "final", Provider = by?.Provider, Name = by is null ? I18n.T("Orkestratör") : Name(by.Provider), AgentId = by is null ? null : r.Id + "-review",
                 Text = text + files, Tags = [.. tags], Changes = changes is { Files.Count: > 0 } ? changes : null, Usage = usage,
             });
         }
@@ -698,12 +716,12 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 if (failed.Count > 0)
                 {
                     if (!Leave()) continue;
-                    Post(r.Conv, new ChatMessage { Kind = "error", Text = "Bazı görevler tamamlanamadı:\n" + string.Join('\n', failed.Select(t => $"- {t.Title}: {t.Result ?? "bağlı olduğu görev bitmedi"}")) });
+                    Post(r.Conv, new ChatMessage { Kind = "error", Text = I18n.T("Bazı görevler tamamlanamadı:") + "\n" + string.Join('\n', failed.Select(t => $"- {t.Title}: {t.Result ?? I18n.T("bağlı olduğu görev bitmedi")}")) });
                     return;
                 }
-                if (S.ReviewRounds == 0) { if (!Leave()) continue; Finish(null, "Tüm görevler tamamlandı.", await ChangesAsync()); return; }
+                if (S.ReviewRounds == 0) { if (!Leave()) continue; Finish(null, I18n.T("Tüm görevler tamamlandı."), await ChangesAsync()); return; }
 
-                feed.Run(r.Id, "review", "Sonuç denetleniyor");
+                feed.Run(r.Id, "review", I18n.T("Sonuç denetleniyor"));
                 var changes = await ChangesAsync();
                 var review = await ReviewAsync(r, plan, Lines(changes));
                 var issues = review?.Data.Obj("issues")?.EnumerateArray().ToList() ?? [];
@@ -712,17 +730,17 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 {
                     if (!Leave()) continue; // The new work is reviewed together with the rest.
                     changes = await ChangesAsync(); // The reviewer's checks can leave files behind.
-                    if (review is not { } w) Finish(null, "Tüm görevler tamamlandı, ancak denetim yapılamadı.", changes);
+                    if (review is not { } w) Finish(null, I18n.T("Tüm görevler tamamlandı, ancak denetim yapılamadı."), changes);
                     else if (good) Finish(w.Account, w.Data.Str("summary") ?? "", changes);
-                    else Finish(w.Account, Text(w.Data), changes, "Açık sorunlar var");
+                    else Finish(w.Account, Text(w.Data), changes, I18n.T("Açık sorunlar var"));
                     return;
                 }
                 string Text(JsonElement d) => $"{d.Str("summary")}\n\n{string.Join('\n', issues.Select(i => $"- **{i.Str("title")}**: {i.Str("detail")}"))}";
-                Post(r.Conv, new ChatMessage { Author = "agent", Kind = "review", AgentId = r.Id + "-review", Provider = v.Account.Provider, Name = Name(v.Account.Provider), Text = Text(v.Data), Tags = ["Düzeltme gerekiyor"] });
+                Post(r.Conv, new ChatMessage { Author = "agent", Kind = "review", AgentId = r.Id + "-review", Provider = v.Account.Provider, Name = Name(v.Account.Provider), Text = Text(v.Data), Tags = [I18n.T("Düzeltme gerekiyor")] });
                 round++;
                 AddTasks(r, plan, issues.Select((i, n) => new PlanTask
                 {
-                    Id = $"fix{round}-{n + 1}", Title = "Düzelt: " + i.Str("title"), Size = "S", Why = "Denetimde bulunan sorun.",
+                    Id = $"fix{round}-{n + 1}", Title = I18n.T("Düzelt:") + " " + i.Str("title"), Size = "S", Why = I18n.T("Denetimde bulunan sorun."),
                     Instructions = "A reviewer found this problem in the finished work. Fix it.\n" + i.Str("detail"),
                     Files = [.. i.Strings("files").Select(f => Relative(root, f)).Where(f => !f.Contains(".."))],
                 }));
@@ -733,7 +751,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             // Stopped or failed: what was done so far can still be looked at and undone.
             if (!finished && await ChangesAsync() is { Files.Count: > 0 } partial)
-                Post(r.Conv, new ChatMessage { Kind = "changes", Name = "Orkestratör", Text = "Çalışma bitmeden yapılan değişiklikler", Changes = partial, Usage = new(r.Usage) });
+                Post(r.Conv, new ChatMessage { Kind = "changes", Name = I18n.T("Orkestratör"), Text = I18n.T("Çalışma bitmeden yapılan değişiklikler"), Changes = partial, Usage = new(r.Usage) });
         }
     }
 
@@ -778,7 +796,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             lock (r.Conv.Gate)
                 foreach (var t in plan.Tasks.Where(t => cancel.Contains(t.Id) && !t.Finished))
                 {
-                    (t.Status, t.Result) = ("skipped", "İsteğiniz üzerine iptal edildi.");
+                    (t.Status, t.Result) = ("skipped", I18n.T("İsteğiniz üzerine iptal edildi."));
                     if (r.TaskCts.TryGetValue(t.Id, out var cts)) cts.Cancel();
                 }
             AddTasks(r, plan, added);
@@ -796,7 +814,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             Post(r.Conv, msg);
             return;
         }
-        throw new RunFailed("Plan bu mesaja göre güncellenemedi. " + problem);
+        throw new RunFailed(I18n.T("Plan bu mesaja göre güncellenemedi.") + " " + problem);
     }
 
     async Task ForwardAsync(Run r, ChatMessage msg, PlanTask t, string text)
@@ -817,7 +835,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         lock (r.Conv.Gate) if (t.Status is "pending" or "waiting" or "asking" or "running") return;
         AddTasks(r, msg.Plan!, [new PlanTask
         {
-            Id = "ek-" + (t.Id.Length > 16 ? t.Id[..16] : t.Id), Title = "Ek: " + t.Title, Size = "S", Tier = t.Tier, Effort = t.Effort, Files = t.Files, DependsOn = [t.Id], Why = "Mesajınız geldiğinde görev bitmişti.",
+            Id = "ek-" + (t.Id.Length > 16 ? t.Id[..16] : t.Id), Title = "Ek: " + t.Title, Size = "S", Tier = t.Tier, Effort = t.Effort, Files = t.Files, DependsOn = [t.Id], Why = I18n.T("Mesajınız geldiğinde görev bitmişti."),
             Instructions = "This task was already finished when the user asked for a change to it. Make the change.\nThe finished task: " + t.Title + "\nThe user's message: " + text,
         }]);
         Post(r.Conv, msg);
@@ -844,7 +862,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 while (plan.Tasks.Count(t => t.Status == "running") < S.MaxParallel && Allocator.Ready(plan) is { Count: > 0 } ready)
                 {
                     var pool = accounts.ActiveReady();
-                    if (pool.Count == 0) throw new RunFailed("Kullanılabilir hesap kalmadı. Yeniden giriş yaptıktan sonra Devam et'e basın.");
+                    if (pool.Count == 0) throw new RunFailed(I18n.T("Kullanılabilir hesap kalmadı. Yeniden giriş yaptıktan sonra Devam et'e basın."));
                     // The most important task may not fit any account now while a smaller one does.
                     var (task, account) = ready.Select(t => (t, Allocator.Pick(t, pool, _load.Values.ToList(), S.MaxPerProvider, now))).FirstOrDefault(x => x.Item2 != null);
                     if (account is null)
@@ -855,7 +873,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                         if (wake is null || wake <= now) wake = now.AddSeconds(30);
                         else foreach (var t in ready.Where(t => t.Status != "waiting"))
                         {
-                            lock (r.Conv.Gate) (t.Status, t.Result) = ("waiting", $"Kota bekleniyor, {wake.Value.ToLocalTime():dd.MM HH:mm}");
+                            lock (r.Conv.Gate) (t.Status, t.Result) = ("waiting", I18n.T("Kota bekleniyor, {0}", wake.Value.ToLocalTime().ToString("g", I18n.Culture)));
                             feed.Agent(new(r.Id, $"{r.Id}-{t.Id}", t.Title, pool[0].Provider, "worker", "waiting_quota", t.Result!, t.Id));
                             changed = true;
                         }
@@ -935,7 +953,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 session = res.SessionId;
                 lock (r.Conv.Gate) { ct.ThrowIfCancellationRequested(); t.Status = "asking"; t.Questions++; }
                 _load.TryRemove(ticket, out _);
-                Agent("idle", "Yanıtınızı bekliyor");
+                Agent("idle", I18n.T("Yanıtınızı bekliyor"));
                 Post(r.Conv, msg);
                 Pulse();
                 var answer = await AskUserAsync(r, account.Provider, Name(account.Provider), agentId, question, t.Title, ct);
@@ -953,7 +971,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         }
         catch (OperationCanceledException) when (!r.Ct.IsCancellationRequested) // The user no longer wants this task.
         {
-            Agent("idle", "İptal edildi");
+            Agent("idle", I18n.T("İptal edildi"));
             Post(r.Conv, msg);
             return;
         }
@@ -961,7 +979,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         lock (r.Conv.Gate)
         {
             t.FinishedAt = DateTimeOffset.UtcNow;
-            if (outside.Count > 0) t.Warning = "Kapsam dışı dosya değişti: " + string.Join(", ", outside);
+            if (outside.Count > 0) t.Warning = I18n.T("Kapsam dışı dosya değişti:") + " " + string.Join(", ", outside);
             if (t.Status == "skipped") { }
             else if (res.Ok && res.Data?.Str("status") == "done")
             {
@@ -975,7 +993,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 t.Status = "pending";
                 t.Tier = t.Tier == "light" ? "standard" : "strong";
                 if (t.Effort == "low") t.Effort = "medium";
-                t.Warning = "İlk deneme tamamlanamadı, bir üst model seviyesiyle yeniden denendi.";
+                t.Warning = I18n.T("İlk deneme tamamlanamadı, bir üst model seviyesiyle yeniden denendi.");
             }
             else if (res.Ok) { t.Status = "failed"; t.Result = new[] { res.Data?.Str("notes"), res.Data?.Str("question"), res.Data?.Str("summary") }.FirstOrDefault(x => !string.IsNullOrEmpty(x)); }
             // Quota and sign-in problems belong to the account, so the task goes back to the queue for another provider.
@@ -985,11 +1003,11 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 t.Status = t.Attempts < 2 ? "pending" : "failed";
                 t.Result = ActivityFeed.Trim(res.Text, 600);
                 // The account may not have access to the chosen model, so the second attempt leaves the choice to the CLI.
-                if (t.Status == "pending" && model != null) { t.ModelFallback = true; t.Warning = $"{model} ile ilk deneme başarısız oldu, aracın varsayılan modeliyle yeniden denendi."; }
+                if (t.Status == "pending" && model != null) { t.ModelFallback = true; t.Warning = I18n.T("{0} ile ilk deneme başarısız oldu, aracın varsayılan modeliyle yeniden denendi.", model); }
             }
         }
         if (res.Failure is Failure.Quota)
-            Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = $"{Name(account.Provider)} kotası doldu. \"{t.Title}\" uygun bir sağlayıcıya aktarılacak ya da kota sıfırlanınca sürecek." });
+            Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} kotası doldu. \"{1}\" uygun bir sağlayıcıya aktarılacak ya da kota sıfırlanınca sürecek.", Name(account.Provider), t.Title) });
         Agent(t.Status switch { "done" => "done", "failed" => "error", _ => res.Failure == Failure.Quota ? "waiting_quota" : "idle" }, t.Result ?? "");
         Post(r.Conv, msg);
     }
@@ -1006,7 +1024,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             var name = accounts.Providers[a.Provider].Name;
             void Agent(string state, string text) => feed.Agent(new(r.Id, r.Id + "-review", name, a.Provider, "reviewer", state, text, null));
-            Agent("reviewing", "Sonucu denetliyor");
+            Agent("reviewing", I18n.T("Sonucu denetliyor"));
             S.LeadModel.TryGetValue(a.Provider, out var model);
             S.LeadEffort.TryGetValue(a.Provider, out var effort);
             var ticket = Guid.NewGuid();
@@ -1015,7 +1033,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             {
                 // Checks such as builds and tests write files, so the reviewer needs write access to run them.
                 var res = await CallAsync(r, r.Id + "-review", a, prompt, Prompts.ReviewSchema, Access.Write, model, effort, null, x => { if (x.Kind != "model") Agent("reviewing", x.Text); }, r.Ct);
-                if (res is { Ok: true, Data: { } d }) { Agent("done", d.Bool("ok") ? "Onaylandı" : "Düzeltme gerekiyor"); return (a, d); }
+                if (res is { Ok: true, Data: { } d }) { Agent("done", d.Bool("ok") ? I18n.T("Onaylandı") : I18n.T("Düzeltme gerekiyor")); return (a, d); }
                 Agent(res.Failure == Failure.Quota ? "waiting_quota" : "error", res.Text);
             }
             finally { _load.TryRemove(ticket, out _); Pulse(); }

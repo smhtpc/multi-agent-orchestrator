@@ -11,10 +11,10 @@ window.officeSim = sim;
 /* ---- mod ---- */
 function badge() {
   const s = mode === 'demo' ? 'demo' : mode !== 'live' ? 'wait' : lost ? 'lost' : 'live';
-  $('badge').dataset.s = s; $('badge').textContent = { demo: 'Demo', wait: 'Bağlanıyor', lost: 'Bağlantı koptu, yeniden deneniyor', live: 'Canlı' }[s];
-  $('demo').hidden = mode !== 'demo'; $('mode').hidden = embedded || !(everLive || mode === 'live'); $('mode').textContent = mode === 'demo' ? 'Canlıya dön' : 'Demoyu izle';
+  $('badge').dataset.s = s; $('badge').textContent = { demo: 'Demo', wait: window.officeText("Bağlanıyor"), lost: window.officeText("Bağlantı koptu, yeniden deneniyor"), live: window.officeText("Canlı") }[s];
+  $('demo').hidden = mode !== 'demo'; $('mode').hidden = embedded || !(everLive || mode === 'live'); $('mode').textContent = mode === 'demo' ? window.officeText("Canlıya dön") : window.officeText("Demoyu izle");
 }
-function clearScene() { sim.reset(); sim.speed = 1; sim.paused = false; $('log').textContent = ''; $('play').textContent = 'Duraklat'; $('speed').textContent = 'Hız 1x'; }
+function clearScene() { sim.reset(); sim.speed = 1; sim.paused = false; $('log').textContent = ''; $('play').textContent = window.officeText("Duraklat"); $('speed').textContent = window.officeText("Hız 1x"); }
 function startDemo() { mode = 'demo'; clearScene(); demoT = demoI = 0; badge(); }
 sim.tickers.add(dt => {
   if (mode !== 'demo') return; const d = window.OFFICE_DEMO; demoT += dt;
@@ -33,8 +33,8 @@ function connect() {
   es.onerror = () => { es.close(); if (mode === 'live') { lost = true; badge(); } else if (!mode && !embedded) startDemo(); timer = setTimeout(connect, Math.min(15000, 1000 * 2 ** tries++)); };
 }
 $('mode').onclick = () => { if (mode === 'demo') { mode = 'wait'; clearScene(); badge(); tries = 0; connect(); } else { clearTimeout(timer); es.close(); startDemo(); } };
-$('play').onclick = () => { sim.paused = !sim.paused; $('play').textContent = sim.paused ? 'Devam et' : 'Duraklat'; };
-$('speed').onclick = () => { sim.speed = sim.speed >= 4 ? 1 : sim.speed * 2; $('speed').textContent = 'Hız ' + sim.speed + 'x'; };
+$('play').onclick = () => { sim.paused = !sim.paused; $('play').textContent = sim.paused ? window.officeText("Devam et") : window.officeText("Duraklat"); };
+$('speed').onclick = () => { sim.speed = sim.speed >= 4 ? 1 : sim.speed * 2; $('speed').textContent = (window.officeText("Hız") + " ") + sim.speed + 'x'; };
 $('again').onclick = startDemo;
 
 /* ---- panel ---- */
@@ -56,7 +56,7 @@ function roster() {
 const mark = () => { if (!dirty) { dirty = true; requestAnimationFrame(roster); } };
 sim.on('change', mark); sim.on('select', mark); roster();
 sim.on('event', ev => {
-  let who, what, col; if (ev.type === 'run') { who = S.PHASE_LABEL[ev.phase] || 'Çalışma'; what = ev.text; col = '#f2c14e'; }
+  let who, what, col; if (ev.type === 'run') { who = S.PHASE_LABEL[ev.phase] || window.officeText("Çalışma"); what = ev.text; col = '#f2c14e'; }
   else if (ev.type === 'agent' && ev.text) { const a = sim.agents.get(String(ev.agentId)); who = a.name; what = ev.text; col = a.color; } else return;
   const key = who + '|' + what, last = $('log').firstChild; if (last && last.dataset.k === key) return;
   const li = el('li'), b = el('b', '', who); b.style.color = col; li.dataset.k = key; li.append(b, ' ' + (what || '')); $('log').prepend(li); while ($('log').children.length > 60) $('log').lastChild.remove();

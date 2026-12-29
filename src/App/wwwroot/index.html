@@ -16,14 +16,15 @@
   <div id="projectList"></div>
   <div id="foot"><div id="accountList"></div><button id="addAccount" class="nav"></button><div class="row" id="footRow"><button id="settingsBtn" class="nav"></button><button id="themeBtn" class="icon"></button></div></div>
 </nav>
+<section id="studio" hidden aria-label="Ajan ofisi"></section>
 <main>
-  <header id="top"><h1 id="title"></h1><button id="panelBtn" class="icon" data-tip="Proje panelini aç" aria-label="Proje panelini aç" aria-expanded="false"></button></header>
+  <header id="top"><h1 id="title"></h1><button id="officeBtn" class="quiet" aria-pressed="false" hidden></button><button id="panelBtn" class="icon" data-tip="Proje panelini aç" aria-label="Proje panelini aç" aria-expanded="false"></button></header>
   <div id="offline" role="alert" hidden>Uygulamayla bağlantı koptu. Yeniden bağlanılıyor…</div>
   <div id="log" tabindex="0"><div id="msgs" aria-live="polite"></div><div id="live" role="status" hidden></div></div>
   <div id="hello"></div>
   <form id="composer">
-    <textarea id="input" rows="1" aria-label="Mesaj"></textarea>
-    <div class="row"><button type="button" id="folder" class="quiet"></button><button type="button" id="mode" class="quiet"></button><span class="grow"></span><button type="button" id="resume" class="btn small" hidden>Devam et</button><button type="button" id="stop" class="round stop" data-tip="Durdur" aria-label="Durdur" hidden></button><button id="send" class="round" data-tip="Gönder" aria-label="Gönder"></button></div>
+    <textarea dir="auto" id="input" rows="1" aria-label="Mesaj"></textarea>
+    <div class="row"><button type="button" id="folder" class="quiet"></button><button type="button" id="mode" class="quiet"></button><button type="button" id="effortBtn" class="quiet"></button><span class="grow"></span><button type="button" id="resume" class="btn small" hidden>Devam et</button><button type="button" id="stop" class="round stop" data-tip="Durdur" aria-label="Durdur" hidden></button><button id="send" class="round" data-tip="Gönder" aria-label="Gönder"></button></div>
   </form>
 </main>
 <aside id="panel" aria-label="Proje paneli">
@@ -32,12 +33,14 @@
   <div id="tab-context" class="tab" role="tabpanel" aria-label="Bağlam"></div>
   <div id="tab-scheduled" class="tab" role="tabpanel" aria-label="Zamanlanmış"></div>
   <div id="tab-view" class="tab" role="tabpanel" aria-label="Özel görünüm"></div>
-  <div id="tab-office" class="tab" role="tabpanel" aria-label="Ofis"></div>
+
 </aside>
 <div id="menu" popover role="menu"></div>
 <dialog id="dlg"></dialog>
 <div id="tip" role="tooltip" hidden></div>
 <div id="toast" role="alert" hidden></div>
+<script src="language.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="panel.js"></script>
 </body>

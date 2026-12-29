@@ -76,9 +76,9 @@ public class Snapshots(string root)
 
     public async Task<string> DiffAsync(Project p, ChangeSet c, string path)
     {
-        if (c.Files.All(f => f.Path != path)) throw new UserError("Dosya bu değişikliklerde yok.");
+        if (c.Files.All(f => f.Path != path)) throw new UserError(I18n.T("Dosya bu değişikliklerde yok."));
         var text = await GitAsync(p, null, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", c.Before, c.After, "--", path);
-        return text.Length > 400_000 ? text[..400_000] + "\n… (fark çok uzun, kısaltıldı)" : text;
+        return text.Length > 400_000 ? text[..400_000] + "\n" + I18n.T("… (fark çok uzun, kısaltıldı)") : text;
     }
 
     /// <summary>Brings files from one side of a change set to the other. Files edited since then are left alone and returned.</summary>

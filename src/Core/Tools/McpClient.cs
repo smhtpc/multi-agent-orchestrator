@@ -56,7 +56,7 @@ public abstract class McpClient : IAsyncDisposable
         CallAsync("tools/call", new JsonObject { ["name"] = name, ["arguments"] = args.ValueKind == JsonValueKind.Object ? JsonObject.Create(args) : new JsonObject() }, TimeSpan.FromMinutes(30), ct);
 
     protected static JsonElement Result(JsonElement e) => e.Obj("error") is { } err
-        ? throw new McpException(err.Str("message") ?? "Sunucu hata bildirdi.")
+        ? throw new McpException(err.Str("message") ?? I18n.T("Sunucu hata bildirdi."))
         : e.TryGetProperty("result", out var r) ? r.Clone() : default;
 }
 
@@ -82,7 +82,7 @@ public sealed class McpProgram : McpClient
         // Without this, Python on Windows garbles every letter outside the PC's old code page.
         env = new Dictionary<string, string>(env ?? new Dictionary<string, string>()) { ["PYTHONUTF8"] = "1" };
         try { c = new(Processes.Start(Processes.Info(Resolve(command, cwd), args, cwd, env))); }
-        catch (System.ComponentModel.Win32Exception e) { throw new McpException($"{command} başlatılamadı: {e.Message}"); }
+        catch (System.ComponentModel.Win32Exception e) { throw new McpException(I18n.T("{0} başlatılamadı: {1}", command, e.Message)); }
         try { await c.HelloAsync(ct); return c; }
         catch { await c.DisposeAsync(); throw; }
     }
@@ -96,7 +96,7 @@ public sealed class McpProgram : McpClient
         foreach (var d in dirs.Where(Path.IsPathFullyQualified))
             foreach (var ext in Path.HasExtension(command) ? new[] { "" } : [".exe", ".cmd", ".bat"])
                 if (File.Exists(Path.Combine(d, command + ext))) return Path.GetFullPath(Path.Combine(d, command + ext));
-        throw new McpException($"{command} bu bilgisayarda bulunamadı.");
+        throw new McpException(I18n.T("{0} bu bilgisayarda bulunamadı.", command));
     }
 
     async Task ReadAsync()
@@ -125,7 +125,7 @@ public sealed class McpProgram : McpClient
         List<TaskCompletionSource<JsonElement>> open;
         lock (_gate) { _closed = true; open = [.. _calls.Values]; _calls.Clear(); }
         await Task.Delay(100); // The reason usually arrives on stderr at the same moment.
-        foreach (var t in open) t.TrySetException(new McpException("Sunucu kapandı. " + ActivityFeed.Trim(_lastError, 400)));
+        foreach (var t in open) t.TrySetException(new McpException(I18n.T("Sunucu kapandı.") + " " + ActivityFeed.Trim(_lastError, 400)));
     }
 
     void Write(object o)
@@ -137,10 +137,10 @@ public sealed class McpProgram : McpClient
     {
         if (id is not { } n) { Write(message); return default; }
         var tcs = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
-        lock (_gate) { if (_closed) throw new McpException("Sunucu kapalı. " + ActivityFeed.Trim(_lastError, 400)); _calls[n] = tcs; }
+        lock (_gate) { if (_closed) throw new McpException(I18n.T("Sunucu kapalı.") + " " + ActivityFeed.Trim(_lastError, 400)); _calls[n] = tcs; }
         Write(message);
         try { return Result(await tcs.Task.WaitAsync(timeout, ct)); }
-        catch (TimeoutException) { throw new McpException("Sunucu zamanında yanıt vermedi. " + ActivityFeed.Trim(_lastError, 400)); }
+        catch (TimeoutException) { throw new McpException(I18n.T("Sunucu zamanında yanıt vermedi.") + " " + ActivityFeed.Trim(_lastError, 400)); }
         finally { lock (_gate) _calls.Remove(n); }
     }
 
@@ -177,8 +177,8 @@ public sealed class McpAddress : McpClient
             if (_session != null) q.Headers.TryAddWithoutValidation("Mcp-Session-Id", _session);
             foreach (var (k, v) in _headers) q.Headers.TryAddWithoutValidation(k, v);
             using var r = await Http.SendAsync(q, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-            if ((int)r.StatusCode is 401 or 403) throw new McpException("Sunucu giriş istiyor. Erişim anahtarı eksik ya da geçersiz.");
-            if (!r.IsSuccessStatusCode) throw new McpException($"Sunucu isteği kabul etmedi ({(int)r.StatusCode}).");
+            if ((int)r.StatusCode is 401 or 403) throw new McpException(I18n.T("Sunucu giriş istiyor. Erişim anahtarı eksik ya da geçersiz."));
+            if (!r.IsSuccessStatusCode) throw new McpException(I18n.T("Sunucu isteği kabul etmedi ({0}).", (int)r.StatusCode));
             if (r.Headers.TryGetValues("Mcp-Session-Id", out var s)) _session = s.First();
             if (id is null) return default;
             using var reader = new StreamReader(await r.Content.ReadAsStreamAsync(cts.Token));
@@ -196,10 +196,10 @@ public sealed class McpAddress : McpClient
                 data.Clear();
                 if (d.RootElement.Num("id") == id && d.RootElement.Str("method") is null) return Result(d.RootElement);
             }
-            throw new McpException("Sunucu yanıt vermeden bağlantıyı kapattı.");
+            throw new McpException(I18n.T("Sunucu yanıt vermeden bağlantıyı kapattı."));
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new McpException("Sunucu zamanında yanıt vermedi."); }
-        catch (Exception e) when (e is HttpRequestException or JsonException or IOException or UriFormatException) { throw new McpException("Sunucuya ulaşılamadı: " + e.Message); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new McpException(I18n.T("Sunucu zamanında yanıt vermedi.")); }
+        catch (Exception e) when (e is HttpRequestException or JsonException or IOException or UriFormatException) { throw new McpException(I18n.T("Sunucuya ulaşılamadı:") + " " + e.Message); }
     }
 
     public override ValueTask DisposeAsync() => ValueTask.CompletedTask;

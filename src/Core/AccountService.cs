@@ -49,16 +49,17 @@ public class AccountService
         Catalogs = store.Load<Dictionary<string, ModelCatalog>>("models");
         _staleModels = [.. Catalogs.Keys];
         Settings.Clamp();
+        I18n.Select(Settings.Language);
         _accounts = store.Load<List<Account>>("accounts");
         foreach (var a in _accounts.Where(a => a.Status is "login" or "new")) a.Status = "signed_out";
     }
 
     public List<Account> All { get { lock (_gate) return [.. _accounts]; } }
-    public Account Get(string id) { lock (_gate) return _accounts.Find(a => a.Id == id) ?? throw new UserError("Hesap bulunamadı."); }
+    public Account Get(string id) { lock (_gate) return _accounts.Find(a => a.Id == id) ?? throw new UserError(I18n.T("Hesap bulunamadı.")); }
     /// <summary>At most one account per provider takes part in a run.</summary>
     public List<Account> ActiveReady() { lock (_gate) return _accounts.Where(a => a.Active && a.Status == "ready" && Providers.ContainsKey(a.Provider)).ToList(); }
 
-    public void SaveSettings(Settings s) { s.Clamp(); Settings = s; _store.Save("settings", s); _ui.Publish(new { type = "settings", settings = s }); }
+    public void SaveSettings(Settings s) { s.Clamp(); I18n.Select(s.Language); Settings = s; _store.Save("settings", s); _ui.Publish(new { type = "settings", settings = s }); }
 
     void Changed()
     {
@@ -68,14 +69,14 @@ public class AccountService
     /// <summary>Creates the account entry. With <paramref name="existing"/> it uses the login the CLI already has on this PC.</summary>
     public Account Add(string provider, string? label, bool existing)
     {
-        if (!Providers.TryGetValue(provider, out var p)) throw new UserError("Bilinmeyen sağlayıcı.");
-        if (p.FindExecutable(Settings) is null) throw new UserError($"{p.Name} bu bilgisayarda bulunamadı. Önce kurun: {p.InstallUrl}");
+        if (!Providers.TryGetValue(provider, out var p)) throw new UserError(I18n.T("Bilinmeyen sağlayıcı."));
+        if (p.FindExecutable(Settings) is null) throw new UserError(I18n.T("{0} bu bilgisayarda bulunamadı. Önce kurun: {1}", p.Name, p.InstallUrl));
         Account a;
         lock (_gate)
         {
             var same = _accounts.Where(x => x.Provider == provider).ToList();
-            if (!p.MultipleAccounts && same.Count > 0) throw new UserError($"{p.Name} aynı anda yalnızca bir oturum destekliyor.");
-            if (existing && same.Any(x => x.Home is null)) throw new UserError("Bu bilgisayardaki mevcut oturum zaten ekli.");
+            if (!p.MultipleAccounts && same.Count > 0) throw new UserError(I18n.T("{0} aynı anda yalnızca bir oturum destekliyor.", p.Name));
+            if (existing && same.Any(x => x.Home is null)) throw new UserError(I18n.T("Bu bilgisayardaki mevcut oturum zaten ekli."));
             a = new Account { Provider = provider, Label = string.IsNullOrWhiteSpace(label) ? $"{p.Name} {same.Count + 1}" : label.Trim() };
             if (!existing && p.MultipleAccounts)
             {
@@ -117,8 +118,8 @@ public class AccountService
                     _ = Read(proc.StandardError);
                 }
                 try { await proc.WaitForExitAsync(limit.Token); }
-                catch (OperationCanceledException) { Processes.Kill(proc); problem = "Giriş 10 dakika içinde tamamlanmadı."; }
-                if (problem is null && proc.ExitCode != 0) lock (output) problem = "Giriş tamamlanmadı. " + ActivityFeed.Trim(output.LastOrDefault(), 200);
+                catch (OperationCanceledException) { Processes.Kill(proc); problem = I18n.T("Giriş 10 dakika içinde tamamlanmadı."); }
+                if (problem is null && proc.ExitCode != 0) lock (output) problem = I18n.T("Giriş tamamlanmadı.") + " " + ActivityFeed.Trim(output.LastOrDefault(), 200);
             }
             catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { problem = e.Message; }
             finally { lock (_gate) { _logins.Remove(id); if (_loginAgain.Remove(id)) (again, problem) = (true, null); } }
@@ -129,17 +130,17 @@ public class AccountService
         if (!All.Contains(a)) return; // Removed while its login was open.
         await RefreshAsync(id);
         // A failed sign-in to an account that was already open leaves its old session in place.
-        if (a.Status == "ready") { if (problem != null && !cancelled) Set(a, "ready", problem); return; }
+        if (a.Status == "ready") { if (problem != null && !cancelled) Set(a, "ready", problem, loginFailed: true); return; }
         // A new account whose login was given up leaves nothing behind.
         if (cancelled && a.Email is null) { await RemoveAsync(id); return; }
-        Set(a, "signed_out", cancelled ? null : problem ?? "Giriş tamamlanmadı.");
+        Set(a, "signed_out", cancelled ? null : problem ?? I18n.T("Giriş tamamlanmadı."));
     }
 
     public void CancelLogin(string id) { lock (_gate) if (_logins.TryGetValue(id, out var p)) { _loginCancelled.Add(id); Processes.Kill(p); } }
     /// <summary>Starts the login over, which opens the browser page again.</summary>
     public void RestartLogin(string id) { lock (_gate) if (_logins.TryGetValue(id, out var p)) { _loginAgain.Add(id); Processes.Kill(p); } }
 
-    void Set(Account a, string status, string? error) { lock (_gate) { a.Status = status; a.Error = error; } Changed(); }
+    void Set(Account a, string status, string? error, bool loginFailed = false) { lock (_gate) { a.Status = status; a.Error = error; a.LoginFailed = loginFailed; } Changed(); }
 
     /// <summary>Checks who is signed in and reads the quota.</summary>
     public async Task RefreshAsync(string id, CancellationToken ct = default)
@@ -156,19 +157,19 @@ public class AccountService
         try
         {
             var who = await p.IdentifyAsync(a, Settings, ct);
-            if (!who.SignedIn) { Set(a, "signed_out", "Giriş yapılmamış."); return; }
+            if (!who.SignedIn) { Set(a, "signed_out", I18n.T("Giriş yapılmamış.")); return; }
             lock (_gate)
             {
-                a.Email = who.Email; a.Plan = who.Plan; a.Status = "ready"; a.Error = null;
+                a.Email = who.Email; a.Plan = who.Plan; a.Status = "ready"; a.Error = null; a.LoginFailed = false;
                 if (who.Email != null && _accounts.Any(x => x != a && x.Provider == a.Provider && x.Email == who.Email))
-                    a.Error = "Aynı e-posta başka bir kayıtta da var. Farklı bir hesap istiyorsanız tarayıcıda önce o hesaba geçip yeniden giriş yapın.";
+                    a.Error = I18n.T("Aynı e-posta başka bir kayıtta da var. Farklı bir hesap istiyorsanız tarayıcıda önce o hesaba geçip yeniden giriş yapın.");
                 if (!_accounts.Any(x => x.Provider == a.Provider && x.Active)) a.Active = true;
             }
             Changed();
             // The two readings fail independently: a server error on one must not hide the other.
             var models = ReadModelsAsync(a, p, ct);
             try { if (await p.ReadQuotaAsync(a, Settings, ct) is { } q) UpdateQuota(a, q); }
-            catch (Exception e) when (e is not OperationCanceledException) { Set(a, "ready", "Kota okunamadı, son bilinen değer gösteriliyor. " + ActivityFeed.Trim(e.Message, 200)); }
+            catch (Exception e) when (e is not OperationCanceledException) { Set(a, "ready", I18n.T("Kota okunamadı, son bilinen değer gösteriliyor.") + " " + ActivityFeed.Trim(e.Message, 200)); }
             await models;
         }
         catch (Exception e) when (e is not OperationCanceledException)
@@ -222,7 +223,7 @@ public class AccountService
         Changed();
     }
 
-    public void MarkSignedOut(Account a) => Set(a, "signed_out", "Oturumun süresi dolmuş. Yeniden giriş yapın.");
+    public void MarkSignedOut(Account a) => Set(a, "signed_out", I18n.T("Oturumun süresi dolmuş. Yeniden giriş yapın."));
 
     public void Activate(string id)
     {
@@ -243,7 +244,7 @@ public class AccountService
 
     public void Rename(string id, string label)
     {
-        if (string.IsNullOrWhiteSpace(label)) throw new UserError("Ad boş olamaz.");
+        if (string.IsNullOrWhiteSpace(label)) throw new UserError(I18n.T("Ad boş olamaz."));
         lock (_gate) Get(id).Label = label.Trim();
         Changed();
     }
@@ -261,6 +262,6 @@ public class AccountService
         var own = Path.GetFullPath(Path.Combine(_store.AccountsDir, a.Id));
         if (a.Home != null && string.Equals(Path.GetFullPath(a.Home), own, StringComparison.OrdinalIgnoreCase) && Directory.Exists(own))
             try { Directory.Delete(own, true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new UserError("Hesap kaldırıldı, ancak klasörü silinemedi: " + own); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new UserError(I18n.T("Hesap kaldırıldı, ancak klasörü silinemedi:") + " " + own); }
     }
 }

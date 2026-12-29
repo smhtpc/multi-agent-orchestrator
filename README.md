@@ -2,11 +2,17 @@
 
 Claude Code, Codex ve (kuruluysa) Gemini'nin yerini alan Antigravity CLI'yi tek bir projede birlikte çalıştıran Windows masaüstü uygulaması. Ajanlar yaklaşımı tartışır, ortak plan çıkarır, işi kalan kotalarına göre alt ajanlara paylaştırır ve sonucu birbirine denetletir.
 
-*A Windows desktop app that lets Claude Code and Codex debate, plan, share work by remaining quota and review each other. The interface is in Turkish.*
+*A Windows desktop app that lets Claude Code and Codex debate, plan, share work by remaining quota and review each other. The interface supports Turkish, English, German, Spanish, French, Russian, Simplified Chinese, Hindi and Arabic.*
 
 ![Sohbet, plan, izin sorusu ve proje paneli](docs/genel.jpg)
 
 Görüntüler `--demo` modundandır.
+
+## Dil seçimi
+
+**Ayarlar → Genel → Dil** üzerinden Türkçe, İngilizce, Almanca, İspanyolca, Fransızca, Rusça, Basitleştirilmiş Çince, Hintçe veya Arapça seçebilirsiniz. Varsayılan olarak Windows görüntüleme dili kullanılır. Eşleşme yoksa İngilizce açılır. Seçim kaydedilir ve pencere yenilenir. Geçmiş mesajlar, proje içeriği ve dış araçların yanıtları özgün dilinde kalır. Uygulama içindeki ofis seçilen dili izler. Ayrı açılan ofis demosu Türkçe çalışır.
+
+[Yeni dil ekleme ve çeviri denetimi](docs/DILLER.md)
 
 ## Başlatma
 

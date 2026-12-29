@@ -54,12 +54,26 @@ public class ActivityFeed : Hub
         return t.Length <= max ? t : t[..(max - 1)] + "…";
     }
 
+    public void SetModel(string id, string? model, string? effort)
+    {
+        lock (Gate)
+        {
+            if (_agents.TryGetValue(id, out var agent))
+                Agent(agent with { Model = model, Effort = effort });
+        }
+    }
+
     public void Agent(AgentState a)
     {
         a = a with { Text = Trim(a.Text), Ts = DateTimeOffset.UtcNow };
         lock (Gate)
         {
-            if (_agents.TryGetValue(a.AgentId, out var old) && old with { Ts = a.Ts } == a) return;
+            if (_agents.TryGetValue(a.AgentId, out var old))
+            {
+                if (a.Role != "worker" && a.Model == null && a.Effort == null && old.Provider == a.Provider)
+                    a = a with { Model = old.Model, Effort = old.Effort };
+                if (old with { Ts = a.Ts } == a) return;
+            }
             _agents[a.AgentId] = a;
             Publish(a);
         }

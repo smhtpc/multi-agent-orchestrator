@@ -71,6 +71,7 @@ public class Account
     /// <summary>new, login, ready, signed_out, error</summary>
     public string Status { get; set; } = "new";
     public string? Error { get; set; }
+    public bool LoginFailed { get; set; }
     /// <summary>The account the orchestrator uses for its provider. One per provider; only the user changes it.</summary>
     public bool Active { get; set; }
     public Quota? Quota { get; set; }
@@ -131,6 +132,7 @@ public class Schedule
 
 public class Settings
 {
+    public string Language { get; set; } = "";
     public int DebateRounds { get; set; } = 2;
     public bool ApprovePlan { get; set; } = true;
     public int MaxParallel { get; set; } = 3;
@@ -250,6 +252,8 @@ public class Plan
 
 public class ChatMessage
 {
+    public string? Model { get; set; }
+    public string? Effort { get; set; }
     public string Id { get; set; } = NewId.Short();
     public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>user, agent, system</summary>
@@ -273,7 +277,7 @@ public class Conversation
 {
     public string Id { get; set; } = NewId.Short();
     public string ProjectId { get; set; } = "";
-    public const string NewTitle = "Yeni sohbet";
+    public static string NewTitle => I18n.T("Yeni sohbet");
     public string Title { get; set; } = NewTitle;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>idle, running, approval, question, interrupted</summary>
