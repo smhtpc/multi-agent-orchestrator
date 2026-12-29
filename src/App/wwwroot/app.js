@@ -408,12 +408,14 @@ async function addProvider(provider) {
     if (!existing) loginDialog(id); else dlg.close();
   };
   if (S.accounts.some(a => a.provider === provider && !a.home)) return create(false);
+  // The session of this PC is offered only when there is one to use. Otherwise the browser sign-in starts at once.
+  dialog(`<div class="login"><div class="big" data-p="${esc(p.id)}"><span class="spin"></span></div><h2>${L("Bu bilgisayardaki oturum aranıyor")}</h2></div>`, {});
+  const box = dlg.firstChild, session = await api('GET', `/api/providers/${provider}/session`);
+  if (!dlg.open || dlg.firstChild !== box) return; // Closed, or something else was opened meanwhile.
+  if (!session.found) return create(false);
   dialog(`<header><h2>${esc(L("{0} hesabı ekle", p.name))}</h2>${closeBtn}</header>
-    <button class="choice" data-act="existing">${ic('user')}<span>${L("Bu bilgisayardaki oturumu kullan")}</span><span class="sub">${L("Zaten giriş yapılmışsa hemen eklenir")}</span></button>
-    <button class="choice" data-act="login">${ic('login')}<span>${L("Başka bir hesapla giriş yap")}</span><span class="sub">${esc(L("Tarayıcıda {0} giriş sayfası açılır", p.name))}</span></button>`, {
-    // The page behind an open dialog is dimmed, so a refusal is shown on the choice itself.
-    async existing(b) { try { await create(true); } catch (x) { const t = b.querySelector('.sub'); t.style.color = 'var(--bad)'; t.textContent = x.message; } }, login: () => create(false),
-  });
+    <button class="choice" data-act="existing">${ic('user')}<span>${L("Bu bilgisayardaki oturumu kullan")}</span><span class="sub">${esc(session.email ?? L("Hemen eklenir"))}</span></button>
+    <button class="choice" data-act="login">${ic('login')}<span>${L("Başka bir hesapla giriş yap")}</span><span class="sub">${esc(L("Tarayıcıda {0} giriş sayfası açılır", p.name))}</span></button>`, { existing: () => create(true), login: () => create(false) });
 }
 // The server runs the provider's own installer. Closing this dialog leaves it running; when it ends here, sign-in follows.
 async function installProvider(id) {

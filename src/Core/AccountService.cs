@@ -93,10 +93,18 @@ public partial class AccountService
         return a;
     }
 
-    /// <summary>Adds the login the CLI already has on this PC. Without one, nothing is added: the Claude desktop app, for example, keeps its login to itself.</summary>
+    /// <summary>The login the CLI already has on this PC, or null. The Claude desktop app, for example, keeps its login to itself.</summary>
+    public async Task<Identity?> FindSessionAsync(string provider)
+    {
+        if (!Providers.TryGetValue(provider, out var p) || p.FindExecutable(Settings) is null) return null;
+        try { return await p.IdentifyAsync(new Account { Provider = provider }, Settings, default) is { SignedIn: true } who ? who : null; }
+        catch (Exception e) when (e is not OperationCanceledException) { return null; } // Signing in still works, and shows what is wrong.
+    }
+
+    /// <summary>Adds that login. Without one, nothing is added.</summary>
     public async Task<Account> AddExistingAsync(string provider, string? label)
     {
-        if (Providers.TryGetValue(provider, out var p) && p.FindExecutable(Settings) != null && !(await p.IdentifyAsync(new Account { Provider = provider }, Settings, default)).SignedIn)
+        if (Providers.TryGetValue(provider, out var p) && p.FindExecutable(Settings) != null && await FindSessionAsync(provider) is null)
             throw new UserError(I18n.T("Bu bilgisayardaki {0} oturumu kullanılamıyor. Tarayıcıda giriş yaparak ekleyin.", p.Name));
         return Add(provider, label, true);
     }

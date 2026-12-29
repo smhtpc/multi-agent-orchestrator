@@ -260,6 +260,7 @@ static class Program
         app.MapGet("/api/conversations/{id}/diff", async (string id, string message, string path) => { var c = Conv(id); return Results.Text(Json.Write(new { diff = await engine.DiffAsync(c, Proj(c.ProjectId), message, path) }), "application/json"); });
         app.MapPost("/api/conversations/{id}/apply", async (string id, Apply b) => { var c = Conv(id); return Results.Text(Json.Write(new { skipped = await engine.ApplyChangesAsync(c, Proj(c.ProjectId), b.MessageId, b.Paths, b.Undo) }), "application/json"); });
         app.MapGet("/api/logs/{agentId}", (string agentId) => Results.Text(Json.Write(store.ReadLog(agentId)), "application/json"));
+        app.MapGet("/api/providers/{id}/session", async (string id) => { var who = await accounts.FindSessionAsync(id); return Results.Text(Json.Write(new { found = who != null, email = who?.Email }), "application/json"); });
         app.MapPost("/api/providers/{id}/install", (string id) => { _ = installer.RunAsync(id); });
         app.MapPost("/api/providers/{id}/cancel-install", (string id) => installer.Cancel(id));
         app.MapPost("/api/providers/{id}/pick", (string id) =>

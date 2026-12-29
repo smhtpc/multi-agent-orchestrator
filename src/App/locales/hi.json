@@ -103,7 +103,6 @@
     "Kaydet": "सहेजें",
     "{0} hesabı ekle": "{0} खाता जोड़ें",
     "Bu bilgisayardaki oturumu kullan": "इस कंप्यूटर का सत्र इस्तेमाल करें",
-    "Zaten giriş yapılmışsa hemen eklenir": "पहले से साइन इन हैं तो तुरंत जुड़ जाएगा",
     "Başka bir hesapla giriş yap": "दूसरे खाते से साइन इन करें",
     "Giriş sayfası tarayıcıda yeniden açılıyor.": "ब्राउज़र में फिर से साइन इन पेज खुल रहा है।",
     "Hesap bağlandı": "खाता जुड़ गया",
@@ -641,6 +640,8 @@
     "Çıkarsanız kurulum iptal edilir.": "इंस्टॉलेशन रद्द हो जाएगा।",
     "Uygulama kapandı": "ऐप बंद हो गया है",
     "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "यह विंडो अब काम नहीं करेगी। इसे बंद करके ऐप फिर से खोलें।",
-    "Pencereyi kapat": "विंडो बंद करें"
+    "Pencereyi kapat": "विंडो बंद करें",
+    "Bu bilgisayardaki oturum aranıyor": "इस कंप्यूटर पर सत्र खोजा जा रहा है",
+    "Hemen eklenir": "तुरंत जुड़ जाएगा"
   }
 }

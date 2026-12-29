@@ -103,7 +103,6 @@
     "Kaydet": "保存",
     "{0} hesabı ekle": "添加 {0} 账号",
     "Bu bilgisayardaki oturumu kullan": "使用本机登录会话",
-    "Zaten giriş yapılmışsa hemen eklenir": "若已登录，将立即添加",
     "Başka bir hesapla giriş yap": "使用其他账号登录",
     "Giriş sayfası tarayıcıda yeniden açılıyor.": "正在浏览器中重新打开登录页。",
     "Hesap bağlandı": "账号已关联",
@@ -641,6 +640,8 @@
     "Çıkarsanız kurulum iptal edilir.": "安装将被取消。",
     "Uygulama kapandı": "应用已关闭",
     "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "此窗口已失效。请关闭后重新打开应用。",
-    "Pencereyi kapat": "关闭窗口"
+    "Pencereyi kapat": "关闭窗口",
+    "Bu bilgisayardaki oturum aranıyor": "正在查找此电脑上的会话",
+    "Hemen eklenir": "立即添加"
   }
 }

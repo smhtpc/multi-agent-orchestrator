@@ -103,7 +103,6 @@
     "Kaydet": "Save",
     "{0} hesabı ekle": "Add {0} account",
     "Bu bilgisayardaki oturumu kullan": "Use this computer’s session",
-    "Zaten giriş yapılmışsa hemen eklenir": "Added immediately if already signed in",
     "Başka bir hesapla giriş yap": "Sign in with another account",
     "Giriş sayfası tarayıcıda yeniden açılıyor.": "Reopening sign-in page in browser.",
     "Hesap bağlandı": "Account connected",
@@ -641,6 +640,8 @@
     "Çıkarsanız kurulum iptal edilir.": "The installation will be cancelled.",
     "Uygulama kapandı": "The app has closed",
     "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "This window no longer works. Close it and open the app again.",
-    "Pencereyi kapat": "Close window"
+    "Pencereyi kapat": "Close window",
+    "Bu bilgisayardaki oturum aranıyor": "Looking for a session on this computer",
+    "Hemen eklenir": "Added right away"
   }
 }

@@ -103,7 +103,6 @@
     "Kaydet": "Сохранить",
     "{0} hesabı ekle": "Добавить аккаунт {0}",
     "Bu bilgisayardaki oturumu kullan": "Использовать текущий сеанс компьютера",
-    "Zaten giriş yapılmışsa hemen eklenir": "При активном сеансе добавление будет мгновенным",
     "Başka bir hesapla giriş yap": "Войти с другим аккаунтом",
     "Giriş sayfası tarayıcıda yeniden açılıyor.": "Страница входа снова открывается в браузере.",
     "Hesap bağlandı": "Аккаунт подключён",
@@ -641,6 +640,8 @@
     "Çıkarsanız kurulum iptal edilir.": "Установка будет отменена.",
     "Uygulama kapandı": "Приложение закрыто",
     "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "Это окно больше не работает. Закройте его и откройте приложение снова.",
-    "Pencereyi kapat": "Закрыть окно"
+    "Pencereyi kapat": "Закрыть окно",
+    "Bu bilgisayardaki oturum aranıyor": "Поиск сеанса на этом компьютере",
+    "Hemen eklenir": "Добавится сразу"
   }
 }

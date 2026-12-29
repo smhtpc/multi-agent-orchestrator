@@ -103,7 +103,6 @@
     "Kaydet": "Guardar",
     "{0} hesabı ekle": "Añadir cuenta de {0}",
     "Bu bilgisayardaki oturumu kullan": "Usar la sesión de este equipo",
-    "Zaten giriş yapılmışsa hemen eklenir": "Se añade de inmediato si ya iniciaste sesión",
     "Başka bir hesapla giriş yap": "Usar otra cuenta",
     "Giriş sayfası tarayıcıda yeniden açılıyor.": "Reabriendo la página de acceso.",
     "Hesap bağlandı": "Cuenta conectada",
@@ -641,6 +640,8 @@
     "Çıkarsanız kurulum iptal edilir.": "La instalación se cancelará.",
     "Uygulama kapandı": "La aplicación se cerró",
     "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "Esta ventana ya no funciona. Ciérrala y vuelve a abrir la aplicación.",
-    "Pencereyi kapat": "Cerrar ventana"
+    "Pencereyi kapat": "Cerrar ventana",
+    "Bu bilgisayardaki oturum aranıyor": "Buscando una sesión en este equipo",
+    "Hemen eklenir": "Se añade al instante"
   }
 }

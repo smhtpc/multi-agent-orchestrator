@@ -103,7 +103,6 @@
     "Kaydet": "حفظ",
     "{0} hesabı ekle": "إضافة حساب {0}",
     "Bu bilgisayardaki oturumu kullan": "استخدام جلسة هذا الكمبيوتر",
-    "Zaten giriş yapılmışsa hemen eklenir": "يُضاف فورًا إذا سبق تسجيل الدخول",
     "Başka bir hesapla giriş yap": "الدخول بحساب آخر",
     "Giriş sayfası tarayıcıda yeniden açılıyor.": "جارٍ فتح صفحة الدخول مجددًا في المتصفح.",
     "Hesap bağlandı": "تم ربط الحساب",
@@ -641,6 +640,8 @@
     "Çıkarsanız kurulum iptal edilir.": "سيُلغى التثبيت.",
     "Uygulama kapandı": "أُغلق التطبيق",
     "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "لم تعد هذه النافذة تعمل. أغلقها وافتح التطبيق من جديد.",
-    "Pencereyi kapat": "إغلاق النافذة"
+    "Pencereyi kapat": "إغلاق النافذة",
+    "Bu bilgisayardaki oturum aranıyor": "جارٍ البحث عن جلسة على هذا الكمبيوتر",
+    "Hemen eklenir": "يُضاف فورًا"
   }
 }

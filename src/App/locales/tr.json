@@ -103,7 +103,6 @@
     "Kaydet": "Kaydet",
     "{0} hesabı ekle": "{0} hesabı ekle",
     "Bu bilgisayardaki oturumu kullan": "Bu bilgisayardaki oturumu kullan",
-    "Zaten giriş yapılmışsa hemen eklenir": "Zaten giriş yapılmışsa hemen eklenir",
     "Başka bir hesapla giriş yap": "Başka bir hesapla giriş yap",
     "Giriş sayfası tarayıcıda yeniden açılıyor.": "Giriş sayfası tarayıcıda yeniden açılıyor.",
     "Hesap bağlandı": "Hesap bağlandı",
@@ -641,6 +640,8 @@
     "Çıkarsanız kurulum iptal edilir.": "Çıkarsanız kurulum iptal edilir.",
     "Uygulama kapandı": "Uygulama kapandı",
     "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.",
-    "Pencereyi kapat": "Pencereyi kapat"
+    "Pencereyi kapat": "Pencereyi kapat",
+    "Bu bilgisayardaki oturum aranıyor": "Bu bilgisayardaki oturum aranıyor",
+    "Hemen eklenir": "Hemen eklenir"
   }
 }

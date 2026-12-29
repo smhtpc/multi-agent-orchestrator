@@ -103,7 +103,6 @@
     "Kaydet": "Speichern",
     "{0} hesabı ekle": "{0}-Konto hinzufügen",
     "Bu bilgisayardaki oturumu kullan": "Sitzung auf diesem PC verwenden",
-    "Zaten giriş yapılmışsa hemen eklenir": "Bei bestehender Anmeldung sofort hinzugefügt",
     "Başka bir hesapla giriş yap": "Mit anderem Konto anmelden",
     "Giriş sayfası tarayıcıda yeniden açılıyor.": "Anmeldeseite wird erneut geöffnet.",
     "Hesap bağlandı": "Konto verbunden",
@@ -641,6 +640,8 @@
     "Çıkarsanız kurulum iptal edilir.": "Die Installation wird abgebrochen.",
     "Uygulama kapandı": "Die App wurde beendet",
     "Bu pencere artık çalışmaz. Kapatıp uygulamayı yeniden açın.": "Dieses Fenster funktioniert nicht mehr. Schließen Sie es und starten Sie die App neu.",
-    "Pencereyi kapat": "Fenster schließen"
+    "Pencereyi kapat": "Fenster schließen",
+    "Bu bilgisayardaki oturum aranıyor": "Sitzung auf diesem PC wird gesucht",
+    "Hemen eklenir": "Wird sofort hinzugefügt"
   }
 }
