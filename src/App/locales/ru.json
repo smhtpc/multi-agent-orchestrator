@@ -642,6 +642,17 @@
     "Hemen eklenir": "Добавится сразу",
     "Son projeler": "Недавние проекты",
     "Pencere için gereken Microsoft WebView2 kuruluyor…": "Устанавливается Microsoft WebView2, необходимый для окна…",
-    "Microsoft WebView2 kurulamadı.": "Не удалось установить Microsoft WebView2."
+    "Microsoft WebView2 kurulamadı.": "Не удалось установить Microsoft WebView2.",
+    "Bu hesap listede birden fazla kez var.": "Эта учётная запись есть в списке несколько раз.",
+    "Kopya": "Копия",
+    "Kopyaları birleştir": "Объединить копии",
+    "Kopyalar birleştirilsin mi?": "Объединить копии?",
+    "{0} kalır, diğer kopyalar listeden çıkar. Sohbetleriniz ve ayarlarınız değişmez.": "{0} останется, остальные копии исчезнут из списка. Чаты и настройки не изменятся.",
+    "Birleştir": "Объединить",
+    "Bu hesap zaten ekli": "Эта учётная запись уже добавлена",
+    "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "В списке: {0}. Чтобы добавить другую учётную запись, сначала переключитесь на неё в браузере.",
+    "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "Не используется в задачах. Нажмите, чтобы изменить.",
+    "Çalışmalarda {0} kullanılıyor.": "В задачах используется {0}.",
+    "Bunu kullan": "Использовать эту"
   }
 }

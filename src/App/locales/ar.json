@@ -642,6 +642,17 @@
     "Hemen eklenir": "يُضاف فورًا",
     "Son projeler": "المشاريع الأخيرة",
     "Pencere için gereken Microsoft WebView2 kuruluyor…": "جارٍ تثبيت Microsoft WebView2 اللازم للنافذة…",
-    "Microsoft WebView2 kurulamadı.": "تعذّر تثبيت Microsoft WebView2."
+    "Microsoft WebView2 kurulamadı.": "تعذّر تثبيت Microsoft WebView2.",
+    "Bu hesap listede birden fazla kez var.": "هذا الحساب مكرر في القائمة.",
+    "Kopya": "مكرر",
+    "Kopyaları birleştir": "دمج الحسابات المكررة",
+    "Kopyalar birleştirilsin mi?": "هل تريد دمج الحسابات المكررة؟",
+    "{0} kalır, diğer kopyalar listeden çıkar. Sohbetleriniz ve ayarlarınız değişmez.": "سيبقى {0} وستُزال النسخ الأخرى من القائمة. لن تتغير محادثاتك وإعداداتك.",
+    "Birleştir": "دمج",
+    "Bu hesap zaten ekli": "هذا الحساب مضاف بالفعل",
+    "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "مدرج باسم {0}. لإضافة حساب آخر، انتقل إليه أولًا في المتصفح.",
+    "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "غير مستخدم في المهام. انقر للتغيير.",
+    "Çalışmalarda {0} kullanılıyor.": "تستخدم المهام {0}.",
+    "Bunu kullan": "استخدام هذا"
   }
 }

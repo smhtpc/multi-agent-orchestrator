@@ -90,10 +90,13 @@ function quota(a) {
   const main = ws.filter(w => !w.scoped), tight = main.length ? Math.min(...main.map(left)) : null;
   return { ws, blocked, tight: blocked ? 0 : tight, until: q?.blockedUntil };
 }
+// Entries that hold the same account, best first: that one stays when they are merged.
+const copies = a => a.key ? S.accounts.filter(x => x.provider === a.provider && x.key === a.key && x.status !== 'login').sort((x, y) => (y.status === 'ready') - (x.status === 'ready') || y.active - x.active) : [a];
+const accountNote = a => a.error || (copies(a).length > 1 ? L("Bu hesap listede birden fazla kez var.") : '');
 const accountTip = a => {
   const q = quota(a);
   if (a.status !== 'ready') return a.error ?? '';
-  return [a.email, ...q.ws.map(quotaLine), q.blocked ? (L("Kota dolu,") + " ") + until(q.until) : '', q.ws.length ? '' : L("Kalan kota bilinmiyor")].filter(Boolean).join('\n');
+  return [a.email, a.active ? '' : L("Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın."), ...q.ws.map(quotaLine), q.blocked ? (L("Kota dolu,") + " ") + until(q.until) : '', q.ws.length ? '' : L("Kalan kota bilinmiyor")].filter(Boolean).join('\n');
 };
 
 // ---- menu and tooltip ----
@@ -139,7 +142,7 @@ document.addEventListener('mousedown', hideTip, true); document.addEventListener
 function drawAccounts() {
   $('accountList').innerHTML = S.accounts.map(a => {
     const q = quota(a), n = q.tight;
-    const end = a.status === 'login' ? '<span class="spin"></span>' : a.status === 'signed_out' || a.status === 'error' ? `<span class="n warnt">${L("Giriş gerekli")}</span>` : a.status === 'new' ? '<span class="spin"></span>' : !a.active ? `<span class="n">${L("Kapalı")}</span>` : n == null ? '' : `<span class="n">${percent.format(n / 100)}</span><span class="ring ${n < 15 ? 'low' : ''}" style="--v:${n}%"></span>`;
+    const end = a.status === 'login' ? '<span class="spin"></span>' : a.status === 'signed_out' || a.status === 'error' ? `<span class="n warnt">${L("Giriş gerekli")}</span>` : a.status === 'new' ? '<span class="spin"></span>' : !a.active ? `<span class="n">${copies(a).length > 1 ? L("Kopya") : L("Kapalı")}</span>` : n == null ? '' : `<span class="n">${percent.format(n / 100)}</span><span class="ring ${n < 15 ? 'low' : ''}" style="--v:${n}%"></span>`;
     return `<button class="nav acc ${a.active ? '' : 'off'}" data-id="${a.id}" data-side="right" data-tip="${esc(accountTip(a))}" aria-haspopup="menu">${mark(a.provider)}<span class="grow">${esc(a.label)}</span>${end}</button>`;
   }).join('');
   if (menuFor?.anchor.dataset.id) { menuFor.draw(); menuFor.anchor = document.querySelector(`.acc[data-id="${menuFor.anchor.dataset.id}"]`) ?? menuFor.anchor; }
@@ -149,10 +152,12 @@ function accountMenu(id, anchor) {
   openMenu(anchor, () => {
     const a = S.accounts.find(x => x.id === id);
     if (!a) return [];
-    const q = quota(a), others = S.accounts.some(x => x !== a && x.provider === a.provider);
-    return [`<div class="mh">${esc([pname(a.provider) + (a.plan ? ' ' + a.plan[0].toUpperCase() + a.plan.slice(1) : ''), a.email].filter(Boolean).join('\n')).replace('\n', '<br>')}</div>`,
+    const q = quota(a), others = S.accounts.some(x => x !== a && x.provider === a.provider), same = copies(a);
+    const workspace = a.workspaceName && S.accounts.some(x => x.provider === a.provider && x.email === a.email && x.key !== a.key) ? a.workspaceName : '';
+    return [`<div class="mh">${esc([pname(a.provider) + (a.plan ? ' ' + a.plan[0].toUpperCase() + a.plan.slice(1) : ''), a.email, workspace].filter(Boolean).join('\n')).replaceAll('\n', '<br>')}</div>`,
       ...(a.status === 'ready' ? q.ws.map(w => `<div class="q" tabindex="0"><span>${esc(quotaLine(w))}</span></div>`) : []),
-      a.status === 'ready' && !q.ws.length ? `<div class="mh">${L("Kalan kota bilinmiyor")}</div>` : '', q.blocked ? `<div class="mh warnt">${L("Kota dolu,")} ${esc(until(q.until))}</div>` : '', a.error ? `<div class="mh warnt">${esc(a.error)}</div>` : '', '<hr>',
+      a.status === 'ready' && !q.ws.length ? `<div class="mh">${L("Kalan kota bilinmiyor")}</div>` : '', q.blocked ? `<div class="mh warnt">${L("Kota dolu,")} ${esc(until(q.until))}</div>` : '', accountNote(a) ? `<div class="mh warnt">${esc(accountNote(a))}</div>` : '', '<hr>',
+      ...(same.length > 1 && same[0].status === 'ready' ? [{ icon: 'check', label: L("Kopyaları birleştir"), act: () => confirmDialog(L("Kopyalar birleştirilsin mi?"), L("{0} kalır, diğer kopyalar listeden çıkar. Sohbetleriniz ve ayarlarınız değişmez.", same[0].label), L("Birleştir"), () => api('POST', `/api/accounts/${id}/merge`)) }] : []),
       ...(a.status === 'ready' ? [{ icon: 'team', label: L("Çalışmalarda kullan"), on: a.active, sub: !a.active && others ? L("Aynı araçtan tek hesap etkin olur") : '', act: () => api('PATCH', '/api/accounts/' + id, { active: !a.active }) }] : []),
       { icon: 'pen', label: L("Yeniden adlandır"), act: () => renameAccount(a) },
       ...(a.status === 'login' ? [{ icon: 'login', label: L("Giriş penceresini göster"), act: () => loginDialog(id) }] : [{ icon: 'login', label: a.status === 'ready' ? L("Yeniden giriş yap") : L("Giriş yap"), act: () => startLogin(id) }]),
@@ -301,6 +306,7 @@ function onUi(e) {
   const m = JSON.parse(e.data);
   if (m.type === 'hello') return load();
   if (m.type === 'accounts') { S.accounts = m.accounts; drawAccounts(); if (!S.conv) drawLog(); drawTop(); }
+  if (m.type === 'account.known') { if (S.login === m.from && dlg.open) knownDialog(m.id); else toast(L("Bu hesap zaten ekli")); }
   if (m.type === 'settings') { S.settings = m.settings; drawTop(); }
   if (m.type === 'models') { S.models[m.provider] = m.catalog; drawLog(); drawTop(); }
   if (m.type === 'open') return load();
@@ -395,12 +401,18 @@ const providerChoice = p => `<button class="choice" data-act="provider" data-id=
 function addAccount(anchor) {
   openMenu(anchor, () => S.providers.map(p => ({ mark: p.id, label: p.name, sub: providerSub(p), act: () => addProvider(p.id) })), 'up');
 }
+async function createAccount(provider, existing) {
+  const { id, known } = await api('POST', '/api/accounts', { provider, label: null, existing });
+  if (known) knownDialog(id); else if (existing) dlg.close(); else loginDialog(id);
+}
+// The account that signed in was in the list before, so no second entry was made.
+function knownDialog(id) {
+  const a = S.accounts.find(x => x.id === id); if (!a) return;
+  dialog(`<div class="login"><div class="big" style="color:var(--good)">${ic('check')}</div><h2>${L("Bu hesap zaten ekli")}</h2><p class="dim">${esc(a.email ?? '')}</p><p class="dim">${esc(L("{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.", a.label))}</p><div class="acts"><button class="btn" data-act="other">${L("Başka bir hesapla giriş yap")}</button><button class="btn main" data-act="close">${L("Tamam")}</button></div></div>`, { other: () => createAccount(a.provider, false) });
+}
 async function addProvider(provider) {
   if (!S.providers.find(x => x.id === provider).installed) return installProvider(provider);
-  const p = S.providers.find(x => x.id === provider), create = async existing => {
-    const id = await api('POST', '/api/accounts', { provider, label: null, existing });
-    if (!existing) loginDialog(id); else dlg.close();
-  };
+  const p = S.providers.find(x => x.id === provider), create = existing => createAccount(provider, existing);
   if (S.accounts.some(a => a.provider === provider && !a.home)) return create(false);
   // The session of this PC is offered only when there is one to use. Otherwise the browser sign-in starts at once.
   dialog(`<div class="login"><div class="big" data-p="${esc(p.id)}"><span class="spin"></span></div><h2>${L("Bu bilgisayardaki oturum aranıyor")}</h2></div>`, {});
@@ -440,6 +452,7 @@ function loginDialog(id) {
     async cancel() { dlg.close(); await api('POST', `/api/accounts/${id}/cancel-login`); },
     async reopen() { await api('POST', `/api/accounts/${id}/restart-login`); toast(L("Giriş sayfası tarayıcıda yeniden açılıyor.")); },
     async retry() { await api('POST', `/api/accounts/${id}/login`); },
+    async use() { dlg.close(); await api('PATCH', '/api/accounts/' + id, { active: true }); },
   });
   S.login = id; S.loginDrawn = null; drawLogin();
 }
@@ -447,9 +460,10 @@ function drawLogin() {
   if (!S.login || !dlg.open) return;
   const a = S.accounts.find(x => x.id === S.login), box = dlg.querySelector('.login'); if (!box) return;
   if (!a) { if (S.loginDrawn) dlg.close(); return; }
-  const key = a.status + a.error + a.email + a.loginFailed; if (S.loginDrawn === key) return; S.loginDrawn = key;
+  const note = accountNote(a), used = a.active ? null : S.accounts.find(x => x.provider === a.provider && x.active);
+  const key = a.status + note + a.email + a.loginFailed + used?.label; if (S.loginDrawn === key) return; S.loginDrawn = key;
   const p = S.providers.find(x => x.id === a.provider);
-  box.innerHTML = a.status === 'ready' && !a.loginFailed ? `<div class="big" style="color:var(--good)">${ic('check')}</div><h2>${L("Hesap bağlandı")}</h2><p class="dim">${esc(a.email ?? a.label)}</p>${a.error ? `<p class="warnt small">${esc(a.error)}</p>` : ''}<div class="acts"><button class="btn main" data-act="close">${L("Tamam")}</button></div>`
+  box.innerHTML = a.status === 'ready' && !a.loginFailed ? `<div class="big" style="color:var(--good)">${ic('check')}</div><h2>${L("Hesap bağlandı")}</h2><p class="dim">${esc(a.email ?? a.label)}</p>${note ? `<p class="warnt small">${esc(note)}</p>` : ''}${used ? `<p class="dim">${esc(L("Çalışmalarda {0} kullanılıyor.", used.label))}</p>` : ''}<div class="acts">${used ? `<button class="btn" data-act="use">${L("Bunu kullan")}</button>` : ''}<button class="btn main" data-act="close">${L("Tamam")}</button></div>`
     : a.status === 'login' || a.status === 'new' ? `<div class="big" data-p="${esc(a.provider)}"><span class="spin"></span></div><h2>${p.console ? L("Açılan pencerede girişi tamamlayın") : L("Tarayıcıda girişi tamamlayın")}</h2><p class="dim">${p.console ? `${esc(p.name)} ${L("girişi kendi penceresinde soruyor.")}` : `${esc(p.name)} ${L("giriş sayfası açıldı. İşiniz bitince burası kendiliğinden güncellenir. Farklı bir hesap ekliyorsanız tarayıcıda önce o hesaba geçin.")}`}</p><div class="acts"><button class="btn" data-act="cancel">${L("Vazgeç")}</button><button class="btn" data-act="reopen">${L("Sayfayı yeniden aç")}</button></div>`
       : `<div class="big" style="color:var(--bad)">${ic('x')}</div><h2>${L("Giriş tamamlanmadı")}</h2><p class="dim">${esc((a.error ?? '').replace(L("Giriş tamamlanmadı."), '').trim())}${a.status === 'ready' ? (" " + L("Önceki oturum açık kaldı.")) : ''}</p><div class="acts"><button class="btn" data-act="close">${L("Kapat")}</button><button class="btn main" data-act="retry">${L("Yeniden dene")}</button></div>`;
 }

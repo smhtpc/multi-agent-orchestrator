@@ -642,6 +642,17 @@
     "Hemen eklenir": "立即添加",
     "Son projeler": "最近的项目",
     "Pencere için gereken Microsoft WebView2 kuruluyor…": "正在安装窗口所需的 Microsoft WebView2…",
-    "Microsoft WebView2 kurulamadı.": "无法安装 Microsoft WebView2。"
+    "Microsoft WebView2 kurulamadı.": "无法安装 Microsoft WebView2。",
+    "Bu hesap listede birden fazla kez var.": "此账号在列表中重复出现。",
+    "Kopya": "重复",
+    "Kopyaları birleştir": "合并重复账号",
+    "Kopyalar birleştirilsin mi?": "合并重复账号？",
+    "{0} kalır, diğer kopyalar listeden çıkar. Sohbetleriniz ve ayarlarınız değişmez.": "将保留 {0}，其他重复项会从列表中移除。对话和设置不变。",
+    "Birleştir": "合并",
+    "Bu hesap zaten ekli": "此账号已添加",
+    "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "已列为 {0}。要添加其他账号，请先在浏览器中切换到该账号。",
+    "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "未用于任务。点击可更改。",
+    "Çalışmalarda {0} kullanılıyor.": "任务正在使用 {0}。",
+    "Bunu kullan": "使用此账号"
   }
 }

@@ -51,7 +51,8 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         try
         {
             using var d = JsonDocument.Parse(output);
-            return new(d.RootElement.Bool("loggedIn"), d.RootElement.Str("email"), d.RootElement.Str("subscriptionType"));
+            return new(d.RootElement.Bool("loggedIn"), d.RootElement.Str("email"), d.RootElement.Str("subscriptionType"),
+                d.RootElement.Str("orgId"), d.RootElement.Str("orgName"));
         }
         catch (JsonException) { return new(false); }
     }

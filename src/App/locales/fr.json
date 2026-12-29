@@ -642,6 +642,17 @@
     "Hemen eklenir": "Ajouté immédiatement",
     "Son projeler": "Projets récents",
     "Pencere için gereken Microsoft WebView2 kuruluyor…": "Installation de Microsoft WebView2, requis pour la fenêtre…",
-    "Microsoft WebView2 kurulamadı.": "Impossible d’installer Microsoft WebView2."
+    "Microsoft WebView2 kurulamadı.": "Impossible d’installer Microsoft WebView2.",
+    "Bu hesap listede birden fazla kez var.": "Ce compte figure plusieurs fois dans la liste.",
+    "Kopya": "Doublon",
+    "Kopyaları birleştir": "Fusionner les doublons",
+    "Kopyalar birleştirilsin mi?": "Fusionner les doublons ?",
+    "{0} kalır, diğer kopyalar listeden çıkar. Sohbetleriniz ve ayarlarınız değişmez.": "{0} reste, les autres copies quittent la liste. Vos discussions et réglages ne changent pas.",
+    "Birleştir": "Fusionner",
+    "Bu hesap zaten ekli": "Ce compte est déjà ajouté",
+    "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "Il figure sous le nom {0}. Pour ajouter un autre compte, passez d’abord à celui-ci dans le navigateur.",
+    "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "Non utilisé pour les tâches. Cliquez pour modifier.",
+    "Çalışmalarda {0} kullanılıyor.": "Les tâches utilisent {0}.",
+    "Bunu kullan": "Utiliser celui-ci"
   }
 }

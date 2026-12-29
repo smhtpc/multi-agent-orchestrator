@@ -642,6 +642,17 @@
     "Hemen eklenir": "तुरंत जुड़ जाएगा",
     "Son projeler": "हाल के प्रोजेक्ट",
     "Pencere için gereken Microsoft WebView2 kuruluyor…": "विंडो के लिए ज़रूरी Microsoft WebView2 इंस्टॉल हो रहा है…",
-    "Microsoft WebView2 kurulamadı.": "Microsoft WebView2 इंस्टॉल नहीं हो सका।"
+    "Microsoft WebView2 kurulamadı.": "Microsoft WebView2 इंस्टॉल नहीं हो सका।",
+    "Bu hesap listede birden fazla kez var.": "यह खाता सूची में एक से अधिक बार है।",
+    "Kopya": "डुप्लिकेट",
+    "Kopyaları birleştir": "डुप्लिकेट मिलाएँ",
+    "Kopyalar birleştirilsin mi?": "डुप्लिकेट मिलाएँ?",
+    "{0} kalır, diğer kopyalar listeden çıkar. Sohbetleriniz ve ayarlarınız değişmez.": "{0} रहेगा, बाकी प्रतियाँ सूची से हट जाएँगी। आपकी चैट और सेटिंग नहीं बदलेंगी।",
+    "Birleştir": "मिलाएँ",
+    "Bu hesap zaten ekli": "यह खाता पहले से जुड़ा है",
+    "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "यह {0} नाम से सूची में है। दूसरा खाता जोड़ने के लिए पहले ब्राउज़र में उस पर जाएँ।",
+    "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "कार्यों में उपयोग नहीं हो रहा। बदलने के लिए क्लिक करें।",
+    "Çalışmalarda {0} kullanılıyor.": "कार्यों में {0} उपयोग हो रहा है।",
+    "Bunu kullan": "इसे उपयोग करें"
   }
 }

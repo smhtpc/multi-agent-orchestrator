@@ -56,7 +56,12 @@ public record AgentResult(Failure Failure, string Text, System.Text.Json.JsonEle
     }
 }
 
-public record Identity(bool SignedIn, string? Email = null, string? Plan = null);
+/// <param name="Workspace">The provider's id for the organization or workspace the login belongs to. One e-mail can have several.</param>
+public record Identity(bool SignedIn, string? Email = null, string? Plan = null, string? Workspace = null, string? WorkspaceName = null)
+{
+    /// <summary>Equal only for the same person in the same workspace. Null when the CLI does not tell enough.</summary>
+    public string? Key => Email is null || Workspace is null ? null : Email.ToLowerInvariant() + "|" + Workspace;
+}
 
 /// <summary>One agent CLI. Sign-in always happens in the CLI's own login command; the app never reads its credentials.</summary>
 public interface IProvider

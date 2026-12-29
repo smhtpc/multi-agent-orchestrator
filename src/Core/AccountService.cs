@@ -93,20 +93,105 @@ public partial class AccountService
         return a;
     }
 
-    /// <summary>The login the CLI already has on this PC, or null. The Claude desktop app, for example, keeps its login to itself.</summary>
-    public async Task<Identity?> FindSessionAsync(string provider)
+    /// <summary>The login the CLI already has on this PC, or null when there is none or it is in the list. The Claude desktop app, for example, keeps its login to itself.</summary>
+    public async Task<Identity?> OfferSessionAsync(string provider) =>
+        await FindSessionAsync(provider) is { } who && await KnownAsync(provider, who) is not { Status: "ready" } ? who : null;
+
+    async Task<Identity?> FindSessionAsync(string provider)
     {
         if (!Providers.TryGetValue(provider, out var p) || p.FindExecutable(Settings) is null) return null;
         try { return await p.IdentifyAsync(new Account { Provider = provider }, Settings, default) is { SignedIn: true } who ? who : null; }
         catch (Exception e) when (e is not OperationCanceledException) { return null; } // Signing in still works, and shows what is wrong.
     }
 
-    /// <summary>Adds that login. Without one, nothing is added.</summary>
-    public async Task<Account> AddExistingAsync(string provider, string? label)
+    /// <summary>Adds that login. Without one, nothing is added. An account that is already in the list is returned instead of a second entry.</summary>
+    public async Task<(Account Account, bool Known)> AddExistingAsync(string provider, string? label)
     {
-        if (Providers.TryGetValue(provider, out var p) && p.FindExecutable(Settings) != null && await FindSessionAsync(provider) is null)
-            throw new UserError(I18n.T("Bu bilgisayardaki {0} oturumu kullanılamıyor. Tarayıcıda giriş yaparak ekleyin.", p.Name));
-        return Add(provider, label, true);
+        if (Providers.TryGetValue(provider, out var p) && p.FindExecutable(Settings) != null)
+        {
+            if (await FindSessionAsync(provider) is not { } who)
+                throw new UserError(I18n.T("Bu bilgisayardaki {0} oturumu kullanılamıyor. Tarayıcıda giriş yaparak ekleyin.", p.Name));
+            if (await KnownAsync(provider, who) is { } known) { await RenewAsync(known, null); return (known, true); }
+        }
+        return (Add(provider, label, true), false);
+    }
+
+    /// <summary>The entry that already holds this identity.</summary>
+    async Task<Account?> KnownAsync(string provider, Identity who, Account? except = null)
+    {
+        if (who.Key is null) return null;
+        foreach (var a in All.Where(a => a != except && a.Provider == provider && a.Status != "login" && string.Equals(a.Email, who.Email, StringComparison.OrdinalIgnoreCase)))
+        {
+            if (a.Key is null && a.Status == "ready") await RefreshAsync(a.Id); // Added by a version that did not store the key.
+            if (a.Key == who.Key) return a;
+        }
+        return null;
+    }
+
+    /// <summary>Checks an entry whose account signed in once more. It keeps its own login while that works; otherwise it gets the new one.
+    /// Returns the login folder that is no longer needed.</summary>
+    async Task<string?> RenewAsync(Account a, string? home)
+    {
+        var key = a.Key;
+        await RefreshAsync(a.Id);
+        if (a.Status == "ready" && a.Key == key) return home;
+        string? old;
+        lock (_gate) (old, a.Home) = (a.Home, home);
+        await RefreshAsync(a.Id);
+        return old;
+    }
+
+    /// <summary>After a sign-in for a new entry: when the account is already in the list, the new entry goes away again.</summary>
+    async Task<bool> WasKnownAsync(Account a)
+    {
+        Identity who;
+        try { who = await Providers[a.Provider].IdentifyAsync(a, Settings, default); }
+        catch (Exception e) when (e is not OperationCanceledException) { return false; } // The refresh that follows reports it.
+        if (!who.SignedIn || await KnownAsync(a.Provider, who, a) is not { } known) return false;
+        var unused = await RenewAsync(known, a.Home);
+        lock (_gate)
+        {
+            _accounts.Remove(a);
+            if (!_accounts.Any(x => x.Provider == a.Provider && x.Active)) known.Active = true;
+        }
+        _ui.Publish(new { type = "account.known", from = a.Id, id = known.Id });
+        Changed();
+        await DropLoginAsync(unused);
+        return true;
+    }
+
+    /// <summary>Makes one entry out of all that hold the same account as this one. Chats and settings do not refer to entries, so they stay as they are.</summary>
+    public async Task MergeAsync(string id)
+    {
+        List<Account> Same() { var a = Get(id); lock (_gate) return a.Key is null ? [a] : _accounts.Where(x => x.Provider == a.Provider && x.Key == a.Key && x.Status != "login").ToList(); }
+        await Task.WhenAll(Same().Select(a => RefreshAsync(a.Id))); // One of them may have changed since the last look.
+        List<Account> gone;
+        lock (_gate)
+        {
+            var same = Same().OrderByDescending(a => a.Status == "ready").ThenByDescending(a => a.Active).ToList();
+            if (same[0].Status != "ready") throw new UserError(I18n.T("Giriş yapılmamış."));
+            gone = same[1..];
+            if (gone.Any(a => a.Active)) same[0].Active = true;
+            _accounts.RemoveAll(gone.Contains);
+        }
+        Changed();
+        foreach (var a in gone) await DropLoginAsync(a.Home);
+    }
+
+    /// <summary>Deletes a spare login of an account that stays. It is not signed out first, because that could end the account's other login too.</summary>
+    async Task DropLoginAsync(string? home)
+    {
+        for (var i = 0; ; i++)
+            try { DeleteHome(home); return; }
+            catch (UserError) when (i < 5) { await Task.Delay(500); } // A CLI that has just ended can still hold a file.
+            catch (UserError e) { _ui.Publish(new { type = "toast", text = e.Message }); return; }
+    }
+
+    void DeleteHome(string? home)
+    {
+        if (home is null || !string.Equals(Path.GetDirectoryName(Path.GetFullPath(home)), Path.GetFullPath(_store.AccountsDir), StringComparison.OrdinalIgnoreCase) || !Directory.Exists(home)) return;
+        try { Directory.Delete(home, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new UserError(I18n.T("Hesap kaldırıldı, ancak klasörü silinemedi:") + " " + home); }
     }
 
     /// <summary>Runs the CLI's own login. The CLI opens the browser and receives the result itself; the app only waits for it to end.</summary>
@@ -115,6 +200,7 @@ public partial class AccountService
         var a = Get(id);
         var p = Providers[a.Provider];
         lock (_gate) if (_logins.ContainsKey(id)) return;
+        var added = a.Email is null;
         Set(a, "login", null);
         string? problem = null;
         bool again;
@@ -147,6 +233,7 @@ public partial class AccountService
         bool cancelled;
         lock (_gate) cancelled = _loginCancelled.Remove(id);
         if (!All.Contains(a)) return; // Removed while its login was open.
+        if (added && problem is null && await WasKnownAsync(a)) return;
         await RefreshAsync(id);
         // A failed sign-in to an account that was already open leaves its old session in place.
         if (a.Status == "ready") { if (problem != null && !cancelled) Set(a, "ready", problem, loginFailed: true); return; }
@@ -179,8 +266,9 @@ public partial class AccountService
             if (!who.SignedIn) { Set(a, "signed_out", I18n.T("Giriş yapılmamış.")); return; }
             lock (_gate)
             {
-                a.Email = who.Email; a.Plan = who.Plan; a.Status = "ready"; a.Error = null; a.LoginFailed = false;
-                if (who.Email != null && _accounts.Any(x => x != a && x.Provider == a.Provider && x.Email == who.Email))
+                a.Email = who.Email; a.Plan = who.Plan; a.Key = who.Key; a.WorkspaceName = who.WorkspaceName; a.Status = "ready"; a.Error = null; a.LoginFailed = false;
+                // With both keys known the interface tells copies from different workspaces of one e-mail.
+                if (who.Email != null && _accounts.Any(x => x != a && x.Provider == a.Provider && x.Email == who.Email && (x.Key is null || a.Key is null)))
                     a.Error = I18n.T("Aynı e-posta başka bir kayıtta da var. Farklı bir hesap istiyorsanız tarayıcıda önce o hesaba geçip yeniden giriş yapın.");
                 if (!_accounts.Any(x => x.Provider == a.Provider && x.Active)) a.Active = true;
             }
@@ -278,9 +366,6 @@ public partial class AccountService
             catch (TimeoutException) { }
         lock (_gate) _accounts.Remove(a);
         Changed();
-        var own = Path.GetFullPath(Path.Combine(_store.AccountsDir, a.Id));
-        if (a.Home != null && string.Equals(Path.GetFullPath(a.Home), own, StringComparison.OrdinalIgnoreCase) && Directory.Exists(own))
-            try { Directory.Delete(own, true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { throw new UserError(I18n.T("Hesap kaldırıldı, ancak klasörü silinemedi:") + " " + own); }
+        DeleteHome(a.Home);
     }
 }

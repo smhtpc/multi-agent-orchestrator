@@ -215,14 +215,15 @@ static class Program
 
         app.MapPost("/api/accounts", async (AddAccount b) =>
         {
-            var a = b.Existing ? await accounts.AddExistingAsync(b.Provider, b.Label) : accounts.Add(b.Provider, b.Label, false);
-            _ = b.Existing || demo ? accounts.RefreshAsync(a.Id) : accounts.LoginAsync(a.Id);
-            return a.Id;
+            var (a, known) = b.Existing ? await accounts.AddExistingAsync(b.Provider, b.Label) : (accounts.Add(b.Provider, b.Label, false), false);
+            if (!known) _ = b.Existing || demo ? accounts.RefreshAsync(a.Id) : accounts.LoginAsync(a.Id);
+            return Results.Text(Json.Write(new { id = a.Id, known }), "application/json");
         });
         app.MapPost("/api/accounts/{id}/login", (string id) => { accounts.Get(id); _ = accounts.LoginAsync(id); });
         app.MapPost("/api/accounts/{id}/restart-login", (string id) => accounts.RestartLogin(id));
         app.MapPost("/api/accounts/{id}/cancel-login", (string id) => accounts.CancelLogin(id));
         app.MapPost("/api/accounts/{id}/refresh", (string id) => accounts.RefreshAsync(id));
+        app.MapPost("/api/accounts/{id}/merge", (string id) => engine.AnyRunning ? throw new UserError(I18n.T("Çalışma sürerken hesap kaldırılamaz.")) : accounts.MergeAsync(id));
         app.MapPatch("/api/accounts/{id}", (string id, PatchAccount b) =>
         {
             if (b.Label != null) accounts.Rename(id, b.Label);
@@ -269,7 +270,7 @@ static class Program
         app.MapGet("/api/conversations/{id}/diff", async (string id, string message, string path) => { var c = Conv(id); return Results.Text(Json.Write(new { diff = await engine.DiffAsync(c, Proj(c.ProjectId), message, path) }), "application/json"); });
         app.MapPost("/api/conversations/{id}/apply", async (string id, Apply b) => { var c = Conv(id); return Results.Text(Json.Write(new { skipped = await engine.ApplyChangesAsync(c, Proj(c.ProjectId), b.MessageId, b.Paths, b.Undo) }), "application/json"); });
         app.MapGet("/api/logs/{agentId}", (string agentId) => Results.Text(Json.Write(store.ReadLog(agentId)), "application/json"));
-        app.MapGet("/api/providers/{id}/session", async (string id) => { var who = await accounts.FindSessionAsync(id); return Results.Text(Json.Write(new { found = who != null, email = who?.Email }), "application/json"); });
+        app.MapGet("/api/providers/{id}/session", async (string id) => { var who = await accounts.OfferSessionAsync(id); return Results.Text(Json.Write(new { found = who != null, email = who?.Email }), "application/json"); });
         app.MapPost("/api/providers/{id}/install", (string id) => { _ = installer.RunAsync(id); });
         app.MapPost("/api/providers/{id}/cancel-install", (string id) => installer.Cancel(id));
         app.MapPost("/api/providers/{id}/pick", (string id) =>
@@ -419,8 +420,8 @@ static class Program
             if (show.WaitOne(0)) OpenWindow();
             lock (gate) recent.Show(projects.OrderByDescending(p => conversations.Values.Where(c => c.ProjectId == p.Id).Select(c => (DateTimeOffset?)c.UpdatedAt).Append(p.UsedAt).Max() ?? DateTimeOffset.MinValue));
             if (window != null) { told = false; return; }
-            // Window closed: finish running work from the tray, otherwise exit.
-            if (!engine.AnyRunning && !installer.AnyRunning && !schedules.Any) { Application.Exit(); return; }
+            // Closing the window never ends the app; only the exit of the tray icon does. Work that goes on is announced.
+            if (!engine.AnyRunning && !installer.AnyRunning && !schedules.Any) return;
             if (!told) { told = true; tray.ShowBalloonTip(5000, engine.AnyRunning ? I18n.T("Ajanlar çalışmaya devam ediyor") : installer.AnyRunning ? I18n.T("Kurulum sürüyor") : I18n.T("Zamanlanmış işler için açık kalıyor"), I18n.T("Pencereyi açmak için simgeye çift tıklayın. Kapatmak için sağ tıklayıp Çık'ı seçin."), ToolTipIcon.Info); }
         };
         timer.Start();

@@ -642,6 +642,17 @@
     "Hemen eklenir": "Hemen eklenir",
     "Son projeler": "Son projeler",
     "Pencere için gereken Microsoft WebView2 kuruluyor…": "Pencere için gereken Microsoft WebView2 kuruluyor…",
-    "Microsoft WebView2 kurulamadı.": "Microsoft WebView2 kurulamadı."
+    "Microsoft WebView2 kurulamadı.": "Microsoft WebView2 kurulamadı.",
+    "Bu hesap listede birden fazla kez var.": "Bu hesap listede birden fazla kez var.",
+    "Kopya": "Kopya",
+    "Kopyaları birleştir": "Kopyaları birleştir",
+    "Kopyalar birleştirilsin mi?": "Kopyalar birleştirilsin mi?",
+    "{0} kalır, diğer kopyalar listeden çıkar. Sohbetleriniz ve ayarlarınız değişmez.": "{0} kalır, diğer kopyalar listeden çıkar. Sohbetleriniz ve ayarlarınız değişmez.",
+    "Birleştir": "Birleştir",
+    "Bu hesap zaten ekli": "Bu hesap zaten ekli",
+    "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.": "{0} olarak listede. Başka bir hesap eklemek için tarayıcıda önce o hesaba geçin.",
+    "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.": "Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın.",
+    "Çalışmalarda {0} kullanılıyor.": "Çalışmalarda {0} kullanılıyor.",
+    "Bunu kullan": "Bunu kullan"
   }
 }

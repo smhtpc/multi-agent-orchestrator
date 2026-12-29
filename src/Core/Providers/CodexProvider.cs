@@ -38,7 +38,13 @@ public class CodexProvider(string scratchDir) : IProvider
     {
         await using var c = await ConnectAsync(a, s, scratchDir, ct);
         var acc = (await c.CallAsync("account/read", new { refreshToken = false })).Obj("account");
-        return acc is { } x ? new(true, x.Str("email"), x.Str("planType") ?? x.Str("type")) : new(false);
+        if (acc is not { } x) return new(false);
+        string? workspace = null;
+        // Only the usage reading names the workspace. Without it the login still counts.
+        if (x.Str("email") != null)
+            try { workspace = (await c.CallAsync("account/rateLimits/read", null).WaitAsync(TimeSpan.FromSeconds(15), ct)).Str("accountId"); }
+            catch (Exception e) when (e is RpcException or IOException or TimeoutException) { }
+        return new(true, x.Str("email"), x.Str("planType") ?? x.Str("type"), workspace, x.Str("workspaceName"));
     }
 
     public async Task<Quota?> ReadQuotaAsync(Account a, Settings s, CancellationToken ct)

@@ -68,6 +68,9 @@ public class Account
     public string? Home { get; set; }
     public string? Email { get; set; }
     public string? Plan { get; set; }
+    /// <summary>Who is signed in, for telling accounts apart (<see cref="Providers.Identity.Key"/>). Null while unknown.</summary>
+    public string? Key { get; set; }
+    public string? WorkspaceName { get; set; }
     /// <summary>new, login, ready, signed_out, error</summary>
     public string Status { get; set; } = "new";
     public string? Error { get; set; }
