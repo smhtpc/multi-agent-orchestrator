@@ -134,8 +134,6 @@
     "Komut çalıştırma": "Komut çalıştırma",
     "Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler.": "Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler.",
     "Sınırlı": "Sınırlı",
-    "ChatGPT internete erişebilsin": "ChatGPT internete erişebilsin",
-    "Paket kurması gereken işlerde açın.": "Paket kurması gereken işlerde açın.",
     "Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.": "Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.",
     "araç": "araç",
     "başlatılıyor": "başlatılıyor",
@@ -769,6 +767,17 @@
     "Öbür bilgisayarda devam edilsin mi?": "Öbür bilgisayarda devam edilsin mi?",
     "Öbür bilgisayarda devam et": "Öbür bilgisayarda devam et",
     "Önce Ayarlar > Eşitleme'den sohbet deponuzu bağlayın.": "Önce Ayarlar > Eşitleme'den sohbet deponuzu bağlayın.",
-    "Şimdi eşitle": "Şimdi eşitle"
+    "Şimdi eşitle": "Şimdi eşitle",
+    "Arşivden okudu:": "Arşivden okudu:",
+    "Arşive baktı:": "Arşive baktı:",
+    "Arşivi açtı:": "Arşivi açtı:",
+    "Dosya değişikliği": "Dosya değişikliği",
+    "Komut": "Komut",
+    "Proje dışındaki bir arşivi okuma": "Proje dışındaki bir arşivi okuma",
+    "Resim üretiyor": "Resim üretiyor",
+    "Webde aradı:": "Webde aradı:",
+    "İzninizi istiyor: **{0}**\n\n```\n{1}\n```\n\nBu iş boyunca sorma derseniz bu türdeki adımlar iş bitene kadar sorulmadan yapılır.": "İzninizi istiyor: **{0}**\n\n```\n{1}\n```\n\nBu iş boyunca sorma derseniz bu türdeki adımlar iş bitene kadar sorulmadan yapılır.",
+    "ChatGPT'nin komutları sormadan internete bağlansın": "ChatGPT'nin komutları sormadan internete bağlansın",
+    "Kapalıyken, paket kurmak gibi adımlarda size sorar. Web araması her zaman açıktır.": "Kapalıyken, paket kurmak gibi adımlarda size sorar. Web araması her zaman açıktır."
   }
 }

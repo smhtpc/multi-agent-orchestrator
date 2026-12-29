@@ -151,6 +151,95 @@ public sealed class ToolTests : IDisposable
         Assert.Null(tools.Find(access.Token));
     }
 
+    [Fact]
+    public async Task Agents_look_into_archives_and_unpack_only_into_the_project()
+    {
+        var tools = Tools(out _);
+        var project = Directory.CreateDirectory(Path.Combine(_dir, "proje")).FullName;
+        var files = Directory.CreateDirectory(Path.Combine(_dir, "ekler")).FullName;
+        var asked = 0;
+        async Task<string> Call(bool look, string name, object args) =>
+            (await tools.HandleAsync(new ToolSession
+            {
+                Project = new Project { Path = project }, Files = files, ReadOnly = look, Ask = (_, _) => { asked++; return Task.FromResult("no"); }, Log = (_, _) => { }, Allowed = new ConcurrentDictionary<string, byte>(), Pin = _ => { },
+            }, JsonSerializer.SerializeToElement(new { id = 1, method = "tools/call", @params = new { name, arguments = args } }), default))!["result"]!.ToJsonString(Json.Options);
+
+        var zip = Path.Combine(files, "a.zip");
+        using (var z = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+            foreach (var n in new[] { "src/oku.txt", "../kacak.txt", ".git/hooks/x", "src/.GIT/config", "C:/kacak2.txt", "var.txt" })
+                using (var w = new StreamWriter(z.CreateEntry(n).Open())) w.Write("merhaba " + n);
+        File.WriteAllText(Path.Combine(project, "var.txt"), "eski");
+        Assert.Contains("src/oku.txt", await Call(true, "archive_list", new { path = zip }));
+        Assert.Contains("merhaba src/oku.txt", await Call(true, "archive_read", new { path = zip, file = "src/oku.txt" }));
+        Assert.Contains("\"isError\":true", await Call(true, "archive_extract", new { path = zip, to = "." }));
+        Assert.False(Directory.Exists(Path.Combine(project, "src")));
+        Assert.Contains("Unpacked 1 files", await Call(false, "archive_extract", new { path = zip, to = "." }));
+        Assert.Equal("eski", File.ReadAllText(Path.Combine(project, "var.txt")));
+        Assert.Equal(["src\\oku.txt", "var.txt"], Directory.GetFiles(project, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(project, f)).Order());
+        Assert.False(File.Exists(Path.Combine(_dir, "kacak.txt")));
+        Assert.Contains("inside the project", await Call(false, "archive_extract", new { path = zip, to = "../dis" }));
+
+        var tar = Path.Combine(project, "b.tar.gz");
+        using (var g = new System.IO.Compression.GZipStream(File.Create(tar), System.IO.Compression.CompressionLevel.Fastest))
+            System.Formats.Tar.TarFile.CreateFromDirectory(Path.Combine(project, "src"), g, false);
+        Assert.Contains("merhaba", await Call(true, "archive_read", new { path = "b.tar.gz", file = "oku.txt" }));
+
+        Assert.Equal(0, asked);
+        File.Copy(zip, Path.Combine(_dir, "disarida.zip"));
+        Assert.Contains("does not want", await Call(true, "archive_list", new { path = Path.Combine(_dir, "disarida.zip") }));
+        Assert.Equal(1, asked);
+    }
+
+    [Fact]
+    public async Task What_a_cli_does_not_allow_by_itself_goes_to_the_user()
+    {
+        var tools = Tools(out _);
+        var answers = new Queue<string>(["yes", "no", "run"]); var asked = new List<string>();
+        var allowed = new ConcurrentDictionary<string, byte>();
+        ToolSession Session(bool look = false, bool alone = false, bool byTool = true) => new()
+        {
+            Project = new Project { Path = _dir }, ReadOnly = look, Unattended = alone, AsksByTool = byTool, Log = (_, _) => { }, Allowed = allowed, Pin = _ => { },
+            Ask = (q, _) => { asked.Add(q); return Task.FromResult(answers.Dequeue()); },
+        };
+        async Task<string> Ask(ToolSession s, string tool, object input) =>
+            (await tools.HandleAsync(s, JsonSerializer.SerializeToElement(new { id = 1, method = "tools/call", @params = new { name = "permission", arguments = new { tool_name = tool, input } } }), default))!["result"]!["content"]![0]!["text"]!.GetValue<string>();
+        var s = Session();
+        var yes = J(await Ask(s, "Bash", new { command = "npm install" }));
+        Assert.Equal("allow", yes.Str("behavior")); Assert.Equal("npm install", yes.Obj("updatedInput")?.Str("command"));
+        Assert.Contains("npm install", asked[0]);
+        Assert.Contains("deny", await Ask(s, "Bash", new { command = "x" }));
+        Assert.Contains("deny", await Ask(Session(alone: true), "Bash", new { command = "x" }));
+        Assert.Contains("deny", await Ask(Session(look: true), "Bash", new { command = "x" }));
+        Assert.Contains("allow", await Ask(s, "Bash", new { command = "x" }));
+        Assert.Contains("allow", await Ask(s, "Bash", new { command = "y" })); // Allowed for the whole job.
+        Assert.Contains("deny", await Ask(Session(look: true), "Bash", new { command = "y" })); // But never while they only look.
+        Assert.Equal(3, asked.Count);
+
+        async Task<string> List(ToolSession x) => (await tools.HandleAsync(x, J("""{"id":1,"method":"tools/list"}"""), default))!.ToJsonString();
+        var looking = await List(Session(look: true));
+        Assert.Contains("archive_read", looking); Assert.Contains("\"permission\"", looking);
+        foreach (var no in new[] { "archive_extract", "browser_open", "view_pin", "connection_add" }) Assert.DoesNotContain(no, looking);
+        Assert.DoesNotContain("\"permission\"", await List(Session(byTool: false)));
+    }
+
+    [Fact]
+    public void Own_skills_reach_every_account_and_nothing_else_does()
+    {
+        string own = Path.Combine(_dir, "own"), home = Directory.CreateDirectory(Path.Combine(_dir, "home")).FullName;
+        void Write(string root, string file, string text) { var p = Path.Combine(root, file); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); }
+        Write(own, "CLAUDE.md", "kural"); Write(own, @"skills\a\SKILL.md", "a"); Write(own, @"skills\.system\s.md", "s"); Write(own, ".credentials.json", "gizli"); Write(own, "settings.json", "{}");
+        Write(home, @"skills\b\SKILL.md", "b");
+        void Bring() => Orchestrator.Core.Providers.OwnFiles.Bring(own, home, "CLAUDE.md", "skills");
+        Bring();
+        Assert.Equal("a", File.ReadAllText(Path.Combine(home, @"skills\a\SKILL.md")));
+        Assert.False(File.Exists(Path.Combine(home, ".credentials.json")) || File.Exists(Path.Combine(home, "settings.json")) || Directory.Exists(Path.Combine(home, @"skills\.system")));
+        Write(own, "CLAUDE.md", "yeni kural"); Directory.Delete(Path.Combine(own, "skills"), true);
+        Bring();
+        Assert.Equal("yeni kural", File.ReadAllText(Path.Combine(home, "CLAUDE.md")));
+        Assert.False(File.Exists(Path.Combine(home, @"skills\a\SKILL.md")));
+        Assert.True(File.Exists(Path.Combine(home, @"skills\b\SKILL.md"))); // The account's own skill stays.
+    }
+
     sealed class FakeDesktop : IDesktop
     {
         public List<DesktopWindow> Open = []; public List<string> Did = []; public bool Native = true; public string Label = "Kaydet";

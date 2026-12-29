@@ -96,15 +96,16 @@ public class CodexProvider(string scratchDir) : IProvider
 
     public async Task<AgentResult> RunAsync(AgentRequest r, CancellationToken ct)
     {
+        if (r.Account.Home is { } home) OwnFiles.Bring(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex"), home, "AGENTS.md", "skills", "prompts");
         await using var c = await ConnectAsync(r.Account, r.Settings, r.Cwd, ct);
         var write = r.Access == Access.Write;
         var thread = new JsonObject
         {
-            ["cwd"] = r.Cwd, ["sandbox"] = write ? "workspace-write" : "read-only", ["approvalPolicy"] = "never",
+            ["cwd"] = r.Cwd, ["sandbox"] = write ? "workspace-write" : "read-only", ["approvalPolicy"] = write && r.Permit != null ? "on-request" : "never",
         };
         if (!string.IsNullOrWhiteSpace(r.Model)) thread["model"] = r.Model;
         // The user's servers reach the agent through the app, which asks before changes. The CLI's own copies would bypass that.
-        var config = new JsonObject { ["features.plugins"] = false, ["features.apps"] = false };
+        var config = new JsonObject { ["features.plugins"] = false, ["features.apps"] = false, ["web_search"] = "live" };
         if (r.Tools is { } tools)
             config["mcp_servers.team"] = new JsonObject
             {
@@ -138,6 +139,12 @@ public class CodexProvider(string scratchDir) : IProvider
             if (r.Settings.Fast) turn["serviceTier"] = "priority"; // Listed as "Fast" by model/list.
             var text = "";
             var done = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+            if (write && r.Permit is { } permit) c.OnApproval = async (method, p) => method switch
+            {
+                "item/commandExecution/requestApproval" => await permit(I18n.T("Komut"), string.Join("\n\n", new[] { ShortCommand(p.Str("command")), p.Obj("networkApprovalContext")?.Str("host"), p.Str("reason") }.Where(x => !string.IsNullOrWhiteSpace(x))), ct),
+                "item/fileChange/requestApproval" => await permit(I18n.T("Dosya değişikliği"), string.Join("\n\n", new[] { p.Str("grantRoot"), p.Str("reason") }.Where(x => !string.IsNullOrWhiteSpace(x))), ct),
+                _ => false,
+            };
             c.OnNotification = (method, p) =>
             {
                 // Sub-threads would report through the same pipe.
@@ -147,6 +154,7 @@ public class CodexProvider(string scratchDir) : IProvider
                     case "item/started" when p.Obj("item") is { } i && i.Str("type") == "commandExecution":
                         r.OnActivity?.Invoke(new("tool", "Komut: " + ShortCommand(i.Str("command"))));
                         break;
+                    case "item/started" when p.Obj("item") is { } i && i.Str("type") == "imageGeneration": r.OnActivity?.Invoke(new("tool", I18n.T("Resim üretiyor"))); break;
                     // "last" covers one model request; "total" would also count earlier turns of a resumed thread.
                     case "thread/tokenUsage/updated" when p.Obj("tokenUsage")?.Obj("last") is { } u:
                         usage += new TokenUsage((long)(u.Num("inputTokens") ?? 0), (long)(u.Num("cachedInputTokens") ?? 0), (long)(u.Num("outputTokens") ?? 0));
@@ -154,6 +162,7 @@ public class CodexProvider(string scratchDir) : IProvider
                     case "item/completed" when p.Obj("item") is { } i:
                         if (i.Str("type") == "commandExecution")
                             r.OnActivity?.Invoke(new("output", I18n.T("{0}\n[çıkış kodu {1}]", i.Str("aggregatedOutput"), i.Num("exitCode")).Trim()));
+                        if (i.Str("type") == "webSearch") r.OnActivity?.Invoke(new("tool", I18n.T("Webde aradı:") + " " + i.Str("query")));
                         if (i.Str("type") == "agentMessage")
                         {
                             var final = i.Str("phase") != "commentary";
@@ -239,6 +248,7 @@ public class CodexProvider(string scratchDir) : IProvider
         bool _closed;
         public Action<string, JsonElement>? OnNotification;
         public Action<string>? OnClosed;
+        public Func<string, JsonElement, Task<bool>>? OnApproval;
 
         public Rpc(Process p, CancellationToken ct)
         {
@@ -257,8 +267,8 @@ public class CodexProvider(string scratchDir) : IProvider
                 var method = e.Str("method");
                 if (method != null && e.TryGetProperty("id", out var reqId))
                 {
-                    // The run is non-interactive: anything the sandbox did not already allow is refused.
-                    if (method.EndsWith("/requestApproval") && method != "item/permissions/requestApproval") Send(new { id = reqId, result = new { decision = "decline" } });
+                    // Other questions have no place in the app and are refused.
+                    if (method.EndsWith("/requestApproval") && method != "item/permissions/requestApproval") _ = AnswerAsync(reqId, method, e.Obj("params") ?? default);
                     else Send(new { id = reqId, error = new { code = -32601, message = "Not supported by this client" } });
                 }
                 else if (method != null) OnNotification?.Invoke(method, e.TryGetProperty("params", out var p) ? p : default);
@@ -276,6 +286,14 @@ public class CodexProvider(string scratchDir) : IProvider
             lock (_gate) { _closed = true; open = [.. _calls.Values]; _calls.Clear(); }
             foreach (var t in open) t.TrySetException(new IOException(why));
             OnClosed?.Invoke(why);
+        }
+
+        // The answer can take the user hours, while the reader has to go on.
+        async Task AnswerAsync(JsonElement id, string method, JsonElement p)
+        {
+            var yes = false;
+            try { yes = OnApproval != null && await OnApproval(method, p); } catch (Exception e) when (e is not OutOfMemoryException) { }
+            Send(new { id, result = new { decision = yes ? "accept" : "decline" } });
         }
 
         void Send(object o)

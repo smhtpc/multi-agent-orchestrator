@@ -480,12 +480,15 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         feed.SetModel(agentId, model, effort);
         Log(agentId, "prompt", prompt);
         AgentResult res;
-        // Only agents that carry out work get tools: they can change things outside the project as well.
-        var tools = access != Access.Write ? null : Tools?.Open(new ToolSession
+        // Agents that only look get only the tools that read.
+        var session = new ToolSession
         {
             Project = r.Project, Allowed = r.Allowed, Ct = ct, CanAdd = taskTitle != null, Desktop = S.Desktop,
+            ReadOnly = access != Access.Write, Unattended = r.Auto, Files = store.Attachments.Folder(r.Conv.Id), AsksByTool = a.Provider == "claude",
             Ask = async (text, choices) =>
             {
+                // A question to one member runs beside the work and must not change the state of the chat.
+                if (!_runs.TryGetValue(r.Conv.Id, out var live) || live != r) return "no";
                 onActivity(new("text", I18n.T("Yanıtınızı bekliyor")));
                 var answer = await AskUserAsync(r, a.Provider, Name(a.Provider), agentId, text, taskTitle, ct, choices);
                 Log(agentId, "user", choices.FirstOrDefault(c => c.Id == answer)?.Label ?? answer);
@@ -497,12 +500,13 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 lock (r.Project.Views) { r.Project.Views.RemoveAll(x => x.Path.Equals(v.Path, StringComparison.OrdinalIgnoreCase)); r.Project.Views.Insert(0, v); }
                 ProjectChanged?.Invoke(r.Project);
             },
-        });
+        };
+        var tools = Tools?.Open(session);
         try
         {
             res = await accounts.Providers[a.Provider].RunAsync(new(a, r.Project.Path, prompt, schema, access, S)
             {
-                Model = model, Effort = effort, ResumeId = resume, Files = store.Attachments.Folder(r.Conv.Id), Steering = steering, Tools = tools, OnActivity = x =>
+                Model = model, Effort = effort, ResumeId = resume, Files = store.Attachments.Folder(r.Conv.Id), Steering = steering, Tools = tools, Permit = (kind, detail, _) => TeamTools.PermitAsync(session, kind, detail), OnActivity = x =>
                 {
                     if (x.Kind == "model")
                     {

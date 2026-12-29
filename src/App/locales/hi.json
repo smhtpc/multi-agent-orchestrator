@@ -134,8 +134,6 @@
     "Komut çalıştırma": "कमांड चलाना",
     "Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler.": "स्वचालित मोड में टूल जोखिम भरे कमांड रोकता है। सीमित मोड में Claude केवल फ़ाइलें बदल सकता है।",
     "Sınırlı": "सीमित",
-    "ChatGPT internete erişebilsin": "ChatGPT को इंटरनेट की अनुमति दें",
-    "Paket kurması gereken işlerde açın.": "पैकेज इंस्टॉल करने वाले काम के लिए चालू करें।",
     "Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.": "Claude और ChatGPT सभी खातों में सक्रिय MCP कनेक्शन साझा करते हैं।",
     "araç": "टूल",
     "başlatılıyor": "शुरू हो रहा है",
@@ -769,6 +767,17 @@
     "Öbür bilgisayarda devam edilsin mi?": "दूसरे कंप्यूटर पर जारी रखें?",
     "Öbür bilgisayarda devam et": "दूसरे कंप्यूटर पर जारी रखें",
     "Önce Ayarlar > Eşitleme'den sohbet deponuzu bağlayın.": "पहले सेटिंग > सिंक में अपनी चैट रिपॉज़िटरी जोड़ें।",
-    "Şimdi eşitle": "अभी सिंक करें"
+    "Şimdi eşitle": "अभी सिंक करें",
+    "Arşivden okudu:": "आर्काइव से पढ़ा:",
+    "Arşive baktı:": "आर्काइव में देखा:",
+    "Arşivi açtı:": "आर्काइव खोला:",
+    "Dosya değişikliği": "फ़ाइल में बदलाव",
+    "Komut": "कमांड",
+    "Proje dışındaki bir arşivi okuma": "प्रोजेक्ट के बाहर का आर्काइव पढ़ना",
+    "Resim üretiyor": "चित्र बना रहा है",
+    "Webde aradı:": "वेब पर खोजा:",
+    "İzninizi istiyor: **{0}**\n\n```\n{1}\n```\n\nBu iş boyunca sorma derseniz bu türdeki adımlar iş bitene kadar sorulmadan yapılır.": "आपकी अनुमति चाहिए: **{0}**\n\n```\n{1}\n```\n\nयदि आप इस काम के दौरान न पूछने का विकल्प चुनते हैं, तो इस तरह के कदम काम पूरा होने तक बिना पूछे होंगे।",
+    "ChatGPT'nin komutları sormadan internete bağlansın": "ChatGPT के कमांड बिना पूछे इंटरनेट इस्तेमाल करें",
+    "Kapalıyken, paket kurmak gibi adımlarda size sorar. Web araması her zaman açıktır.": "बंद होने पर, पैकेज इंस्टॉल करने जैसे कदमों पर आपसे पूछता है। वेब खोज हमेशा चालू रहती है।"
   }
 }

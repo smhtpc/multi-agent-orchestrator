@@ -134,8 +134,6 @@
     "Komut çalıştırma": "Befehlsausführung",
     "Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler.": "Im Automatikmodus blockiert das Tool riskante Befehle. Im eingeschränkten Modus darf Claude nur Dateien bearbeiten.",
     "Sınırlı": "Eingeschränkt",
-    "ChatGPT internete erişebilsin": "Internetzugriff für ChatGPT",
-    "Paket kurması gereken işlerde açın.": "Für Aufgaben mit Paketinstallation aktivieren.",
     "Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.": "Claude und ChatGPT teilen aktive MCP-Verbindungen über alle Konten hinweg.",
     "araç": "Tools",
     "başlatılıyor": "startet",
@@ -769,6 +767,17 @@
     "Öbür bilgisayarda devam edilsin mi?": "Auf dem anderen PC weitermachen?",
     "Öbür bilgisayarda devam et": "Auf dem anderen PC weitermachen",
     "Önce Ayarlar > Eşitleme'den sohbet deponuzu bağlayın.": "Verbinden Sie zuerst unter Einstellungen > Abgleich Ihr Chat-Repository.",
-    "Şimdi eşitle": "Jetzt abgleichen"
+    "Şimdi eşitle": "Jetzt abgleichen",
+    "Arşivden okudu:": "Aus einem Archiv gelesen:",
+    "Arşive baktı:": "In ein Archiv geschaut:",
+    "Arşivi açtı:": "Archiv entpackt:",
+    "Dosya değişikliği": "Dateiänderung",
+    "Komut": "Befehl",
+    "Proje dışındaki bir arşivi okuma": "Lesen eines Archivs außerhalb des Projekts",
+    "Resim üretiyor": "Erstellt ein Bild",
+    "Webde aradı:": "Im Web gesucht:",
+    "İzninizi istiyor: **{0}**\n\n```\n{1}\n```\n\nBu iş boyunca sorma derseniz bu türdeki adımlar iş bitene kadar sorulmadan yapılır.": "Bittet um Ihre Erlaubnis: **{0}**\n\n```\n{1}\n```\n\nWenn Sie für diese Arbeit nicht mehr gefragt werden möchten, laufen Schritte dieser Art bis zum Ende ohne Nachfrage.",
+    "ChatGPT'nin komutları sormadan internete bağlansın": "ChatGPT-Befehle ohne Nachfrage ins Internet lassen",
+    "Kapalıyken, paket kurmak gibi adımlarda size sorar. Web araması her zaman açıktır.": "Wenn aus, werden Sie bei Schritten wie dem Installieren von Paketen gefragt. Die Websuche ist immer an."
   }
 }

@@ -65,6 +65,8 @@ Mesaj kutusunun altındaki *Model ve efor* düğmesi Claude ve ChatGPT için ayr
 - İş sürerken bilgisayar kendiliğinden uykuya geçmez. Görev çubuğu simgesindeki sayı, sizi bekleyen ve siz bakmazken biten sohbetleri gösterir.
 - Mesaja resim ve dosya ekleyebilirsiniz: ataş düğmesiyle, Ctrl+V ile ya da sürükleyip bırakarak (mesaj başına 20 dosya, dosya başına 100 MB). Dosyalar bu bilgisayardaki veri klasörüne kopyalanır ve sohbet silinince silinir.
 - Ajanlar yalnızca sizin verebileceğiniz bir karar varsa soru sorar. Soru sohbette görünür, bağımsız görevler sürer. Ajan seçenek sunduysa birine tıklarsınız, birden çoğu olabiliyorsa işaretlersiniz ya da kendi yanıtınızı yazarsınız; yanıtınızla ajan kaldığı yerden devam eder.
+- İki ajan da her aşamada webde canlı arama yapar ve sayfa açar. zip, rar, 7z ve tar dosyalarının içine bakabilir, iş sırasında projeye açabilir. Dosya adları da şifrelenmiş rar dosyaları için WinRAR gibi kurulu bir program gerekir.
+- `%USERPROFILE%\.claude` ve `.codex` klasörlerindeki kendi yetenekleriniz (skills), komutlarınız ve talimat dosyalarınız eklediğiniz bütün hesaplarda geçerlidir. Girişler ve ayarlar kopyalanmaz.
 - *Döküm* bir ajanın talimatını, adımlarını, komut çıktılarını ve token kullanımını gösterir.
 
 ### Değişiklikler ve geri alma
@@ -133,7 +135,7 @@ Antigravity CLI oturumları ayıramadığı için tek hesap destekler.
 
 - Uygulama hiçbir hesap parolasını ya da oturum anahtarını okumaz; oturumlar CLI'lerin kendi klasörlerinde kalır.
 - Bağlantı için girdiğiniz erişim anahtarı Windows hesabınıza bağlı olarak şifreli saklanır.
-- Tartışma ve plan salt okunurdur. Uygulama aşamasında Codex kendi korumalı alanında, Claude Code kendi otomatik izin denetimiyle çalışır.
+- Tartışma ve plan salt okunurdur. Uygulama aşamasında Codex kendi korumalı alanında, Claude Code kendi otomatik izin denetimiyle çalışır. Kendi başına izin veremedikleri adımı sohbette size sorarlar. Kendiliğinden başlayan zamanlanmış işlerde bu adımlar reddedilir.
 - Her uygulamadan önce ve sonra proje dosyalarının kopyası uygulamanın kendi veri klasöründe saklanır; projenizin git deposuna dokunulmaz.
 - Arayüz yalnızca bu bilgisayardan, uygulamanın açtığı pencereden erişilebilir.
 

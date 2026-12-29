@@ -25,6 +25,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
     public Func<AgentRequest, AgentResult?>? Override;
     /// <summary>Runs inside each task, so a demo or a test can use the tools of the agent.</summary>
     public Func<AgentRequest, Task>? OnWork;
+    public Action<AgentRequest>? OnCall;
     public List<AgentRequest> Requests { get; } = [];
     public List<string> Steered { get; } = [];
     static volatile bool _ask;
@@ -38,6 +39,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
     public async Task<AgentResult> RunAsync(AgentRequest r, CancellationToken ct)
     {
         lock (Requests) Requests.Add(r);
+        OnCall?.Invoke(r);
         r.OnActivity?.Invoke(new("model", r.Model ?? id + "-medium"));
         r.Steering?.Open(m => { lock (Steered) Steered.Add(m); return Task.FromResult(true); });
         if (r.Schema == Prompts.ProposalSchema && r.ResumeId is null)

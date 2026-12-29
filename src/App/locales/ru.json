@@ -134,8 +134,6 @@
     "Komut çalıştırma": "Выполнение команд",
     "Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler.": "В автоматическом режиме инструмент блокирует опасные команды. В ограниченном режиме Claude может только редактировать файлы.",
     "Sınırlı": "Ограниченный",
-    "ChatGPT internete erişebilsin": "Разрешить ChatGPT доступ в интернет",
-    "Paket kurması gereken işlerde açın.": "Включите для установки пакетов.",
     "Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.": "Claude и ChatGPT используют включённые подключения MCP для всех аккаунтов.",
     "araç": "инструментов",
     "başlatılıyor": "запуск",
@@ -769,6 +767,17 @@
     "Öbür bilgisayarda devam edilsin mi?": "Продолжить на другом компьютере?",
     "Öbür bilgisayarda devam et": "Продолжить на другом компьютере",
     "Önce Ayarlar > Eşitleme'den sohbet deponuzu bağlayın.": "Сначала подключите репозиторий чатов в разделе «Настройки > Синхронизация».",
-    "Şimdi eşitle": "Синхронизировать сейчас"
+    "Şimdi eşitle": "Синхронизировать сейчас",
+    "Arşivden okudu:": "Прочитано из архива:",
+    "Arşive baktı:": "Просмотрен архив:",
+    "Arşivi açtı:": "Распакован архив:",
+    "Dosya değişikliği": "Изменение файла",
+    "Komut": "Команда",
+    "Proje dışındaki bir arşivi okuma": "Чтение архива вне проекта",
+    "Resim üretiyor": "Создаёт изображение",
+    "Webde aradı:": "Поиск в интернете:",
+    "İzninizi istiyor: **{0}**\n\n```\n{1}\n```\n\nBu iş boyunca sorma derseniz bu türdeki adımlar iş bitene kadar sorulmadan yapılır.": "Просит вашего разрешения: **{0}**\n\n```\n{1}\n```\n\nЕсли выбрать «не спрашивать во время этой работы», такие шаги будут выполняться без вопросов до её окончания.",
+    "ChatGPT'nin komutları sormadan internete bağlansın": "Разрешить командам ChatGPT выход в интернет без вопроса",
+    "Kapalıyken, paket kurmak gibi adımlarda size sorar. Web araması her zaman açıktır.": "Если выключено, он спрашивает вас о таких шагах, как установка пакетов. Поиск в интернете включён всегда."
   }
 }

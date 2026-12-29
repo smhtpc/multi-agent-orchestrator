@@ -134,8 +134,6 @@
     "Komut çalıştırma": "执行命令",
     "Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler.": "自动模式下工具会拦截高风险命令。受限模式下 Claude 只能编辑文件。",
     "Sınırlı": "受限",
-    "ChatGPT internete erişebilsin": "允许 ChatGPT 访问互联网",
-    "Paket kurması gereken işlerde açın.": "需要安装软件包时启用。",
     "Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.": "所有账号的 Claude 和 ChatGPT 共用已启用的 MCP 连接。",
     "araç": "个工具",
     "başlatılıyor": "启动中",
@@ -769,6 +767,17 @@
     "Öbür bilgisayarda devam edilsin mi?": "要在另一台电脑上继续吗？",
     "Öbür bilgisayarda devam et": "在另一台电脑上继续",
     "Önce Ayarlar > Eşitleme'den sohbet deponuzu bağlayın.": "请先在“设置 > 同步”中连接您的对话仓库。",
-    "Şimdi eşitle": "立即同步"
+    "Şimdi eşitle": "立即同步",
+    "Arşivden okudu:": "从压缩包读取：",
+    "Arşive baktı:": "查看了压缩包：",
+    "Arşivi açtı:": "解压了压缩包：",
+    "Dosya değişikliği": "文件更改",
+    "Komut": "命令",
+    "Proje dışındaki bir arşivi okuma": "读取项目外的压缩包",
+    "Resim üretiyor": "正在生成图片",
+    "Webde aradı:": "搜索了网页：",
+    "İzninizi istiyor: **{0}**\n\n```\n{1}\n```\n\nBu iş boyunca sorma derseniz bu türdeki adımlar iş bitene kadar sorulmadan yapılır.": "请求您的许可：**{0}**\n\n```\n{1}\n```\n\n如果选择本次工作中不再询问，此类步骤在工作结束前将直接执行。",
+    "ChatGPT'nin komutları sormadan internete bağlansın": "允许 ChatGPT 的命令直接访问互联网",
+    "Kapalıyken, paket kurmak gibi adımlarda size sorar. Web araması her zaman açıktır.": "关闭时，安装软件包等步骤会先询问您。网页搜索始终开启。"
   }
 }

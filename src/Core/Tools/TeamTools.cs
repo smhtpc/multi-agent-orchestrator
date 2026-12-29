@@ -22,6 +22,14 @@ public sealed class ToolSession
     public bool CanAdd { get; init; } = true;
     /// <summary>False when the user does not want agents to use programs on the screen.</summary>
     public bool Desktop { get; init; } = true;
+    /// <summary>True while agents discuss, plan or answer: they look but change nothing.</summary>
+    public bool ReadOnly { get; init; }
+    /// <summary>True for work that started by itself. Nobody is there to allow a step, so it is refused.</summary>
+    public bool Unattended { get; init; }
+    /// <summary>The files the user added to the chat.</summary>
+    public string? Files { get; init; }
+    /// <summary>Claude Code asks through a tool; Codex has its own way.</summary>
+    public bool AsksByTool { get; init; }
     public CancellationToken Ct { get; init; }
 
     internal readonly SemaphoreSlim Turn = new(1);
@@ -116,7 +124,11 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
             ["name"] = name, ["description"] = text, ["inputSchema"] = schema,
             ["annotations"] = new JsonObject { ["readOnlyHint"] = true, ["destructiveHint"] = false, ["openWorldHint"] = false },
         };
-        return [.. Own.Where(t => s.CanAdd || !t.Add).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
+        JsonObject[] ask = s.AsksByTool ? [Tool("permission", "Used by the app itself to ask the user. Do not call it.", JsonNode.Parse("""{"type":"object","properties":{"tool_name":{"type":"string"},"input":{"type":"object"},"tool_use_id":{"type":"string"}},"required":["tool_name","input"]}""")!)] : [];
+        if (s.ReadOnly)
+            return [.. ask, .. Archives.All.Where(t => !t.Writes).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
+                .. offered.Where(o => o.Tool.ReadOnly).Select(o => Tool(o.Name, $"[{o.Connection.Name}] {o.Tool.Description}", JsonNode.Parse(o.Tool.Schema.GetRawText())!))];
+        return [.. ask, .. Archives.All.Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)), .. Own.Where(t => s.CanAdd || !t.Add).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
             .. (_apps != null && s.Desktop ? AppTools.All : []).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
             .. offered.Select(o => Tool(o.Name, $"[{o.Connection.Name}] {o.Tool.Description}{(o.Tool.ReadOnly || o.Trusted ? "" : " (The user is asked before this runs.)")}", JsonNode.Parse(o.Tool.Schema.GetRawText())!))];
     }
@@ -125,8 +137,39 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
     static int ElementId(JsonElement a) => a.Num("element") is { } n ? (int)n : throw new McpException("\"element\" is missing.");
     static Choice[] YesNo => [new("yes", I18n.T("İzin ver")), new("no", I18n.T("Reddet"))];
 
+    /// <summary>Asks the user about a step that a CLI does not allow by itself.</summary>
+    public static async Task<bool> PermitAsync(ToolSession s, string kind, string detail)
+    {
+        if (s.Unattended) return false;
+        if (s.Allowed.ContainsKey("permit:" + kind)) return true;
+        var answer = await s.Ask(I18n.T("İzninizi istiyor: **{0}**\n\n```\n{1}\n```\n\nBu iş boyunca sorma derseniz bu türdeki adımlar iş bitene kadar sorulmadan yapılır.", kind.Replace("*", ""), Fenced(detail, 1500)),
+            [new("yes", I18n.T("İzin ver")), new("run", I18n.T("Bu iş boyunca sorma")), new("no", I18n.T("Reddet"))]);
+        if (answer == "run") s.Allowed.TryAdd("permit:" + kind, 0);
+        return answer is "yes" or "run";
+    }
+
+    static async Task<JsonObject> PermissionAsync(ToolSession s, JsonElement a)
+    {
+        var tool = Arg(a, "tool_name");
+        var input = a.Obj("input") ?? default;
+        var raw = input.ValueKind == JsonValueKind.Object ? input.GetRawText() : "{}";
+        // While they discuss, agents have only tools that read. This stays true if a CLI ever offers more.
+        var ok = (!s.ReadOnly || tool is "Read" or "Glob" or "Grep" or "WebFetch" or "WebSearch" or "Skill")
+            && await PermitAsync(s, tool is "Bash" or "PowerShell" ? I18n.T("Komut") : tool, input.Str("command") ?? input.Str("file_path") ?? input.Str("url") ?? raw);
+        // A large input may not fit into the reply; without it the CLI keeps the original.
+        return Content(!ok ? Json.Write(new { behavior = "deny", message = "The user did not allow this step. Do not try to reach the same result another way; go on without it or report what is left to do." })
+            : raw.Length < 30_000 ? $$"""{"behavior":"allow","updatedInput":{{raw}}}""" : """{"behavior":"allow"}""");
+    }
+
     async Task<JsonObject> CallAsync(ToolSession s, string name, JsonElement a, CancellationToken ct)
     {
+        if (name == "permission" && s.AsksByTool) return await PermissionAsync(s, a);
+        if (Archives.All.FirstOrDefault(t => t.Name == name) is { Name: not null } archive)
+        {
+            if (s.ReadOnly && archive.Writes) throw new McpException("Nothing can be changed now.");
+            return await Archives.CallAsync(s, name, a, ct);
+        }
+        if (s.ReadOnly && s.Offered.GetValueOrDefault(name) is not { Tool.ReadOnly: true }) throw new McpException("This tool is not available to you.");
         if (name.StartsWith("browser_") && Own.Any(t => t.Name == name))
         {
             await s.Turn.WaitAsync(ct);

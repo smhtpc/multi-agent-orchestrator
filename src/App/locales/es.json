@@ -134,8 +134,6 @@
     "Komut çalıştırma": "Ejecución de comandos",
     "Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler.": "En automático, la herramienta bloquea comandos peligrosos. En limitado, Claude solo edita archivos.",
     "Sınırlı": "Limitado",
-    "ChatGPT internete erişebilsin": "Permitir internet a ChatGPT",
-    "Paket kurması gereken işlerde açın.": "Actívalo para instalar paquetes.",
     "Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.": "Claude y ChatGPT comparten las conexiones MCP activas en todas las cuentas.",
     "araç": "herramientas",
     "başlatılıyor": "iniciando",
@@ -769,6 +767,17 @@
     "Öbür bilgisayarda devam edilsin mi?": "¿Continuar en el otro equipo?",
     "Öbür bilgisayarda devam et": "Continuar en el otro equipo",
     "Önce Ayarlar > Eşitleme'den sohbet deponuzu bağlayın.": "Conecte primero su repositorio de chats en Ajustes > Sincronización.",
-    "Şimdi eşitle": "Sincronizar ahora"
+    "Şimdi eşitle": "Sincronizar ahora",
+    "Arşivden okudu:": "Leyó de un archivo comprimido:",
+    "Arşive baktı:": "Miró en un archivo comprimido:",
+    "Arşivi açtı:": "Descomprimió un archivo:",
+    "Dosya değişikliği": "Cambio de archivo",
+    "Komut": "Comando",
+    "Proje dışındaki bir arşivi okuma": "Leer un archivo comprimido fuera del proyecto",
+    "Resim üretiyor": "Creando una imagen",
+    "Webde aradı:": "Buscó en la web:",
+    "İzninizi istiyor: **{0}**\n\n```\n{1}\n```\n\nBu iş boyunca sorma derseniz bu türdeki adımlar iş bitene kadar sorulmadan yapılır.": "Pide su permiso: **{0}**\n\n```\n{1}\n```\n\nSi elige que no se le pregunte durante este trabajo, los pasos de este tipo se harán sin preguntar hasta que termine.",
+    "ChatGPT'nin komutları sormadan internete bağlansın": "Permitir que los comandos de ChatGPT usen internet sin preguntar",
+    "Kapalıyken, paket kurmak gibi adımlarda size sorar. Web araması her zaman açıktır.": "Si está desactivado, le pregunta en pasos como instalar paquetes. La búsqueda web siempre está activa."
   }
 }

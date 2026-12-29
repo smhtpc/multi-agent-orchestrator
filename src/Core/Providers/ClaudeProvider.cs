@@ -133,19 +133,23 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
     public async Task<AgentResult> RunAsync(AgentRequest r, CancellationToken ct)
     {
         // Sub-agents are the orchestrator's job, so the CLI must not spend quota on its own ones.
-        var args = new List<string> { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config", "--permission-prompts", "none",
+        var args = new List<string> { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config",
             "--disallowedTools", "Agent,Task,AskUserQuestion", "--json-schema", r.Schema };
-        if (r.Access == Access.ReadOnly) args.AddRange(["--tools", "Read,Glob,Grep", "--permission-mode", "dontAsk"]);
+        // What the CLI would ask in its own window goes to the user through the app's tool server.
+        args.AddRange(r.Tools is null || r.Permit is null ? ["--permission-prompts", "none"] : ["--permission-prompts", "host", "--permission-prompt-tool", "mcp__team__permission"]);
+        args.AddRange(["--allowedTools", "WebSearch,WebFetch" + (r.Tools is null ? "" : ",mcp__team")]);
+        if (r.Access == Access.ReadOnly) args.AddRange(["--tools", "Read,Glob,Grep,WebSearch,WebFetch,Skill", "--permission-mode", r.Tools is null || r.Permit is null ? "dontAsk" : "manual"]);
         else args.AddRange(["--permission-mode", r.Settings.Permission == "auto" ? "auto" : "acceptEdits"]);
         if (!string.IsNullOrWhiteSpace(r.Model)) args.AddRange(["--model", r.Model]);
         if (r.Effort != null) args.AddRange(["--effort", r.Effort]);
         if (r.Files != null) args.AddRange(["--add-dir", r.Files]);
         if (r.ResumeId != null) args.AddRange(["--resume", r.ResumeId]);
         var env = Env(r.Account);
+        if (r.Account.Home is { } home) OwnFiles.Bring(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"), home, "CLAUDE.md", "rules", "skills", "commands");
         if (r.Tools is { } tools)
         {
             var server = new { type = "http", url = tools.Url, headers = new { Authorization = "Bearer " + tools.Token } };
-            args.AddRange(["--mcp-config", Json.Write(new { mcpServers = new { team = server } }), "--allowedTools", "mcp__team"]);
+            args.AddRange(["--mcp-config", Json.Write(new { mcpServers = new { team = server } })]);
             // A tool may wait for the user's answer. Long waits must not move to the background, where the agent would go on without it.
             (env["MCP_TOOL_TIMEOUT"], env["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"], env["CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS"]) = ("86400000", "86400000", "0");
         }
@@ -242,7 +246,7 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
                 var path = input.Str("file_path") ?? input.Str("notebook_path");
                 var edit = tool is "Edit" or "Write" or "MultiEdit" or "NotebookEdit";
                 r.OnActivity?.Invoke(new(edit ? "edit" : "tool",
-                    $"{tool}: {(path != null ? Path.GetFileName(path) : input.Str("command") ?? input.Str("pattern") ?? input.Str("query"))}", edit ? path : null));
+                    $"{tool}: {(path != null ? Path.GetFileName(path) : input.Str("command") ?? input.Str("pattern") ?? input.Str("query") ?? input.Str("url") ?? input.Str("skill"))}", edit ? path : null));
             }
         }
     }

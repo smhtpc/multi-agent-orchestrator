@@ -536,7 +536,7 @@ function settingsDialog(tab = 'general') {
       line(L("Hızlı mod"), FAST(), sw('fast', L("Hızlı mod"))) +
       line(L("Komut çalıştırma"), L("Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler."), sel('permission', L("Komut çalıştırma"), [['auto', L("Otomatik")], ['edits', L("Sınırlı")]], s.permission)) +
       line(L("Ajanlar program kullanabilsin"), L("Ekranınızda program açar, pencereye bakar ve kullanır. Her program için izin ister. Fareyi siz durunca alır, oynatınca bırakır."), sw('desktop', L("Ajanlar program kullanabilsin"))) +
-      line(L("ChatGPT internete erişebilsin"), L("Paket kurması gereken işlerde açın."), sw('codexNetwork', L("ChatGPT internete erişebilsin"))),
+      line(L("ChatGPT'nin komutları sormadan internete bağlansın"), L("Kapalıyken, paket kurmak gibi adımlarda size sorar. Web araması her zaman açıktır."), sw('codexNetwork', L("ChatGPT'nin komutları sormadan internete bağlansın"))),
     connections: () => `<p class="small dim" style="margin:6px 0 4px">${L("Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.")}</p>` +
       S.connections.map(c => {
         const state = c.state === 'error' ? `<span class="err">${esc(c.error)}</span>` : esc([SOURCE[c.source], c.state === 'ready' ? `${c.tools} ${L("araç")}` : c.state === 'starting' ? L("başlatılıyor") : c.detail].filter(Boolean).join(', '));

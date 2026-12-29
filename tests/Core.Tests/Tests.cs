@@ -500,6 +500,8 @@ public sealed class EngineTests : IDisposable
         _accounts.Settings.ApprovePlan = false;
         _project.Instructions = "Türkçe yaz.";
         var asked = 0;
+        var looks = new System.Collections.Concurrent.ConcurrentBag<(Access Access, bool ReadOnly)>();
+        foreach (var p in new[] { _claude, _codex }) p.OnCall = r => looks.Add((r.Access, _tools.Find(r.Tools!.Token)!.ReadOnly));
         foreach (var p in new[] { _claude, _codex }) p.OnWork = async r => { if (Interlocked.Increment(ref asked) == 1) await _tools.Find(r.Tools!.Token)!.Ask("Gönderilsin mi?", [new("yes", "İzin ver"), new("no", "Reddet")]); };
         _engine.Send(_conv, _project, "Bir şey yap", "team");
         await Until(() => _conv.Messages.Any(m => m.Question?.Choices != null));
@@ -509,7 +511,8 @@ public sealed class EngineTests : IDisposable
         await Done();
         Assert.Equal(("answered", "yes"), (ask.Question!.State, ask.Question.Answer));
         var all = _claude.Requests.Concat(_codex.Requests).ToList();
-        Assert.All(all, r => Assert.Equal(r.Access == Access.Write, r.Tools != null));
+        Assert.NotEmpty(looks); // Whoever discusses gets only the tools that read.
+        Assert.All(looks, l => Assert.Equal(l.Access != Access.Write, l.ReadOnly));
         Assert.All(all.Where(r => r.ResumeId is null), r => Assert.Contains("Türkçe yaz.", r.Prompt));
         Assert.All(all.Where(r => r.Tools != null), r => Assert.Null(_tools.Find(r.Tools!.Token)));
     }

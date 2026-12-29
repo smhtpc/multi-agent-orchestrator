@@ -38,6 +38,8 @@ public record AgentRequest(Account Account, string Cwd, string Prompt, string Sc
     public Steering? Steering { get; init; }
     /// <summary>The app's own tool server. Null when the agent gets no tools beyond the CLI's.</summary>
     public Tools.ToolAccess? Tools { get; init; }
+    /// <summary>Asks the user whether a step that the CLI does not allow by itself may run: the kind of step, and what exactly. Null when nobody can be asked.</summary>
+    public Func<string, string, CancellationToken, Task<bool>>? Permit { get; init; }
 }
 
 public record AgentResult(Failure Failure, string Text, System.Text.Json.JsonElement? Data = null, string? SessionId = null)
