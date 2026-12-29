@@ -696,6 +696,10 @@ public sealed class EngineTests : IDisposable
         await Until(() => _claude.Steered.Concat(_codex.Steered).Contains(Prompts.Hurry));
         Assert.Equal(["high", "medium", "medium", "low"], new[] { "xhigh", "high", null, "medium" }.Select(e => _accounts.Speed("claude", e)));
         Assert.Equal("high", _accounts.Speed("codex", "high"));
+        // The effort chosen under the message box goes before the plan's, but not before one chosen for a single task.
+        _accounts.Settings.TaskEffort["codex"] = "low";
+        Assert.Equal(["low", "high", "high"], new[] { _accounts.EffortFor("codex", null, "high", false), _accounts.EffortFor("codex", null, "high", true), _accounts.EffortFor("claude", null, "high", false) });
+        _accounts.Settings.TaskEffort.Clear();
         hold.SetResult();
         await Done();
         Assert.False(_engine.Working);

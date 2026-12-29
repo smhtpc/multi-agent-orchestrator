@@ -618,7 +618,6 @@
     "{0} sonra sıfırlanır": "Reset in {0}",
     "Sohbete dön": "Zurück zum Chat",
     "Sohbet": "Chat",
-    "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "Mehr Aufwand kann mehr Kontingent kosten. Aufgaben im Plan einzeln einstellen.",
     "Panel genişliği": "Panelbreite",
     "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "Auf diesem PC nicht installiert. Zum Installieren klicken.",
     "Kuruluyor": "Wird installiert",
@@ -669,12 +668,10 @@
     "ChatGPT daha hızlı yanıt verir ama kotası daha çabuk biter.": "ChatGPT antwortet schneller, aber sein Kontingent ist früher aufgebraucht.",
     "Claude daha az düşünür, zor işlerde hata payı artabilir.": "Claude denkt weniger nach, bei schwierigen Aufgaben sind mehr Fehler möglich.",
     "Görev": "Aufgabe",
-    "Hızlı": "Schnell",
     "Hızlı mod": "Schneller Modus",
     "Hızlı mod açık.": "Der schnelle Modus ist an.",
     "Hızlı mod zaten açık.": "Der schnelle Modus ist bereits an.",
     "Kırbaç": "Peitsche",
-    "Normal": "Normal",
     "Normal hıza dönüldü.": "Zurück zur normalen Geschwindigkeit.",
     "Normale dön": "Zurück zu normal",
     "Ofis boş. Bir çalışma başlayınca ajanlar burada görünür.": "Das Büro ist leer. Agenten erscheinen hier, sobald eine Arbeit beginnt.",
@@ -713,6 +710,11 @@
     "Programda yazdı:": "Im Programm getippt:",
     "{0} programında {1} kullanılacak ({2}).": "In {0} wird {1} benutzt ({2}).",
     "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "Schneller bei vielen Einträgen und mehreren Benutzern.",
-    "Önce seçin ya da yazın.": "Wählen oder schreiben Sie zuerst etwas."
+    "Önce seçin ya da yazın.": "Wählen oder schreiben Sie zuerst etwas.",
+    ", görev eforu": ", Aufgabenaufwand",
+    "Görev eforu": "Aufgabenaufwand",
+    "Model ve efor": "Modell und Aufwand",
+    "Otomatikte her görevin modelini ve eforunu plan seçer. Yüksek efor daha çok kota harcar. Süren görevler değişmez, sonrakiler yeni ayarla başlar.": "Bei Automatisch wählt der Plan Modell und Aufwand jeder Aufgabe. Mehr Aufwand verbraucht mehr Kontingent. Laufende Aufgaben ändern sich nicht, spätere starten mit der neuen Einstellung.",
+    "Özel": "Eigene"
   }
 }

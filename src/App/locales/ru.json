@@ -618,7 +618,6 @@
     "{0} sonra sıfırlanır": "Сброс через {0}",
     "Sohbete dön": "Вернуться в чат",
     "Sohbet": "Чат",
-    "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "Больше усилий может расходовать больше квоты. Настройте задачи отдельно в плане.",
     "Panel genişliği": "Ширина панели",
     "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "На компьютере не установлено. Нажмите, чтобы установить.",
     "Kuruluyor": "Устанавливается",
@@ -669,12 +668,10 @@
     "ChatGPT daha hızlı yanıt verir ama kotası daha çabuk biter.": "ChatGPT отвечает быстрее, но его квота заканчивается раньше.",
     "Claude daha az düşünür, zor işlerde hata payı artabilir.": "Claude меньше размышляет, в сложных задачах возможны ошибки.",
     "Görev": "Задача",
-    "Hızlı": "Быстро",
     "Hızlı mod": "Быстрый режим",
     "Hızlı mod açık.": "Быстрый режим включён.",
     "Hızlı mod zaten açık.": "Быстрый режим уже включён.",
     "Kırbaç": "Кнут",
-    "Normal": "Обычно",
     "Normal hıza dönüldü.": "Возвращена обычная скорость.",
     "Normale dön": "Вернуть обычную",
     "Ofis boş. Bir çalışma başlayınca ajanlar burada görünür.": "Офис пуст. Агенты появятся здесь, когда начнётся работа.",
@@ -713,6 +710,11 @@
     "Programda yazdı:": "Ввёл текст в программе:",
     "{0} programında {1} kullanılacak ({2}).": "В программе {0} будет использовано: {1} ({2}).",
     "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "Быстрее при большом числе записей и пользователей.",
-    "Önce seçin ya da yazın.": "Сначала выберите или напишите."
+    "Önce seçin ya da yazın.": "Сначала выберите или напишите.",
+    ", görev eforu": ", усилие для задач",
+    "Görev eforu": "Усилие для задач",
+    "Model ve efor": "Модель и усилие",
+    "Otomatikte her görevin modelini ve eforunu plan seçer. Yüksek efor daha çok kota harcar. Süren görevler değişmez, sonrakiler yeni ayarla başlar.": "В автоматическом режиме модель и усилие каждой задачи выбирает план. Высокое усилие расходует больше квоты. Текущие задачи не меняются, следующие начнутся с новой настройкой.",
+    "Özel": "Своё"
   }
 }

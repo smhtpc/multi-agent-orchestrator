@@ -203,14 +203,17 @@ function pickHtml(t) {
   const opt = (v, label, on) => `<option value="${esc(v)}" ${on ? 'selected' : ''}>${esc(label)}</option>`, pinned = t.preferredProvider !== 'any' && t.pinned ? t.preferredProvider : null, p = pinned ?? t.expectedProvider;
   const on = S.accounts.filter(a => a.active && a.status === 'ready').map(a => a.provider), known = S.models[p]?.models ?? [];
   const levels = supportedEfforts(p, t.model || t.usedModel).filter(e => ['low', 'medium', 'high', 'xhigh', 'max'].includes(e));
-  if (!levels.includes(t.effort)) levels.push(t.effort);
+  if (!levels.includes(effortOf(t))) levels.push(effortOf(t));
   return `<div class="pick" data-task="${esc(t.id)}"><select data-k="provider" aria-label="${L("Ajan")}">${opt('any', t.expectedProvider && !pinned ? pname(t.expectedProvider) + (" " + L("(otomatik)")) : L("Otomatik"), !pinned)}${[...new Set(on)].map(x => opt(x, pname(x), x === pinned)).join('')}</select>
     <select data-k="model" aria-label="${L("Model")}">${Object.entries(TIER).map(([k, l]) => opt('tier:' + k, p && tierModel(p, k) ? `${mname(p, tierModel(p, k))}, ${l.toLocaleLowerCase(uiLocale)}` : l, !t.model && t.tier === k)).join('')}${pinned && known.length ? `<optgroup label="${L("Tüm modeller")}">${known.map(m => opt('model:' + m.id, m.label, t.model === m.id)).join('')}</optgroup>` : ''}</select>
-    <select data-k="effort" aria-label="${L("Efor")}">${levels.map(e => opt(e, effortLabel(e), e === t.effort)).join('')}</select></div>`;
+    <select data-k="effort" aria-label="${L("Efor")}">${levels.map(e => opt(e, effortLabel(e), e === effortOf(t))).join('')}</select></div>`;
 }
+// Until a task starts, its model and effort follow the settings, unless the user chose them in the plan.
+const effortOf = t => t.usedEffort || !t.chosenByUser && S.settings.taskEffort?.[t.provider ?? t.expectedProvider] || t.effort;
+const modelOf = t => { const p = t.provider ?? t.expectedProvider; return ['pending', 'waiting'].includes(t.status) && !t.chosenByUser && p && tierModel(p, t.tier) || t.usedModel; };
 function taskHtml(t, edit) {
   const by = t.provider ?? t.expectedProvider, line = (label, v) => v ? `<p><strong>${label}</strong> ${esc(v)}</p>` : '';
-  const meta = [by && pname(by), by && t.usedModel && mname(by, t.usedModel), effortLabel(t.effort)].filter(Boolean).join(', ');
+  const meta = [by && pname(by), by && modelOf(t) && mname(by, modelOf(t)), effortLabel(effortOf(t))].filter(Boolean).join(', ');
   return `<div class="task" ${edit || !whoRuns(t) ? '' : `data-side="right" data-tip="${esc(whoRuns(t))}"`}>${stateIcon(t.status)}<div><details data-key="${esc('t' + t.id)}" ${isOpen('t' + t.id) ? 'open' : ''}><summary><b>${esc(t.title)}</b>${edit ? '' : `<div class="meta">${esc(meta)}</div>`}</summary>
     <div class="body"><p>${esc(t.result || t.instructions)}</p>${t.result ? line(L("Talimat:"), t.instructions) : ''}${t.warning ? `<p class="warnt">${esc(t.warning)}</p>` : ''}${line(L("Model ve efor:"), t.why)}${line(L("Ajan:"), t.assignReason)}${line(L("Sonradan gelen:"), (t.notes ?? []).join(' '))}
     ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
@@ -285,9 +288,7 @@ function drawTop() {
   const p = project(), st = S.conv?.status, on = busy();
   $('officeBtn').hidden = !S.hasOffice;
   $('officeBtn').innerHTML = ic('office') + (S.office ? L("Sohbet") : L("Ofis"));
-  $('effortBtn').hidden = on || !S.accounts.some(a => a.active && a.status === 'ready');
-  const efforts = [...new Set(S.accounts.filter(a => a.active && a.status === 'ready').map(a => S.settings.leadEffort?.[a.provider] || ''))];
-  $('effortBtn').innerHTML = esc(efforts.length === 1 && efforts[0] ? effortLabel(efforts[0]) : L("Efor")) + ic('down');
+  drawEffort();
   document.body.classList.toggle('fresh', !S.conv); if (S.conv) document.body.classList.remove('setup');
   $('title').textContent = S.conv?.title ?? '';
   $('stop').hidden = !on || st === 'approval'; $('resume').hidden = st !== 'interrupted'; $('folder').hidden = !p;
@@ -324,7 +325,8 @@ const FAST = () => onTeam().map(p => p === 'codex' ? L("ChatGPT daha hızlı yan
 function drawFast() {
   const on = !!S.settings.fast;
   $('speedBtn').hidden = !onTeam().length; $('speedBtn').classList.toggle('on', on);
-  $('speedBtn').innerHTML = ic('bolt') + (on ? L("Hızlı") : L("Normal")) + ic('down');
+  $('speedBtn').innerHTML = ic('bolt') + (on ? '1.5x' : ''); $('speedBtn').setAttribute('aria-pressed', on);
+  $('speedBtn').setAttribute('aria-label', L("Hızlı mod")); $('speedBtn').dataset.tip = L("Hızlı mod") + ': ' + FAST();
   $('fastNote').hidden = !on || S.fastNote === false;
   $('fastNote').firstElementChild.textContent = L("Hızlı mod açık.") + ' ' + FAST(); $('fastNote').lastElementChild.textContent = L("Normale dön");
 }
@@ -536,7 +538,8 @@ function settingsDialog(tab = 'general') {
     models: () => `<p class="small dim" style="margin:6px 0 0">${L("Plan her görev için bir seviye seçer. Seviyelerin hangi modeli kullanacağını buradan değiştirebilirsiniz.")}</p>` + here.map(p => `<h3>${mark(p.id)}${esc(p.name)}</h3>` +
       Object.entries(TIER).map(([k, l]) => line(l, '', sel(`tierModel.${p.id}:${k}`, `${p.name}, ${l}`, [['', L("Otomatik") + (S.models[p.id]?.tiers[k] ? ` (${mname(p.id, S.models[p.id].tiers[k])})` : '')], ...models(p)], s.tierModel[p.id + ':' + k]))).join('') +
       line(L("Tartışma ve denetim"), '', sel(`leadModel.${p.id}`, `${p.name}${L(", tartışma modeli")}`, [['', L("Aracın varsayılanı")], ...models(p)], s.leadModel[p.id])) +
-      line(L("Tartışma eforu"), '', sel(`leadEffort.${p.id}`, `${p.name}${L(", tartışma eforu")}`, [['', L("Aracın varsayılanı")], ...supportedEfforts(p.id, s.leadModel[p.id]).map(e => [e, effortLabel(e)])], s.leadEffort[p.id]))).join(''),
+      line(L("Tartışma eforu"), '', sel(`leadEffort.${p.id}`, `${p.name}${L(", tartışma eforu")}`, [['', L("Aracın varsayılanı")], ...supportedEfforts(p.id, s.leadModel[p.id]).map(e => [e, effortLabel(e)])], s.leadEffort[p.id])) +
+      line(L("Görev eforu"), '', sel(`taskEffort.${p.id}`, `${p.name}${L(", görev eforu")}`, [['', L("Otomatik")], ...supportedEfforts(p.id).map(e => [e, effortLabel(e)])], s.taskEffort?.[p.id]))).join(''),
     team: () => level('debateRounds', L("Plan öncesi tartışma"), L("Ajanlar plandan önce birbirinin fikrini eleştirir. Anlaşırlarsa erken biter."), [L("Tartışmasınlar"), ...[1, 2, 3, 4, 5].map(n => `${L("En çok")} ${n} ${L("tur")}`)]) +
       level('reviewRounds', L("Biten işi denetleme"), L("Bir ajan sonucu denetler, sorun bulursa düzelttirir. Her düzeltme biraz daha kota harcar."), [L("Denetlemesinler"), ...[1, 2, 3].map(n => `${L("En çok")} ${n} ${L("düzeltme")}`)]) +
       level('maxParallel', L("Aynı anda çalışan ajan"), L("Çok ajan işi hızlandırır, kotayı da daha çabuk bitirir."), [, ...[1, 2, 3, 4, 5, 6, 7, 8].map(n => `${L("En çok")} ${n} ${L("ajan")}`)]) +
@@ -643,7 +646,7 @@ const memberOf = id => id.startsWith('member-') ? id.slice(7) : null;
 function agentInfo(id) {
   const p = memberOf(id); if (p) return { provider: p };
   const a = S.agents.get(id), ms = S.conv?.messages ?? [], t = ms.flatMap(m => m.plan?.tasks ?? []).findLast(t => t.agentId === id), m = ms.findLast(m => m.agentId === id);
-  return { a, t, m, provider: a?.provider ?? t?.provider ?? m?.provider, model: a?.model ?? t?.usedModel ?? m?.model, effort: a?.effort ?? t?.effort ?? m?.effort };
+  return { a, t, m, provider: a?.provider ?? t?.provider ?? m?.provider, model: a?.model ?? t?.usedModel ?? m?.model, effort: a?.effort ?? (t && effortOf(t)) ?? m?.effort };
 }
 function drawAgent(end) {
   const id = S.member, box = id && dlg.open && $('agentInfo'); if (!box) return;
@@ -677,7 +680,7 @@ $('folder').onclick = e => openMenu(e.currentTarget, () => S.conv ? [{ icon: 'op
 const setMode = k => () => { S.mode = k; drawTop(); $('input').focus(); };
 $('mode').onclick = e => openMenu(e.currentTarget, () => [...Object.entries(MODE).filter(([k]) => k === 'team' || !busy()).map(([k, [l, sub]]) => ({ icon: k === 'team' ? 'team' : 'bolt', label: l, sub, on: S.mode === k || busy() && !askTo(), act: setMode(k) })),
   ...new Set(onTeam())].map(x => typeof x === 'string' ? { mark: x, label: L("Yalnızca {0}", pname(x)), sub: L("Sorunuzu tek başına yanıtlar, onun kotasından gider"), on: S.mode === 'ask:' + x, act: setMode('ask:' + x) } : x), 'up');
-$('speedBtn').onclick = e => openMenu(e.currentTarget, () => [{ icon: 'circle', label: L("Normal"), on: !S.settings.fast, act: () => S.settings.fast && setFast(false) }, { icon: 'bolt', label: L("Hızlı"), sub: FAST(), on: !!S.settings.fast, act: () => S.settings.fast || setFast(true) }], 'up');
+$('speedBtn').onclick = run(() => setFast(!S.settings.fast));
 $('fastNote').lastElementChild.onclick = run(() => setFast(false));
 $('projectList').onclick = run(async e => {
   const b = e.target.closest('[data-act]'), act = b?.dataset.act, pid = e.target.closest('[data-project]')?.dataset.project, cid = e.target.closest('[data-conv]')?.dataset.conv;

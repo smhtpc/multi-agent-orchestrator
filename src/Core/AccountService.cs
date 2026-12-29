@@ -41,6 +41,9 @@ public partial class AccountService
         lock (_gate)
             return Catalogs.GetValueOrDefault(provider)?.Models.Find(m => m.Id == model)?.Efforts is { Count: > 0 } known && !known.Contains(effort) ? known[^1] : effort;
     }
+    /// <summary>The effort for a task or question: the user's choice for this provider, or else the given one.</summary>
+    public string EffortFor(string provider, string? model, string planned, bool chosen) =>
+        EffortFor(provider, model, !chosen && Settings.TaskEffort.GetValueOrDefault(provider) is { Length: > 0 } own ? own : planned);
     /// <summary>In fast mode Claude thinks one step less. Its own fast service is billed apart from the plan, so it is never used.</summary>
     public string? Speed(string provider, string? effort) => !Settings.Fast || provider != "claude" ? effort
         : effort switch { "max" => "xhigh", "xhigh" => "high", "high" or null => "medium", _ => "low" };

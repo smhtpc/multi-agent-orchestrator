@@ -37,7 +37,7 @@ function statusLine(c) {
   const act = [...S.agents.values()].filter(a => a.runId === c.run && ['thinking', 'debating', 'coding', 'reviewing'].includes(a.state)).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
   return act ? `${act.name}: ${act.text || L("çalışıyor")}` : S.runs.get(c.run)?.text ?? L("Başlıyor");
 }
-const whoRuns = t => { const provider = t.provider ?? t.expectedProvider; return provider ? [pname(provider), modelInfo({ provider, model: t.usedModel, effort: S.agents.get(t.agentId)?.effort ?? t.effort })].filter(Boolean).join(' · ') : ''; };
+const whoRuns = t => { const provider = t.provider ?? t.expectedProvider; return provider ? [pname(provider), modelInfo({ provider, model: modelOf(t), effort: S.agents.get(t.agentId)?.effort ?? effortOf(t) })].filter(Boolean).join(' · ') : ''; };
 function teamHtml() {
   const pl = plan()?.plan, run = S.conversations.find(c => c.id === S.conv.id)?.run, agents = [...S.agents.values()].filter(a => a.runId === run);
   const row = (icon, title, text, id, info) => `<button class="agent" ${info ? `data-side="right" data-tip="${esc(info)}"` : ''} ${id ? `data-act="log" data-agent="${esc(id)}" data-name="${esc(title)}"` : 'disabled'}>${icon}<span>${esc(title)}</span>${text ? `<span class="meta">${esc(text)}</span>` : ''}</button>`;
@@ -236,28 +236,44 @@ function officeMode(on) {
 }
 officeBtn.onclick = () => officeMode(!S.office);
 
-$('effortBtn').onclick = () => {
-  const providers = S.providers.filter(p => S.accounts.some(a => a.active && a.status === 'ready' && a.provider === p.id));
-  const rows = providers.map(p => {
-    const selected = S.settings.leadEffort[p.id] || '';
-    const choices = ['', ...supportedEfforts(p.id, S.settings.leadModel[p.id])];
-    if (!choices.includes(selected)) choices.push(selected);
-    return `<label class="set1">${esc(p.name)}<select data-provider="${esc(p.id)}">${choices.map(v => `<option value="${esc(v)}" ${selected === v ? 'selected' : ''}>${esc(effortLabel(v) || L("Aracın varsayılanı"))}</option>`).join('')}</select></label>`;
-  });
-  dialog(`<header><h2>${L("Tartışma eforu")}</h2>${closeBtn}</header><p class="dim">${L("Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.")}</p>${rows.join('')}<div class="acts"><button class="btn main" data-act="save">${L("Kaydet")}</button></div>`, {
-    async save() {
-      const settings = structuredClone(S.settings);
-      for (const select of dlg.querySelectorAll('select[data-provider]')) {
-        if (select.value) settings.leadEffort[select.dataset.provider] = select.value;
-        else delete settings.leadEffort[select.dataset.provider];
-      }
-      await api('PUT', '/api/settings', settings);
-      S.settings = settings;
-      dlg.close();
-      drawTop();
-    }
-  });
-};
+// One choice for all the work of a provider: the debate, the tasks and the review. "mixed" means that Settings holds different ones.
+const TIERS = ['light', 'standard', 'strong'];
+function chosen(p) {
+  const s = S.settings, one = v => new Set(v).size === 1 ? v[0] : 'mixed';
+  return { model: one([s.leadModel[p] || '', ...TIERS.map(t => s.tierModel[p + ':' + t] || '')]), effort: one([s.leadEffort[p] || '', s.taskEffort?.[p] || '']) };
+}
+function drawEffort() {
+  const on = onTeam();
+  $('effortBtn').hidden = !on.length;
+  $('effortBtn').dataset.tip = L("Model ve efor");
+  $('effortBtn').setAttribute('aria-label', L("Model ve efor"));
+  $('effortBtn').innerHTML = on.map(p => {
+    const c = chosen(p), model = c.model === 'mixed' ? L("Özel") : c.model && mname(p, c.model), effort = c.effort === 'mixed' ? L("Özel") : effortLabel(c.effort);
+    return mark(p) + `<span class="clip">${esc([...new Set([model, effort])].filter(Boolean).join(' · ') || L("Otomatik"))}</span>`;
+  }).join('') + ic('down');
+}
+$('effortBtn').onclick = e => openMenu(e.currentTarget, () => [`<div class="models" role="group" aria-label="${L("Model ve efor")}">${onTeam().map(p => {
+  const c = chosen(p), opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''} ${v === 'mixed' ? 'disabled' : ''}>${esc(label)}</option>`;
+  const models = (S.models[p]?.models ?? []).map(m => [m.id, mname(p, m.id)]), efforts = supportedEfforts(p, c.model).map(x => [x, effortLabel(x)]);
+  for (const [list, cur, name] of [[models, c.model, x => mname(p, x)], [efforts, c.effort, effortLabel]]) {
+    if (cur === 'mixed') list.unshift(['mixed', L("Özel")]); else if (cur && !list.some(([v]) => v === cur)) list.push([cur, name(cur)]);
+    list.unshift(['', L("Otomatik")]);
+  }
+  return `<div data-provider="${esc(p)}"><span class="who">${mark(p)}${esc(pname(p))}</span><select data-set="model" aria-label="${esc(pname(p))}, ${L("Model")}">${models.map(([v, l]) => opt(v, l, c.model)).join('')}</select><select data-set="effort" aria-label="${esc(pname(p))}, ${L("Efor")}">${efforts.map(([v, l]) => opt(v, l, c.effort)).join('')}</select></div>`;
+}).join('')}<p>${L("Otomatikte her görevin modelini ve eforunu plan seçer. Yüksek efor daha çok kota harcar. Süren görevler değişmez, sonrakiler yeni ayarla başlar.")}</p></div>`], 'up');
+$('menu').addEventListener('change', run(async e => {
+  const kind = e.target.dataset.set, p = e.target.closest('[data-provider]')?.dataset.provider; if (!kind || !p) return;
+  const s = structuredClone(S.settings), v = e.target.value, set = (box, k, x) => { if (x) box[k] = x; else delete box[k]; };
+  s.taskEffort ??= {};
+  if (kind === 'model') {
+    set(s.leadModel, p, v); for (const t of TIERS) set(s.tierModel, p + ':' + t, v);
+    // An effort that the new model does not have goes back to automatic.
+    const known = supportedEfforts(p, v);
+    for (const box of [s.leadEffort, s.taskEffort]) if (box[p] && !known.includes(box[p])) delete box[p];
+  } else { set(s.leadEffort, p, v); set(s.taskEffort, p, v); }
+  try { await api('PUT', '/api/settings', s); S.settings = s; drawTop(); drawLog(); }
+  finally { menuFor?.draw(); }
+}));
 
 function installResize(element, variable, key, end) {
   const handle = document.createElement('div');

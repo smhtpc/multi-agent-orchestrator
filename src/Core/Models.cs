@@ -154,6 +154,8 @@ public class Settings
     public bool Help { get; set; } = true;
     public Dictionary<string, string> LeadModel { get; set; } = [];
     public Dictionary<string, string> LeadEffort { get; set; } = [];
+    /// <summary>The effort a provider uses for every task instead of the one in the plan.</summary>
+    public Dictionary<string, string> TaskEffort { get; set; } = [];
     /// <summary>Which model a provider uses for a tier, keyed "codex:light". Missing keys use the provider's own mapping.</summary>
     public Dictionary<string, string> TierModel { get; set; } = [];
     public Dictionary<string, string> CliPath { get; set; } = [];
@@ -179,6 +181,8 @@ public class PlanTask
     /// <summary>light, standard, strong. Each provider maps a tier to one of its models, because quota decides late who does the task.</summary>
     public string Tier { get; set; } = "standard";
     public string Effort { get; set; } = "medium";
+    /// <summary>The effort it was started with.</summary>
+    public string? UsedEffort { get; set; }
     /// <summary>The planner's reason for tier, effort and agent.</summary>
     public string Why { get; set; } = "";
     public string PreferredProvider { get; set; } = "any";

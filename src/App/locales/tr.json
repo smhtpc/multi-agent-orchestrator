@@ -618,7 +618,6 @@
     "{0} sonra sıfırlanır": "{0} sonra sıfırlanır",
     "Sohbete dön": "Sohbete dön",
     "Sohbet": "Sohbet",
-    "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.",
     "Panel genişliği": "Panel genişliği",
     "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.",
     "Kuruluyor": "Kuruluyor",
@@ -669,12 +668,10 @@
     "ChatGPT daha hızlı yanıt verir ama kotası daha çabuk biter.": "ChatGPT daha hızlı yanıt verir ama kotası daha çabuk biter.",
     "Claude daha az düşünür, zor işlerde hata payı artabilir.": "Claude daha az düşünür, zor işlerde hata payı artabilir.",
     "Görev": "Görev",
-    "Hızlı": "Hızlı",
     "Hızlı mod": "Hızlı mod",
     "Hızlı mod açık.": "Hızlı mod açık.",
     "Hızlı mod zaten açık.": "Hızlı mod zaten açık.",
     "Kırbaç": "Kırbaç",
-    "Normal": "Normal",
     "Normal hıza dönüldü.": "Normal hıza dönüldü.",
     "Normale dön": "Normale dön",
     "Ofis boş. Bir çalışma başlayınca ajanlar burada görünür.": "Ofis boş. Bir çalışma başlayınca ajanlar burada görünür.",
@@ -713,6 +710,11 @@
     "Programda yazdı:": "Programda yazdı:",
     "{0} programında {1} kullanılacak ({2}).": "{0} programında {1} kullanılacak ({2}).",
     "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.",
-    "Önce seçin ya da yazın.": "Önce seçin ya da yazın."
+    "Önce seçin ya da yazın.": "Önce seçin ya da yazın.",
+    ", görev eforu": ", görev eforu",
+    "Görev eforu": "Görev eforu",
+    "Model ve efor": "Model ve efor",
+    "Otomatikte her görevin modelini ve eforunu plan seçer. Yüksek efor daha çok kota harcar. Süren görevler değişmez, sonrakiler yeni ayarla başlar.": "Otomatikte her görevin modelini ve eforunu plan seçer. Yüksek efor daha çok kota harcar. Süren görevler değişmez, sonrakiler yeni ayarla başlar.",
+    "Özel": "Özel"
   }
 }

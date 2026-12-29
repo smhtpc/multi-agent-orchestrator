@@ -618,7 +618,6 @@
     "{0} sonra sıfırlanır": "{0} 后重置",
     "Sohbete dön": "返回对话",
     "Sohbet": "对话",
-    "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "推理强度越高，可能消耗更多额度。可在计划中单独设置各任务。",
     "Panel genişliği": "面板宽度",
     "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "此电脑尚未安装。点击即可安装。",
     "Kuruluyor": "正在安装",
@@ -669,12 +668,10 @@
     "ChatGPT daha hızlı yanıt verir ama kotası daha çabuk biter.": "ChatGPT 回复更快，但配额会更早用完。",
     "Claude daha az düşünür, zor işlerde hata payı artabilir.": "Claude 思考更少，困难任务中出错的可能性会增加。",
     "Görev": "任务",
-    "Hızlı": "快速",
     "Hızlı mod": "快速模式",
     "Hızlı mod açık.": "快速模式已开启。",
     "Hızlı mod zaten açık.": "快速模式已经开启。",
     "Kırbaç": "鞭子",
-    "Normal": "正常",
     "Normal hıza dönüldü.": "已恢复正常速度。",
     "Normale dön": "恢复正常",
     "Ofis boş. Bir çalışma başlayınca ajanlar burada görünür.": "办公室空无一人。工作开始后，智能体会出现在这里。",
@@ -713,6 +710,11 @@
     "Programda yazdı:": "在程序中输入：",
     "{0} programında {1} kullanılacak ({2}).": "将在 {0} 中使用 {1}（{2}）。",
     "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "记录多、用户多时更快。",
-    "Önce seçin ya da yazın.": "请先选择或输入。"
+    "Önce seçin ya da yazın.": "请先选择或输入。",
+    ", görev eforu": "，任务强度",
+    "Görev eforu": "任务强度",
+    "Model ve efor": "模型和强度",
+    "Otomatikte her görevin modelini ve eforunu plan seçer. Yüksek efor daha çok kota harcar. Süren görevler değişmez, sonrakiler yeni ayarla başlar.": "自动时，由计划为每个任务选择模型和强度。强度越高，消耗的配额越多。进行中的任务不变，之后的任务使用新设置。",
+    "Özel": "自定义"
   }
 }

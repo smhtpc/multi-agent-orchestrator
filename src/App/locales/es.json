@@ -618,7 +618,6 @@
     "{0} sonra sıfırlanır": "Se reinicia en {0}",
     "Sohbete dön": "Volver al chat",
     "Sohbet": "Chat",
-    "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "Un esfuerzo mayor puede gastar más cuota. Ajusta cada tarea en el plan.",
     "Panel genişliği": "Ancho del panel",
     "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "No instalado en este equipo. Haz clic para instalar.",
     "Kuruluyor": "Instalando",
@@ -669,12 +668,10 @@
     "ChatGPT daha hızlı yanıt verir ama kotası daha çabuk biter.": "ChatGPT responde más rápido, pero su cuota se agota antes.",
     "Claude daha az düşünür, zor işlerde hata payı artabilir.": "Claude piensa menos, así que puede cometer más errores en tareas difíciles.",
     "Görev": "Tarea",
-    "Hızlı": "Rápido",
     "Hızlı mod": "Modo rápido",
     "Hızlı mod açık.": "El modo rápido está activado.",
     "Hızlı mod zaten açık.": "El modo rápido ya está activado.",
     "Kırbaç": "Látigo",
-    "Normal": "Normal",
     "Normal hıza dönüldü.": "De vuelta a la velocidad normal.",
     "Normale dön": "Volver a normal",
     "Ofis boş. Bir çalışma başlayınca ajanlar burada görünür.": "La oficina está vacía. Los agentes aparecen aquí cuando empieza un trabajo.",
@@ -713,6 +710,11 @@
     "Programda yazdı:": "Escribió en el programa:",
     "{0} programında {1} kullanılacak ({2}).": "Se usará {1} en {0} ({2}).",
     "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "Más rápido con muchos registros y varios usuarios.",
-    "Önce seçin ya da yazın.": "Primero elija o escriba algo."
+    "Önce seçin ya da yazın.": "Primero elija o escriba algo.",
+    ", görev eforu": ", esfuerzo de tareas",
+    "Görev eforu": "Esfuerzo de tareas",
+    "Model ve efor": "Modelo y esfuerzo",
+    "Otomatikte her görevin modelini ve eforunu plan seçer. Yüksek efor daha çok kota harcar. Süren görevler değişmez, sonrakiler yeni ayarla başlar.": "En automático, el plan elige el modelo y el esfuerzo de cada tarea. Más esfuerzo consume más cuota. Las tareas en curso no cambian; las siguientes empiezan con el nuevo ajuste.",
+    "Özel": "Personalizado"
   }
 }

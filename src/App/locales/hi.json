@@ -618,7 +618,6 @@
     "{0} sonra sıfırlanır": "{0} बाद रीसेट",
     "Sohbete dön": "चैट पर लौटें",
     "Sohbet": "चैट",
-    "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "अधिक प्रयास से ज़्यादा कोटा लग सकता है। योजना में हर काम का प्रयास चुनें।",
     "Panel genişliği": "पैनल की चौड़ाई",
     "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "इस कंप्यूटर पर इंस्टॉल नहीं है। इंस्टॉल करने के लिए क्लिक करें।",
     "Kuruluyor": "इंस्टॉल हो रहा है",
@@ -669,12 +668,10 @@
     "ChatGPT daha hızlı yanıt verir ama kotası daha çabuk biter.": "ChatGPT तेज़ जवाब देता है, लेकिन उसका कोटा जल्दी ख़त्म होता है।",
     "Claude daha az düşünür, zor işlerde hata payı artabilir.": "Claude कम सोचता है, इसलिए कठिन कार्यों में गलतियाँ बढ़ सकती हैं।",
     "Görev": "कार्य",
-    "Hızlı": "तेज़",
     "Hızlı mod": "तेज़ मोड",
     "Hızlı mod açık.": "तेज़ मोड चालू है।",
     "Hızlı mod zaten açık.": "तेज़ मोड पहले से चालू है।",
     "Kırbaç": "चाबुक",
-    "Normal": "सामान्य",
     "Normal hıza dönüldü.": "सामान्य गति पर वापस।",
     "Normale dön": "सामान्य पर लौटें",
     "Ofis boş. Bir çalışma başlayınca ajanlar burada görünür.": "कार्यालय खाली है। काम शुरू होने पर एजेंट यहाँ दिखेंगे।",
@@ -713,6 +710,11 @@
     "Programda yazdı:": "प्रोग्राम में लिखा:",
     "{0} programında {1} kullanılacak ({2}).": "{0} में {1} इस्तेमाल होगा ({2})।",
     "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "ज़्यादा रिकॉर्ड और कई यूज़र होने पर तेज़।",
-    "Önce seçin ya da yazın.": "पहले चुनें या लिखें।"
+    "Önce seçin ya da yazın.": "पहले चुनें या लिखें।",
+    ", görev eforu": ", कार्य प्रयास",
+    "Görev eforu": "कार्य प्रयास",
+    "Model ve efor": "मॉडल और प्रयास",
+    "Otomatikte her görevin modelini ve eforunu plan seçer. Yüksek efor daha çok kota harcar. Süren görevler değişmez, sonrakiler yeni ayarla başlar.": "स्वचालित में हर कार्य का मॉडल और प्रयास योजना चुनती है। ज़्यादा प्रयास ज़्यादा कोटा खर्च करता है। चल रहे कार्य नहीं बदलते, अगले कार्य नई सेटिंग से शुरू होते हैं।",
+    "Özel": "कस्टम"
   }
 }

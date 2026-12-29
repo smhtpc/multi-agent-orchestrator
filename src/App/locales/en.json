@@ -618,7 +618,6 @@
     "{0} sonra sıfırlanır": "Resets in {0}",
     "Sohbete dön": "Back to chat",
     "Sohbet": "Chat",
-    "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "Higher effort can use more quota. Set task effort separately in the plan.",
     "Panel genişliği": "Panel width",
     "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "Not installed on this computer. Click to install.",
     "Kuruluyor": "Installing",
@@ -669,12 +668,10 @@
     "ChatGPT daha hızlı yanıt verir ama kotası daha çabuk biter.": "ChatGPT replies faster but its quota runs out sooner.",
     "Claude daha az düşünür, zor işlerde hata payı artabilir.": "Claude thinks less, so hard tasks may see more mistakes.",
     "Görev": "Task",
-    "Hızlı": "Fast",
     "Hızlı mod": "Fast mode",
     "Hızlı mod açık.": "Fast mode is on.",
     "Hızlı mod zaten açık.": "Fast mode is already on.",
     "Kırbaç": "Whip",
-    "Normal": "Normal",
     "Normal hıza dönüldü.": "Back to normal speed.",
     "Normale dön": "Back to normal",
     "Ofis boş. Bir çalışma başlayınca ajanlar burada görünür.": "The office is empty. Agents appear here when work starts.",
@@ -713,6 +710,11 @@
     "Programda yazdı:": "Typed in program:",
     "{0} programında {1} kullanılacak ({2}).": "{1} will be used in {0} ({2}).",
     "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "Faster with many records and several users.",
-    "Önce seçin ya da yazın.": "Pick or write something first."
+    "Önce seçin ya da yazın.": "Pick or write something first.",
+    ", görev eforu": ", task effort",
+    "Görev eforu": "Task effort",
+    "Model ve efor": "Model and effort",
+    "Otomatikte her görevin modelini ve eforunu plan seçer. Yüksek efor daha çok kota harcar. Süren görevler değişmez, sonrakiler yeni ayarla başlar.": "On automatic, the plan picks the model and effort of each task. Higher effort uses more quota. Running tasks do not change; later ones start with the new setting.",
+    "Özel": "Custom"
   }
 }

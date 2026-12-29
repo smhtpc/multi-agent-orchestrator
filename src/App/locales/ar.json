@@ -618,7 +618,6 @@
     "{0} sonra sıfırlanır": "التجديد بعد {0}",
     "Sohbete dön": "العودة للمحادثة",
     "Sohbet": "المحادثة",
-    "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "قد يستهلك الجهد الأعلى حصة أكبر. حدد جهد كل مهمة في الخطة.",
     "Panel genişliği": "عرض اللوحة",
     "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "غير مثبت على هذا الكمبيوتر. انقر للتثبيت.",
     "Kuruluyor": "جارٍ التثبيت",
@@ -669,12 +668,10 @@
     "ChatGPT daha hızlı yanıt verir ama kotası daha çabuk biter.": "يرد ChatGPT أسرع لكن حصته تنفد أبكر.",
     "Claude daha az düşünür, zor işlerde hata payı artabilir.": "يفكر Claude أقل، وقد تزداد الأخطاء في المهام الصعبة.",
     "Görev": "المهمة",
-    "Hızlı": "سريع",
     "Hızlı mod": "الوضع السريع",
     "Hızlı mod açık.": "الوضع السريع مفعّل.",
     "Hızlı mod zaten açık.": "الوضع السريع مفعّل بالفعل.",
     "Kırbaç": "السوط",
-    "Normal": "عادي",
     "Normal hıza dönüldü.": "تمت العودة إلى السرعة العادية.",
     "Normale dön": "العودة إلى العادي",
     "Ofis boş. Bir çalışma başlayınca ajanlar burada görünür.": "المكتب فارغ. يظهر الوكلاء هنا عند بدء العمل.",
@@ -713,6 +710,11 @@
     "Programda yazdı:": "كتب في البرنامج:",
     "{0} programında {1} kullanılacak ({2}).": "سيُستخدم {1} في {0} ({2}).",
     "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "أسرع مع السجلات الكثيرة وتعدد المستخدمين.",
-    "Önce seçin ya da yazın.": "اختر أو اكتب أولًا."
+    "Önce seçin ya da yazın.": "اختر أو اكتب أولًا.",
+    ", görev eforu": "، جهد المهام",
+    "Görev eforu": "جهد المهام",
+    "Model ve efor": "النموذج والجهد",
+    "Otomatikte her görevin modelini ve eforunu plan seçer. Yüksek efor daha çok kota harcar. Süren görevler değişmez, sonrakiler yeni ayarla başlar.": "في الوضع التلقائي تختار الخطة نموذج كل مهمة وجهدها. الجهد الأعلى يستهلك حصة أكبر. لا تتغير المهام الجارية، وتبدأ التالية بالإعداد الجديد.",
+    "Özel": "مخصص"
   }
 }

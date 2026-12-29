@@ -618,7 +618,6 @@
     "{0} sonra sıfırlanır": "Réinitialisation dans {0}",
     "Sohbete dön": "Retour au chat",
     "Sohbet": "Discussion",
-    "Daha yüksek efor daha fazla kota tüketebilir. Görev eforunu planda ayrıca seçebilirsiniz.": "Un effort accru peut consommer plus de quota. Réglez chaque tâche dans le plan.",
     "Panel genişliği": "Largeur du panneau",
     "Bu bilgisayarda kurulu değil. Tıklayınca kurulur.": "Non installé sur cet ordinateur. Cliquez pour installer.",
     "Kuruluyor": "Installation en cours",
@@ -669,12 +668,10 @@
     "ChatGPT daha hızlı yanıt verir ama kotası daha çabuk biter.": "ChatGPT répond plus vite, mais son quota s’épuise plus tôt.",
     "Claude daha az düşünür, zor işlerde hata payı artabilir.": "Claude réfléchit moins, les erreurs peuvent augmenter sur les tâches difficiles.",
     "Görev": "Tâche",
-    "Hızlı": "Rapide",
     "Hızlı mod": "Mode rapide",
     "Hızlı mod açık.": "Le mode rapide est activé.",
     "Hızlı mod zaten açık.": "Le mode rapide est déjà activé.",
     "Kırbaç": "Fouet",
-    "Normal": "Normal",
     "Normal hıza dönüldü.": "Retour à la vitesse normale.",
     "Normale dön": "Revenir à la normale",
     "Ofis boş. Bir çalışma başlayınca ajanlar burada görünür.": "Le bureau est vide. Les agents apparaissent ici dès qu’un travail commence.",
@@ -713,6 +710,11 @@
     "Programda yazdı:": "A écrit dans le programme :",
     "{0} programında {1} kullanılacak ({2}).": "{1} sera utilisé dans {0} ({2}).",
     "Çok kayıtta ve birden fazla kullanıcıda daha hızlı.": "Plus rapide avec beaucoup de données et plusieurs utilisateurs.",
-    "Önce seçin ya da yazın.": "Choisissez ou écrivez d'abord quelque chose."
+    "Önce seçin ya da yazın.": "Choisissez ou écrivez d'abord quelque chose.",
+    ", görev eforu": ", effort des tâches",
+    "Görev eforu": "Effort des tâches",
+    "Model ve efor": "Modèle et effort",
+    "Otomatikte her görevin modelini ve eforunu plan seçer. Yüksek efor daha çok kota harcar. Süren görevler değişmez, sonrakiler yeni ayarla başlar.": "En automatique, le plan choisit le modèle et l'effort de chaque tâche. Un effort élevé consomme plus de quota. Les tâches en cours ne changent pas ; les suivantes démarrent avec le nouveau réglage.",
+    "Özel": "Personnalisé"
   }
 }

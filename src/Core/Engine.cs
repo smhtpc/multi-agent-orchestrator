@@ -149,7 +149,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             try
             {
                 var model = task?.Provider == provider ? task.UsedModel : S.LeadModel.GetValueOrDefault(provider) ?? accounts.ModelFor(provider, new PlanTask());
-                var effort = accounts.Speed(provider, accounts.EffortFor(provider, model, "medium"));
+                var effort = accounts.Speed(provider, accounts.EffortFor(provider, model, "medium", chosen: false));
                 var res = await CallAsync(r, id, account, Prompts.Direct(history, text, Name(provider), about), Prompts.AnswerSchema, Access.ReadOnly, model, effort, null, _ => { }, cts.Token);
                 (answer.Model, answer.Effort) = r.Invocations[id];
                 if (res.Ok) answer.Text = res.Data?.Str("answer") ?? "";
@@ -274,7 +274,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             var t = plan.Tasks.Find(t => t.Id == taskId) ?? throw new UserError(I18n.T("Görev bulunamadı."));
             if (t.Status is not ("pending" or "waiting")) throw new UserError(I18n.T("Bu görev çoktan başladı."));
             if (t.PreferredProvider != provider) (t.PreferredProvider, t.Pinned) = (provider, provider != "any");
-            (t.Tier, t.Effort, t.Model, t.ChosenByUser, t.ModelFallback) = (tier, effort, provider == "any" || string.IsNullOrWhiteSpace(model) ? null : model.Trim(), true, false);
+            (t.UsedEffort, t.Tier, t.Effort, t.Model, t.ChosenByUser, t.ModelFallback) = (null, tier, effort, provider == "any" || string.IsNullOrWhiteSpace(model) ? null : model.Trim(), true, false);
             Preview(plan);
         }
         Post(r.Conv, msg);
@@ -1073,7 +1073,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             var model = accounts.ModelFor(helper.Provider, new PlanTask());
             var states = string.Join("; ", plan.Tasks.Select(x => $"{x.Id}: {x.Status}"));
             var res = await CallAsync(r, agentId, helper, Prompts.Split(plan, t, states, Models()), Prompts.SplitSchema, Access.ReadOnly, model,
-                accounts.EffortFor(helper.Provider, model, "medium"), null, a => { if (a.Kind != "model") Agent("thinking", a.Text); }, ct);
+                accounts.EffortFor(helper.Provider, model, "medium", chosen: false), null, a => { if (a.Kind != "model") Agent("thinking", a.Text); }, ct);
             if (!res.Ok || res.Data is not { } d || !d.Bool("possible") || d.Str("title") is not { Length: > 0 } title || d.Str("instructions") is not { Length: > 0 } instructions) return;
             part = new PlanTask
             {
@@ -1117,9 +1117,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         var agentId = t.AgentId!;
         var ct = r.TaskCts[t.Id].Token;
         var model = accounts.ModelFor(account.Provider, t);
-        var effort = accounts.EffortFor(account.Provider, model, t.Effort);
+        var effort = accounts.EffortFor(account.Provider, model, t.Effort, t.ChosenByUser);
         if (!t.ChosenByUser) effort = accounts.Speed(account.Provider, effort)!;
-        t.UsedModel = model;
+        (t.UsedModel, t.UsedEffort) = (model, effort);
         void Agent(string state, string text) => feed.Agent(new(r.Id, agentId, t.Title, account.Provider, "worker", state, text, t.Id, t.UsedModel, effort));
         Agent("coding", t.Title);
         var outside = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

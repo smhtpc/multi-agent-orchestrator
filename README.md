@@ -46,13 +46,13 @@ Bir sağlayıcının kotası dolarsa görev **diğer sağlayıcıya** geçer. He
 
 ### Model ve efor
 
-Plan her görev için bir seviye (hafif, standart, güçlü) ve efor önerir, nedenini yazar. Onaydan önce kart üzerinde ajanı, modeli ve eforu değiştirebilirsiniz. Seviyelerin hangi modele karşılık geldiği Codex'te hesabın model listesinden, Claude Code'da `haiku`, `sonnet`, `opus` adlarından gelir ve Ayarlar'dan değiştirilir. Bir model işi yapamazsa görev bir üst seviyeyle bir kez daha denenir.
+Mesaj kutusunun altındaki *Model ve efor* düğmesi Claude ve ChatGPT için ayrı ayrı model ve efor seçtirir. Seçim tartışmaya, görevlere ve denetime uygulanır; süren görevler değişmez, sonrakiler yeni ayarla başlar. *Otomatik* seçiliyken plan her görev için bir seviye (hafif, standart, güçlü) ve efor önerir, nedenini yazar. Onaydan önce kart üzerinde ajanı, modeli ve eforu değiştirebilirsiniz. Seviyelerin hangi modele karşılık geldiği Codex'te hesabın model listesinden, Claude Code'da `haiku`, `sonnet`, `opus` adlarından gelir ve Ayarlar'dan değiştirilir. Bir model işi yapamazsa görev bir üst seviyeyle bir kez daha denenir.
 
 ### Çalışma sürerken
 
 - Mesaj yazabilirsiniz. Tartışma ve planda liderlere, onayda plana, uygulamada çalışan ajana iletilir; gerekirse yeni görev açılır ya da görev iptal edilir. Antigravity CLI çalışırken mesaj alamaz; mesajınız iş bitince ek görev olur.
 - Bir soruyu yalnızca Claude ya da ChatGPT yanıtlasın isterseniz mesaj kutusundaki *Ekip* menüsünden onu seçin. Ofiste bir karaktere tıklayınca açılan pencereden de sorabilirsiniz. Soru onun kotasından gider, süren işi etkilemez.
-- *Hızlı mod* ChatGPT için hızlı hizmeti açar, Claude'un efor seviyesini bir kademe düşürür. Ofisteki kırbaç da aynı ayarı açar. Claude'un ayrıca ücretlendirilen hızlı hizmeti kullanılmaz.
+- Mesaj kutusunun altındaki şimşek *Hızlı mod*u açıp kapatır, açıkken 1.5x yazar. ChatGPT için hızlı hizmeti açar, Claude'un efor seviyesini bir kademe düşürür. Ofisteki kırbaç da aynı ayarı açar. Claude'un ayrıca ücretlendirilen hızlı hizmeti kullanılmaz.
 - Bir ajan çalışırken diğeri boştaysa süren görevin bağımsız bir parçasını alır (*Ayarlar > Ekip çalışması*). Bir sağlayıcının kotası %8'e inince görevi, yeterli kotası olan diğer sağlayıcıya devredilir.
 - İş sürerken bilgisayar kendiliğinden uykuya geçmez. Görev çubuğu simgesindeki sayı, sizi bekleyen ve siz bakmazken biten sohbetleri gösterir.
 - Mesaja resim ve dosya ekleyebilirsiniz: ataş düğmesiyle, Ctrl+V ile ya da sürükleyip bırakarak (mesaj başına 20 dosya, dosya başına 100 MB). Dosyalar bu bilgisayardaki veri klasörüne kopyalanır ve sohbet silinince silinir.
