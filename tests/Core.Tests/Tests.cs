@@ -322,6 +322,53 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public async Task A_question_about_a_step_holds_only_its_own_task_and_is_skipped_when_nobody_answers()
+    {
+        await AddBoth();
+        _accounts.SaveSettings(new Settings { ApprovePlan = false, Help = false, MaxParallel = 1 });
+        var tools = new TeamTools(new Connections(_store, new Hub(), _ => Task.FromResult(new List<Connection>())), new WebBrowser(Path.Combine(Path.GetTempPath(), "mao-none"), _ => { })) { Url = "http://test" };
+        _engine.Tools = tools;
+        _engine.StepWait = TimeSpan.FromMilliseconds(100);
+        var folder = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "disarida", "soru")).FullName;
+        var got = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        _claude.OnWork = _codex.OnWork = async r =>
+        {
+            if (!r.Prompt.Contains("(t1)")) return;
+            var s = tools.Find(r.Tools!.Token)!;
+            got.Enqueue(await s.Folders.AllowAsync(s, [folder]) ? "allowed" : "refused");
+            got.Enqueue(await s.Ask("Birinci adım", [new("yes", "Evet"), new("no", "Hayır")]));
+            got.Enqueue(await s.Ask("İkinci adım", [new("yes", "Evet"), new("no", "Hayır")]));
+        };
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _conv.Status == "question" && Plan.Tasks[1].Status == "done"); // One slot is enough for the other task.
+        Assert.Equal("asking", Plan.Tasks[0].Status);
+        var q = _conv.Messages.Single(m => m.Question != null);
+        Assert.Contains(folder, q.Text);
+        _engine.Answer(_conv.Id, q.Id, "yes");
+        await Done();
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+        Assert.Equal(["allowed", "", ""], got);
+        Assert.Equal(["answered", "skipped"], _conv.Messages.Where(m => m.Question != null).Select(m => m.Question!.State)); // The second step is not even asked for.
+        Assert.Equal([folder], _conv.Folders);
+        var end = _conv.Messages.Last(m => m.Kind == "final").Text;
+        Assert.Contains("- Birinci adım", end); Assert.Contains("- İkinci adım", end);
+    }
+
+    [Fact]
+    public async Task A_commit_message_comes_from_another_account_when_the_first_fails()
+    {
+        await AddBoth();
+        _codex.Override = r => r.Schema == Prompts.CommitSchema ? Reply(new { message = " Kediyi düzelt " }) : null;
+        _claude.Override = r => new(Failure.Other, "olmadı");
+        Assert.Equal("Kediyi düzelt", await _engine.CommitMessageAsync(_project, "M kedi.txt", "Köpeği düzelt", default));
+        var sent = _codex.Requests.Last();
+        Assert.Equal((Access.ReadOnly, "codex-small"), (sent.Access, sent.Model));
+        Assert.Contains("Köpeği düzelt", sent.Prompt);
+        _codex.Override = _claude.Override;
+        await Assert.ThrowsAsync<UserError>(() => _engine.CommitMessageAsync(_project, "x", "", default));
+    }
+
+    [Fact]
     public async Task Questions_offer_the_answers_that_the_agent_suggests()
     {
         await AddBoth();
@@ -489,7 +536,7 @@ public sealed class EngineTests : IDisposable
         await Done();
         var m = _conv.Messages.Single(m => m.Kind == "changes");
         Assert.Empty(await _engine.ApplyChangesAsync(_conv, _project, m.Id, null, true));
-        Assert.Empty(Directory.EnumerateFileSystemEntries(_project.Path));
+        Assert.Empty(Directory.EnumerateFiles(_project.Path, "*", SearchOption.AllDirectories)); // A stopped task can leave an empty folder behind.
         Assert.All(m.Changes!.Files, f => Assert.True(f.Undone));
     }
 

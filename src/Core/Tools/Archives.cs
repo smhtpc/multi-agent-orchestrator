@@ -59,7 +59,7 @@ public static class Archives
         {
             try { full = Path.GetFullPath(path, s.Project.Path); } catch (ArgumentException) { throw new McpException("This is not a path."); }
             if (full.StartsWith(@"\\", StringComparison.Ordinal)) throw new McpException("Copy the file to this PC first.");
-            if (!await TeamTools.PermitAsync(s, I18n.T("Proje dışındaki bir arşivi okuma"), full)) throw new McpException("The user does not want this file to be opened.");
+            if (!await s.Folders.AllowAsync(s, [full])) throw new McpException("The user does not want this file to be opened.");
         }
         return File.Exists(full) ? full : throw new McpException("There is no such file: " + path);
     }

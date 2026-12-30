@@ -1,16 +1,16 @@
 'use strict';
 // The changes tab: the project's GitHub repository, as in an editor, and what the agents changed in this chat.
-S.gitStamp = 0; S.unpicked = new Set(); S.commitText = '';
+S.gitStamp = 0; S.unpicked = new Set(); S.commitText = ''; S.log = null; S.logCount = 30; S.openCommits = new Map();
 const repoUrl = u => u?.replace(/^git@github\.com:/, 'https://github.com/').replace(/\.git$/, '');
 const gitOf = p => S.git?.project === p?.id ? S.git.state : null;
-const FILE = { A: ['add', L("yeni")], M: ['', L("değişti")], D: ['del', L("silindi")], C: ['warnt', L("çakışma")] };
-let gitFor = '', gitBusy = false;
+const FILE = { A: ['add', L("yeni")], M: ['warnt', L("değişti")], D: ['del', L("silindi")], C: ['del', L("çakışma")] };
+let gitFor = '', gitBusy = false, writing = false;
 
 async function drawChanges(p) {
   const want = [p.id, S.fileStamp, S.gitStamp].join('|');
   if (gitFor !== want) {
     gitFor = want;
-    if (S.git?.project !== p.id) { S.git = { project: p.id, state: null }; S.unpicked.clear(); S.commitText = ''; }
+    if (S.git?.project !== p.id) { S.git = { project: p.id, state: null }; S.unpicked.clear(); S.commitText = ''; S.log = null; S.logCount = 30; S.openCommits.clear(); }
     showChanges(p);
     await readGit(p, false);
     // The network answers later; the list of files must not wait for it.
@@ -22,8 +22,37 @@ async function drawChanges(p) {
 async function readGit(p, look) {
   try { const state = await api('GET', `/api/projects/${p.id}/git${look ? '?look=true' : ''}`); if (S.git.project === p.id && !gitBusy) S.git = { project: p.id, state }; }
   catch (x) { if (S.git.project === p.id && !gitBusy) S.git = { project: p.id, state: { failed: x.message } }; }
+  if (gitOf(p)?.commits) await readLog(p); else if (S.git.project === p.id) S.log = null;
   if (project()?.id === p.id) drawPanel();
 }
+async function readLog(p) {
+  try { const log = await api('GET', `/api/projects/${p.id}/git/log?count=${S.logCount}`); if (S.git.project === p.id) S.log = log; } catch { /* The list of files is worth showing without it. */ }
+}
+/** The history as VS Code draws it: a lane for each line of work, a dot for each commit. */
+function graphHtml(g) {
+  if (!S.log?.length) return '';
+  const W = 11, H = 24, x = i => 8 + i * W, tone = n => `var(--${['gemini', 'claude', 'codex', 'other'][n % 4]})`;
+  let lanes = [], used = 0;
+  const rows = S.log.map(c => {
+    let at = lanes.findIndex(l => l.hash === c.hash); const start = at < 0;
+    const before = lanes; if (start) { at = lanes.length; }
+    const mine = start ? used++ : before[at].tone, after = [], parts = [], [first, ...others] = c.parents;
+    const line = (a, b, y1, y2, t) => parts.push(`<path d="${a === b ? `M${x(a)} ${y1}V${y2}` : `M${x(a)} ${y1}C${x(a)} ${(y1 + y2) / 2} ${x(b)} ${(y1 + y2) / 2} ${x(b)} ${y2}`}" stroke="${tone(t)}"/>`);
+    before.forEach((l, i) => {
+      if (l.hash === c.hash) { line(i, at, 0, H / 2, l.tone); if (i === at && first) { line(at, after.length, H / 2, H, mine); after.push({ hash: first, tone: mine }); } }
+      else { line(i, after.length, 0, H, l.tone); after.push(l); }
+    });
+    if (start && first) { line(at, after.length, H / 2, H, mine); after.push({ hash: first, tone: mine }); }
+    for (const h of others) { let i = after.findIndex(l => l.hash === h); if (i < 0) { i = after.length; after.push({ hash: h, tone: used++ }); } line(at, i, H / 2, H, after[i].tone); }
+    lanes = after;
+    const width = x(Math.max(before.length, after.length, at + 1) - 1) + 8, head = c.refs.some(r => r.startsWith('HEAD'));
+    const refs = c.refs.map(r => r.replace(/^HEAD -> /, '')).filter(r => r !== 'HEAD').map(r => `<span class="ref ${r === 'refs/heads/' + g.branch ? 'on' : ''}" dir="ltr">${esc(r.replace(/^(tag: )?refs\/(heads|remotes|tags)\//, ''))}</span>`).join('');
+    const files = S.openCommits.get(c.hash), tip = `${c.subject}\n${c.author}, ${new Date(c.at).toLocaleString(uiLocale, { dateStyle: 'medium', timeStyle: 'short' })}\n${c.hash.slice(0, 7)}`;
+    return `<button class="gcommit" data-act="gCommitOpen" data-id="${c.hash}" aria-expanded="${!!files}" data-tip="${esc(tip)}"><svg style="width:${width}px;height:${H}px" aria-hidden="true">${parts.join('')}<circle cx="${x(at)}" cy="${H / 2}" r="${head ? 4 : 3.2}" fill="${head ? 'var(--bg)' : tone(mine)}" stroke="${tone(mine)}"/></svg><span class="clip ${head ? 'here' : ''}" dir="auto">${esc(c.subject)}</span>${refs ? `<span class="refs">${refs}</span>` : ''}<time>${ago(c.at)}</time></button>${files ? `<div class="gcfiles" style="padding-left:${x(after.length) + 6}px">${after.map((l, i) => `<i style="left:${x(i) - .8}px;background:${tone(l.tone)}"></i>`).join('')}${files.map((f, i) => fileRow(f, `data-act="gCommitDiff" data-id="${c.hash}" data-i="${i}"`)).join('') || `<p class="dim small">${L("Dosya değişikliği yok.")}</p>`}</div>` : ''}`;
+  }).join('');
+  return `<h2 class="agentsHead">${L("Geçmiş")}</h2><div class="graph" id="gGraph">${rows}${S.log.length >= S.logCount ? `<button class="textlink small" data-act="gMore">${L("Daha fazla göster")}</button>` : ''}</div>`;
+}
+const fileRow = (f, act, pick = '') => `<div class="gfile">${pick}<button class="clip" ${act} dir="ltr" data-tip="${esc(f.path)}">${esc(f.path.split('/').pop())} <span class="dim">${esc(f.path.split('/').slice(0, -1).join('/'))}</span></button><span class="kind ${FILE[f.kind]?.[0] || 'dim'}" data-tip="${FILE[f.kind]?.[1] ?? ''}">${f.kind === 'C' ? '!' : f.kind}</span></div>`;
 const chosenFiles = g => (g?.files ?? []).filter(f => !S.unpicked.has(f.path)).map(f => f.path);
 function repoHtml(p) {
   const g = gitOf(p), off = gitBusy ? 'disabled' : '';
@@ -36,17 +65,21 @@ function repoHtml(p) {
       <button class="icon" data-act="gMenu" aria-haspopup="menu" aria-label="${L("Depo menüsü")}">${ic('dots')}</button></div>
     ${g.url ? `<div class="small dim clip" dir="ltr">${esc(repoUrl(g.url).replace('https://', ''))}</div>` : ''}
     ${g.error ? `<p class="small warnt">${esc(g.error)}</p>` : ''}${g.merging ? `<p class="small warnt">${L("Yarım kalmış bir birleştirme var. Ajanlardan bitirmelerini isteyebilirsiniz.")}</p>` : ''}
-    ${files.length ? `<textarea dir="auto" id="commitText" class="box" rows="2" maxlength="4000" placeholder="${L("Ne değişti? (commit mesajı)")}" aria-label="${L("Commit mesajı")}"></textarea>
+    ${files.length ? `<div class="commitHead"><span class="small dim">${L("Commit mesajı")}</span><button class="quiet" data-act="gWrite" data-tip="${L("Seçili değişiklikleri okuyup mesajı yazar. Küçük bir model kullanır.")}" ${off || !n || writing ? 'disabled' : ''}>${writing ? '<span class="spin"></span>' : ic('gemini')}${writing ? L("Yazıyor") : L("Commit mesajı üret")}</button></div>
+      <textarea dir="auto" id="commitText" class="box" rows="4" maxlength="4000" placeholder="${L("Ne değişti? (commit mesajı)")}" aria-label="${L("Commit mesajı")}"></textarea>
       <div class="acts" style="margin-top:8px"><button class="btn main" data-act="gCommit" ${off || !n ? 'disabled' : ''}>${L("Commit et")} (${n})</button>${g.url ? `<button class="btn" data-act="gCommitPush" ${off || !n ? 'disabled' : ''}>${L("Commit et ve gönder")}</button>` : ''}</div>
       <div class="fhead"><label class="pickAll"><input type="checkbox" data-pickall ${n === files.length ? 'checked' : ''}> <h2>${L("Commit edilmemiş")} · ${files.length + (g.hidden || 0)}</h2></label></div>
-      ${files.map((f, i) => `<div class="gfile"><input type="checkbox" data-pick="${i}" ${S.unpicked.has(f.path) ? '' : 'checked'} aria-label="${esc(f.path)}"><button class="clip" data-act="gDiff" data-i="${i}" dir="ltr" data-tip="${esc(f.path)}">${esc(f.path.split('/').pop())} <span class="dim">${esc(f.path.split('/').slice(0, -1).join('/'))}</span></button><span class="small ${FILE[f.kind]?.[0] || 'dim'}">${FILE[f.kind]?.[1] ?? ''}</span></div>`).join('')}${g.hidden ? `<p class="dim small">${esc(L("{0} dosya daha var.", g.hidden))}</p>` : ''}`
-      : `<p class="dim small">${g.ahead ? esc(L("Gönderilmeyi bekleyen {0} commit var.", g.ahead)) : L("Commit edilmemiş değişiklik yok.")}</p>`}`;
+      <div class="gfiles" id="gFiles">${files.map((f, i) => fileRow(f, `data-act="gDiff" data-i="${i}"`, `<input type="checkbox" data-pick="${i}" ${S.unpicked.has(f.path) ? '' : 'checked'} aria-label="${esc(f.path)}">`)).join('')}</div>${g.hidden ? `<p class="dim small">${esc(L("{0} dosya daha var.", g.hidden))}</p>` : ''}`
+      : `<p class="dim small">${g.ahead ? esc(L("Gönderilmeyi bekleyen {0} commit var.", g.ahead)) : L("Commit edilmemiş değişiklik yok.")}</p>`}${graphHtml(g)}`;
 }
 function showChanges(p) {
   const sets = (S.conv?.projectId === p.id ? S.conv.messages : []).filter(m => m.changes).reverse();
   const html = `<section id="repo">${repoHtml(p)}</section><h2 class="agentsHead">${L("Bu sohbette ajanların değiştirdikleri")}</h2>${sets.map(m => `<div class="small dim">${new Date(m.at).toLocaleString(uiLocale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>${changesHtml(m)}`).join('') || `<p class="dim small">${L("Henüz yok. Bir çalışma bitince değişen dosyalar burada görünür ve geri alınabilir.")}</p>`}`;
+  const scrolled = ['gFiles', 'gGraph'].map(id => [id, $(id)?.scrollTop ?? 0]);
   const old = $('commitText'), at = old === document.activeElement ? old?.selectionStart : null;
-  if (put('changes', html) && $('commitText')) { $('commitText').value = S.commitText; if (at != null) { $('commitText').focus(); $('commitText').setSelectionRange(at, at); } }
+  const drawn = put('changes', html);
+  if (drawn) for (const [id, top] of scrolled) if ($(id)) $(id).scrollTop = top;
+  if (drawn && $('commitText')) { $('commitText').value = S.commitText; if (at != null) { $('commitText').focus(); $('commitText').setSelectionRange(at, at); } }
 }
 
 /** Runs one step on the repository and asks for what git misses. */
@@ -90,6 +123,15 @@ async function repoAct(act, b) {
     { icon: 'pen', label: L("Depoyu değiştir"), act: connectDialog },
     { icon: 'trash', label: L("Bağlantıyı kes"), danger: true, act: () => confirmDialog(L("Bağlantı kesilsin mi?"), L("Dosyalar ve commit'ler burada kalır, GitHub'daki depo da değişmez."), L("Bağlantıyı kes"), () => git('disconnect')) }] : [])], 'end');
   if (act === 'gDiff') { const f = g.files[b.dataset.i], { diff } = await api('GET', `/api/projects/${p.id}/git/diff?path=${encodeURIComponent(f.path)}`); showDiff(f.path, diff, /^Binary files /m.test(diff)); }
+  if (act === 'gCommitDiff') { const f = S.openCommits.get(b.dataset.id)[b.dataset.i], { diff } = await api('GET', `/api/projects/${p.id}/git/diff?path=${encodeURIComponent(f.path)}&commit=${b.dataset.id}`); showDiff(f.path, diff, /^Binary files /m.test(diff)); }
+  if (act === 'gCommitOpen') { const h = b.dataset.id; if (!S.openCommits.delete(h)) S.openCommits.set(h, await api('GET', `/api/projects/${p.id}/git/commit?hash=${h}`)); showChanges(p); }
+  if (act === 'gMore') { S.logCount += 50; await readLog(p); showChanges(p); }
+  if (act === 'gWrite') {
+    if (writing) return;
+    writing = true; showChanges(p);
+    try { const { message } = await api('POST', `/api/projects/${p.id}/git/message`, { files: chosenFiles(g), secrets: false, create: false }); if (S.git.project === p.id) S.commitText = message; }
+    finally { writing = false; shownPanel.changes = null; if (project()?.id === p.id && S.tab === 'changes') showChanges(project()); }
+  }
   if (act === 'gCommit' || act === 'gCommitPush') {
     const done = async () => { S.commitText = ''; if ($('commitText')) $('commitText').value = ''; if (act === 'gCommitPush') { await git('sync'); toast(L("Commit edildi ve gönderildi.")); } else toast(L("Commit edildi.")); };
     if (!S.commitText.trim()) { $('commitText').focus(); return toast(L("Ne değiştiğini kısaca yazın.")); }

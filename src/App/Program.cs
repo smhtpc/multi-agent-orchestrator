@@ -114,7 +114,7 @@ static class Program
             var cookie = "mao" + ctx.Connection.LocalPort;
             if ("http://" + host != origin) { ctx.Response.StatusCode = 403; return; }
             // The agents' tools. They need the key of a running agent instead of the window's cookie.
-            if (ctx.Request.Path == "/mcp") { await ToolsAsync(ctx, tools, origin); return; }
+            if (ctx.Request.Path == "/mcp" || ctx.Request.Path == "/mcp/before") { await ToolsAsync(ctx, tools, origin); return; }
             if (ctx.Request.Path.StartsWithSegments("/view", out var rest)) { await ViewAsync(ctx, rest, viewKeys, origin); return; }
             if (ctx.Request.Path == "/open" && ctx.Request.Query["k"].ToString() is { Length: > 0 } k)
             {
@@ -370,7 +370,15 @@ static class Program
         // ---- the project's own repository ----
         var repo = new Repo { AnyPlace = demo };
         app.MapGet("/api/projects/{id}/git", async (string id, bool? look) => Results.Text(Json.Write(await repo.StateAsync(Proj(id).Path, look == true)), "application/json"));
-        app.MapGet("/api/projects/{id}/git/diff", async (string id, string path) => Results.Text(Json.Write(new { diff = await repo.DiffAsync(Proj(id).Path, path) }), "application/json"));
+        app.MapGet("/api/projects/{id}/git/diff", async (string id, string path, string? commit) => Results.Text(Json.Write(new { diff = commit is null ? await repo.DiffAsync(Proj(id).Path, path) : await repo.DiffAsync(Proj(id).Path, path, commit) }), "application/json"));
+        app.MapGet("/api/projects/{id}/git/log", async (string id, int? count) => Results.Text(Json.Write(await repo.LogAsync(Proj(id).Path, count ?? 30)), "application/json"));
+        app.MapGet("/api/projects/{id}/git/commit", async (string id, string hash) => Results.Text(Json.Write(await repo.FilesAsync(Proj(id).Path, hash)), "application/json"));
+        app.MapPost("/api/projects/{id}/git/message", async (string id, Git b, CancellationToken ct) =>
+        {
+            var p = Proj(id);
+            var (changes, recent) = await repo.DescribeAsync(p.Path, b.Files ?? []);
+            return Results.Text(Json.Write(new { message = await engine.CommitMessageAsync(p, changes, recent, ct) }), "application/json");
+        });
         app.MapPost("/api/projects/{id}/git/{what}", async (string id, string what, Git b) =>
         {
             var path = Proj(id).Path;
@@ -581,6 +589,20 @@ static class Program
         catch (System.Text.Json.JsonException) { ctx.Response.StatusCode = 400; return; }
         try
         {
+            if (ctx.Request.Path == "/mcp/before")
+            {
+                // The answer may take the user hours. Blanks before the JSON keep the connection open.
+                ctx.Response.ContentType = "application/json";
+                var decision = TeamTools.BeforeToolAsync(session, m);
+                while (await Task.WhenAny(decision, Task.Delay(TimeSpan.FromSeconds(10), ctx.RequestAborted)) != decision)
+                {
+                    ctx.RequestAborted.ThrowIfCancellationRequested();
+                    await ctx.Response.WriteAsync(" ", ctx.RequestAborted);
+                    await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+                }
+                await ctx.Response.WriteAsync((await decision).ToJsonString(), ctx.RequestAborted);
+                return;
+            }
             if (m.Str("method") != "tools/call")
             {
                 if (await tools.HandleAsync(session, m, ctx.RequestAborted) is not { } answer) { ctx.Response.StatusCode = 202; return; }

@@ -135,10 +135,10 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         // Helpers of its own are for tasks only: a discussion or a review that calls them would spend quota without making anything faster.
         var args = new List<string> { "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config",
             "--disallowedTools", r.Helpers ? "AskUserQuestion" : "Agent,Task,AskUserQuestion", "--json-schema", r.Schema };
-        // What the CLI would ask in its own window goes to the user through the app's tool server.
-        args.AddRange(r.Tools is null || r.Permit is null ? ["--permission-prompts", "none"] : ["--permission-prompts", "host", "--permission-prompt-tool", "mcp__team__permission"]);
-        args.AddRange(["--allowedTools", "WebSearch,WebFetch" + (r.Tools is null ? "" : ",mcp__team")]);
-        if (r.Access == Access.ReadOnly) args.AddRange(["--tools", "Read,Glob,Grep,WebSearch,WebFetch,Skill", "--permission-mode", r.Tools is null || r.Permit is null ? "dontAsk" : "manual"]);
+        // Nothing stops for a question here: what the CLI's own safety check refuses stays undone, and the agent reports it.
+        // The app itself asks about folders outside the project, through the hook below.
+        args.AddRange(["--permission-prompts", "none", "--allowedTools", "WebSearch,WebFetch,Skill" + (r.Tools is null ? "" : ",mcp__team")]);
+        if (r.Access == Access.ReadOnly) args.AddRange(["--tools", "Read,Glob,Grep,WebSearch,WebFetch,Skill", "--permission-mode", "dontAsk"]);
         else args.AddRange(["--permission-mode", r.Settings.Permission == "auto" ? "auto" : "acceptEdits"]);
         if (!string.IsNullOrWhiteSpace(r.Model)) args.AddRange(["--model", r.Model]);
         if (r.Effort != null) args.AddRange(["--effort", r.Effort]);
@@ -151,6 +151,8 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         {
             var server = new { type = "http", url = tools.Url, headers = new { Authorization = "Bearer " + tools.Token } };
             args.AddRange(["--mcp-config", Json.Write(new { mcpServers = new { team = server } })]);
+            var hook = new { type = "http", url = tools.Url + "/before", headers = new { Authorization = "Bearer " + tools.Token }, timeout = 86400 };
+            args.AddRange(["--settings", Json.Write(new { hooks = new { PreToolUse = new[] { new { matcher = "Read|Glob|Grep|LSP|Edit|Write|MultiEdit|NotebookEdit|Bash|PowerShell", hooks = new[] { hook } } } } })]);
             // A tool may wait for the user's answer. Long waits must not move to the background, where the agent would go on without it.
             (env["MCP_TOOL_TIMEOUT"], env["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"], env["CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS"]) = ("86400000", "86400000", "0");
         }

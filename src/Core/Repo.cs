@@ -8,6 +8,8 @@ public record RepoFile(string Path, string Kind);
 public record RepoState(bool Git, string? Url = null, string? Branch = null, bool Tracked = false, int Ahead = 0, int Behind = 0, bool Commits = false, bool Merging = false,
     List<RepoFile>? Files = null, List<string>? Branches = null, string? Error = null, int Hidden = 0);
 
+public record RepoCommit(string Hash, List<string> Parents, string Author, DateTimeOffset At, List<string> Refs, string Subject);
+
 /// <summary>The git repository of a project folder, for the user's own commits. It uses the git and the GitHub sign-in of this PC.</summary>
 public partial class Repo
 {
@@ -57,6 +59,54 @@ public partial class Repo
         if (!tracked && commits && branch != null && int.TryParse(await TryAsync(path, "rev-list", "--count", "HEAD", "--not", "--remotes=origin"), out var n)) ahead = n;
         return new(true, await UrlAsync(path), branch, tracked, ahead, behind, commits, await TryAsync(path, "rev-parse", "-q", "--verify", "MERGE_HEAD") != null,
             [.. files.OrderBy(f => f.Kind != "C").ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Take(Shown)], names, Hidden: Math.Max(0, files.Count - Shown));
+    }
+
+    /// <summary>The latest commits of the current branch, of its counterpart on GitHub and of the main branch there, newest first.</summary>
+    public async Task<List<RepoCommit>> LogAsync(string path, int count)
+    {
+        await RequireGitAsync();
+        if (!await InsideAsync(path)) return [];
+        var from = new List<string>();
+        foreach (var r in new[] { "HEAD", "@{upstream}", "refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master" })
+            if (await TryAsync(path, "rev-parse", "-q", "--verify", r + "^{commit}") is { Length: > 0 } hash) from.Add(hash);
+        if (from.Count == 0) return [];
+        var text = await GitAsync(path, ["--no-optional-locks", "log", "--topo-order", "--decorate=full", "--decorate-refs-exclude=refs/heads/orchestrator/*", "--decorate-refs-exclude=refs/remotes/origin/HEAD", "-n", Math.Clamp(count, 1, 1000).ToString(),
+            "--format=%H%x1f%P%x1f%an%x1f%aI%x1f%D%x1f%s%x1e", .. from.Distinct(), "--"]);
+        return [.. text.Split('\x1e', StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim('\r', '\n').Split('\x1f')).Where(f => f.Length == 6).Select(f =>
+            new RepoCommit(f[0], [.. f[1].Split(' ', StringSplitOptions.RemoveEmptyEntries)], f[2], DateTimeOffset.Parse(f[3], System.Globalization.CultureInfo.InvariantCulture), [.. f[4].Split(", ", StringSplitOptions.RemoveEmptyEntries)], f[5]))];
+    }
+
+    static string Commit(string hash) => Hash().IsMatch(hash) ? hash : throw new UserError("?");
+
+    /// <summary>The files of a commit. A merge is compared with the branch it was made on.</summary>
+    public async Task<List<RepoFile>> FilesAsync(string path, string hash)
+    {
+        var parts = (await GitAsync(path, ["--no-optional-locks", "show", "--format=", "--name-status", "--no-renames", "--first-parent", "-m", "-z", Commit(hash), "--"])).Split('\0');
+        var files = new List<RepoFile>();
+        for (var i = 0; i + 1 < parts.Length && files.Count < Shown; i += 2) files.Add(new(parts[i + 1], parts[i].Trim() is "A" or "D" ? parts[i].Trim() : "M"));
+        return files;
+    }
+
+    /// <summary>What a commit changed in a file.</summary>
+    public Task<string> DiffAsync(string path, string file, string hash) =>
+        GitAsync(path, ["--no-optional-locks", "show", "--format=", "--no-ext-diff", "--no-color", "--no-renames", "--first-parent", "-m", Commit(hash), "--", Exact(file)]);
+
+    /// <summary>The picked changes and the latest commit subjects, as text for a model that writes the commit message. Files that may hold keys are only named.</summary>
+    public async Task<(string Changes, string Recent)> DescribeAsync(string path, List<string> files)
+    {
+        await RequireGitAsync();
+        var state = await ReadAsync(path);
+        var picked = (state.Files ?? []).Where(f => files.Contains(f.Path)).ToList();
+        if (picked.Count == 0) throw new UserError(I18n.T("Commit'e girecek en az bir dosya seçin."));
+        var text = new System.Text.StringBuilder(string.Join('\n', picked.Select(f => $"{f.Kind} {f.Path}")) + "\n");
+        foreach (var f in picked)
+        {
+            if (text.Length > 40000) { text.Append("\n(The rest is left out.)"); break; }
+            if (Sync.Secret().IsMatch(f.Path)) continue;
+            var diff = await DiffAsync(path, f.Path);
+            text.Append('\n').Append(diff.Length > 6000 ? diff[..6000] + "\n(cut)\n" : diff);
+        }
+        return (text.ToString(), state.Commits ? await TryAsync(path, "log", "-n", "12", "--no-merges", "--format=%s") ?? "" : "");
     }
 
     /// <summary>What changed in a file since the last commit.</summary>
@@ -240,6 +290,7 @@ public partial class Repo
     [GeneratedRegex(@"^(?:https://github\.com/|git@github\.com:)?([\w-]+)/([\w.-]+?)(?:\.git)?$", RegexOptions.IgnoreCase)] private static partial Regex Short();
     [GeneratedRegex(@"^ref: refs/heads/(\S+)\s+HEAD", RegexOptions.Multiline)] private static partial Regex MainBranch();
     [GeneratedRegex(@"(https?://)[^/@\s]+@")] private static partial Regex Login();
+    [GeneratedRegex("^[0-9a-f]{40,64}$")] private static partial Regex Hash();
     [GeneratedRegex("rejected|fetch first|non-fast-forward", RegexOptions.IgnoreCase)] private static partial Regex Rejected();
     [GeneratedRegex("would be overwritten", RegexOptions.IgnoreCase)] private static partial Regex Overwrite();
 }

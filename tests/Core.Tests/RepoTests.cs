@@ -29,6 +29,39 @@ public class RepoTests : IDisposable
     async Task Save(string dir, string message, params string[] files) => await _repo.CommitAsync(dir, message, [.. files], "Test", "t@example.com", false);
 
     [Fact]
+    public async Task The_history_and_the_text_for_a_commit_message_are_read()
+    {
+        var a = Folder("a", ("bir.txt", "1\n"));
+        Assert.Empty(await _repo.LogAsync(a, 10));
+        await _repo.ConnectAsync(a, _hub);
+        Assert.Empty(await _repo.LogAsync(a, 10));
+        await Save(a, "İlk", "bir.txt");
+        await _repo.PushAsync(a);
+        await _repo.SwitchAsync(a, "yan", true);
+        File.WriteAllText(Path.Combine(a, "çok güzel.txt"), "2\n");
+        await Save(a, "Yan iş", "çok güzel.txt");
+        await _repo.SwitchAsync(a, "main", false);
+        File.WriteAllText(Path.Combine(a, "bir.txt"), "3\n");
+        await Save(a, "Ana iş", "bir.txt");
+        Git(a, "merge", "-q", "--no-edit", "yan");
+        var log = await _repo.LogAsync(a, 10);
+        Assert.Equal(4, log.Count);
+        Assert.Equal([log.Single(c => c.Subject == "Ana iş").Hash, log.Single(c => c.Subject == "Yan iş").Hash], log[0].Parents);
+        Assert.Contains("HEAD -> refs/heads/main", log[0].Refs);
+        Assert.Contains("refs/remotes/origin/main", log[^1].Refs);
+        Assert.Equal([new("çok güzel.txt", "A")], await _repo.FilesAsync(a, log[0].Hash)); // What the merge brought in.
+        Assert.Contains("+3", await _repo.DiffAsync(a, "bir.txt", log.Single(c => c.Subject == "Ana iş").Hash));
+        Assert.Equal(2, (await _repo.LogAsync(a, 2)).Count);
+        await Assert.ThrowsAsync<UserError>(() => _repo.FilesAsync(a, "--output=x"));
+
+        File.WriteAllText(Path.Combine(a, "bir.txt"), "4\n"); File.WriteAllText(Path.Combine(a, ".env"), "KEY=gizli"); File.WriteAllText(Path.Combine(a, "seçilmedi.txt"), "yok\n");
+        var (changes, recent) = await _repo.DescribeAsync(a, ["bir.txt", ".env"]);
+        Assert.Contains("+4", changes); Assert.Contains(".env", changes); Assert.DoesNotContain("gizli", changes); Assert.DoesNotContain("seçilmedi", changes);
+        Assert.Contains("Ana iş", recent);
+        await Assert.ThrowsAsync<UserError>(() => _repo.DescribeAsync(a, []));
+    }
+
+    [Fact]
     public async Task A_folder_is_connected_committed_and_sent()
     {
         var a = Folder("a", ("bir.txt", "1\n"), ("alt/çok güzel.txt", "2\n"), (".env", "KEY=1"));

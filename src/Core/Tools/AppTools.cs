@@ -131,7 +131,7 @@ sealed class AppTools(IDesktop desktop)
         if (onlyEnter) choices.Insert(1, new("run", I18n.T("Bu iş boyunca sorma")));
         var answer = await s.Ask(I18n.T("{0} programında {1} kullanılacak ({2}).", AppName(w.Program), what, why), choices);
         if (answer == "run") s.Allowed.TryAdd(free, 0);
-        else if (answer != "yes") throw new McpException("The user refused this step. Do not try to reach the same result another way; report what is left to do.");
+        else if (answer != "yes") throw new McpException("The user refused this step, or did not answer in time. Do not try to reach the same result another way; report what is left to do.");
     }
 
     public async Task<JsonObject> CallAsync(ToolSession s, string name, JsonElement a, CancellationToken ct)
@@ -233,13 +233,9 @@ sealed class AppTools(IDesktop desktop)
         var line = string.Join(' ', args.Prepend(path).Select(x => x.Contains(' ') ? $"\"{x}\"" : x));
         var runner = Runners.Contains(AppName(path));
         var key = runner ? "run:" + line : Key(path);
-        if (!s.Allowed.ContainsKey(key))
-        {
-            var answer = await s.Ask(I18n.T("**{0}** programını ekranınızda açıp kullanmak istiyor. Program sizin kullanıcınızla, korumalı alanın dışında çalışır. Ajan yalnızca bu programın pencerelerini görür; saydam bir pencerede arkasındaki kısım da görünür. Fareniz gerekirse önce durmanızı bekler, siz oynatınca bırakır.\n\n```\n{1}\n```", Path.GetFileName(path).Replace("*", ""), TeamTools.Fenced(line, 1500)),
-                [new("yes", I18n.T("Bu iş boyunca izin ver")), new("no", I18n.T("Reddet"))]);
-            if (answer != "yes") throw new McpException("The user does not want this program to be used. Do not try to open it another way; report what could not be checked.");
-            s.Allowed.TryAdd(key, 0);
-        }
+        // The user turns the use of programs on or off in the settings; a file outside the project is still asked for.
+        if (!await s.Folders.AllowAsync(s, [], string.Join(' ', args.Select(x => $"\"{x}\"")))) throw new McpException("The user did not allow this folder outside the project. Report what could not be checked.");
+        s.Allowed.TryAdd(key, 0);
         s.Log("tool", I18n.T("Program açtı:") + " " + ActivityFeed.Trim(line, 200));
         var (pid, started, exit, moved) = await desktop.StartAsync(path, args, s.Project.Path, ct);
         s.Allowed.TryAdd(Key(pid, started), 0);

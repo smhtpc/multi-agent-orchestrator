@@ -5,6 +5,9 @@ using System.Text.Json.Nodes;
 
 namespace Orchestrator.Core.Tools;
 
+/// <summary>A step that a CLI wants to take outside its own limits.</summary>
+public record StepRequest(string? Command, IReadOnlyList<string?> Paths, string? Cwd, string? Why);
+
 /// <summary>Where a CLI finds the tools of one agent.</summary>
 public record ToolAccess(string Url, string Token);
 
@@ -15,6 +18,12 @@ public sealed class ToolSession
     /// <summary>Shows a text with buttons in the chat and returns the id of the one pressed.</summary>
     public required Func<string, IReadOnlyList<Choice>, Task<string>> Ask { get; init; }
     public required Action<string, string> Log { get; init; }
+    /// <summary>Like Ask, for a question that waits as long as the user needs. Ask gives up after a while and answers "no".</summary>
+    public Func<string, IReadOnlyList<Choice>, Task<string>>? AskLong { get; init; }
+    /// <summary>Notes a step that was left out, for the report at the end.</summary>
+    public Action<string>? Skipped { get; init; }
+    /// <summary>The places outside the project that may be used. Shared by the agents of a run.</summary>
+    public required Folders Folders { get; init; }
     /// <summary>Connections and new servers the user allowed for the whole run. Shared by its agents.</summary>
     public required ConcurrentDictionary<string, byte> Allowed { get; init; }
     public required Action<ProjectView> Pin { get; init; }
@@ -24,12 +33,10 @@ public sealed class ToolSession
     public bool Desktop { get; init; } = true;
     /// <summary>True while agents discuss, plan or answer: they look but change nothing.</summary>
     public bool ReadOnly { get; init; }
-    /// <summary>True for work that started by itself. Nobody is there to allow a step, so it is refused.</summary>
+    /// <summary>True for work that started by itself. Nobody is there to allow a folder outside the project, so it is refused.</summary>
     public bool Unattended { get; init; }
     /// <summary>The files the user added to the chat.</summary>
     public string? Files { get; init; }
-    /// <summary>Claude Code asks through a tool; Codex has its own way.</summary>
-    public bool AsksByTool { get; init; }
     public CancellationToken Ct { get; init; }
 
     internal readonly SemaphoreSlim Turn = new(1);
@@ -81,6 +88,9 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
         ("view_pin", "Shows a file of the project, such as a dashboard, a checklist or a report you made, in the user's side panel. HTML must be a single self-contained file, because it is shown without network access. Also: md, txt, csv, png, jpg, svg, webp.",
             Schema($""" "path":{Text},"title":{Text} """, "path", "title"), true),
     ];
+    static readonly (string Name, string Description, string Schema) FolderAsk =
+        ("folder_ask", "Asks the user whether you may use a folder outside the project that the user did not name. Call it before you look into such a folder in any way, and go on only when the answer is yes.",
+            Schema($""" "path":{Text},"why":{Text} """, "path", "why"));
     const string Text = """{"type":"string"}""", Texts = """{"type":"array","items":{"type":"string"}}""", Element = """{"type":"integer","description":"Number from the last reading"}""";
 
     static JsonObject Content(string text, bool error = false) =>
@@ -124,7 +134,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
             ["name"] = name, ["description"] = text, ["inputSchema"] = schema,
             ["annotations"] = new JsonObject { ["readOnlyHint"] = true, ["destructiveHint"] = false, ["openWorldHint"] = false },
         };
-        JsonObject[] ask = s.AsksByTool ? [Tool("permission", "Used by the app itself to ask the user. Do not call it.", JsonNode.Parse("""{"type":"object","properties":{"tool_name":{"type":"string"},"input":{"type":"object"},"tool_use_id":{"type":"string"}},"required":["tool_name","input"]}""")!)] : [];
+        JsonObject[] ask = [Tool(FolderAsk.Name, FolderAsk.Description, JsonNode.Parse(FolderAsk.Schema)!)];
         if (s.ReadOnly)
             return [.. ask, .. Archives.All.Where(t => !t.Writes).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
                 .. offered.Where(o => o.Tool.ReadOnly).Select(o => Tool(o.Name, $"[{o.Connection.Name}] {o.Tool.Description}", JsonNode.Parse(o.Tool.Schema.GetRawText())!))];
@@ -137,33 +147,26 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
     static int ElementId(JsonElement a) => a.Num("element") is { } n ? (int)n : throw new McpException("\"element\" is missing.");
     static Choice[] YesNo => [new("yes", I18n.T("İzin ver")), new("no", I18n.T("Reddet"))];
 
-    /// <summary>Asks the user about a step that a CLI does not allow by itself.</summary>
-    public static async Task<bool> PermitAsync(ToolSession s, string kind, string detail)
-    {
-        if (s.Unattended) return false;
-        if (s.Allowed.ContainsKey("permit:" + kind)) return true;
-        var answer = await s.Ask(I18n.T("İzninizi istiyor: **{0}**\n\n```\n{1}\n```\n\nBu iş boyunca sorma derseniz bu türdeki adımlar iş bitene kadar sorulmadan yapılır.", kind.Replace("*", ""), Fenced(detail, 1500)),
-            [new("yes", I18n.T("İzin ver")), new("run", I18n.T("Bu iş boyunca sorma")), new("no", I18n.T("Reddet"))]);
-        if (answer == "run") s.Allowed.TryAdd("permit:" + kind, 0);
-        return answer is "yes" or "run";
-    }
+    /// <summary>Decides on a step that a CLI does not allow by itself, such as one that needs the network. Work in the project needs no question; a folder outside does.</summary>
+    public static Task<bool> PermitAsync(ToolSession s, StepRequest step) => s.ReadOnly ? Task.FromResult(false) : s.Folders.AllowAsync(s, step.Paths, step.Command, step.Cwd, step.Why);
 
-    static async Task<JsonObject> PermissionAsync(ToolSession s, JsonElement a)
+    /// <summary>Answers Claude Code's question before each of its file tools and commands. An empty answer leaves the step to the CLI's own checks.</summary>
+    public static async Task<JsonObject> BeforeToolAsync(ToolSession s, JsonElement p)
     {
-        var tool = Arg(a, "tool_name");
-        var input = a.Obj("input") ?? default;
-        var raw = input.ValueKind == JsonValueKind.Object ? input.GetRawText() : "{}";
-        // While they discuss, agents have only tools that read. This stays true if a CLI ever offers more.
-        var ok = (!s.ReadOnly || tool is "Read" or "Glob" or "Grep" or "WebFetch" or "WebSearch" or "Skill")
-            && await PermitAsync(s, tool is "Bash" or "PowerShell" ? I18n.T("Komut") : tool, input.Str("command") ?? input.Str("file_path") ?? input.Str("url") ?? raw);
-        // A large input may not fit into the reply; without it the CLI keeps the original.
-        return Content(!ok ? Json.Write(new { behavior = "deny", message = "The user did not allow this step. Do not try to reach the same result another way; go on without it or report what is left to do." })
-            : raw.Length < 30_000 ? $$"""{"behavior":"allow","updatedInput":{{raw}}}""" : """{"behavior":"allow"}""");
+        static JsonObject Decide(string what, string why) => new() { ["hookSpecificOutput"] = new JsonObject { ["hookEventName"] = "PreToolUse", ["permissionDecision"] = what, ["permissionDecisionReason"] = why } };
+        var (tool, input, cwd) = (p.Str("tool_name") ?? "", p.Obj("tool_input") ?? default, p.Str("cwd"));
+        var shell = tool is "Bash" or "PowerShell";
+        string?[] paths = shell ? [] : [input.Str("file_path") ?? input.Str("notebook_path") ?? input.Str("path"), tool == "Glob" && Path.IsPathRooted(input.Str("pattern") ?? "") ? input.Str("pattern") : null];
+        if (s.Folders.Outside(paths, shell ? input.Str("command") : null, cwd, s.Files).Count == 0 && !paths.Any(x => x != null && ProjectFiles.Resolve(s.Project.Path, x) is null)) return [];
+        if (!await s.Folders.AllowAsync(s, paths, shell ? input.Str("command") : null, cwd)) return Decide("deny", "The user did not allow this folder outside the project. Do not try to reach it another way; go on without it and report what is missing.");
+        // A command still goes through the CLI's own safety check.
+        return shell ? [] : Decide("allow", "Allowed by the user.");
     }
 
     async Task<JsonObject> CallAsync(ToolSession s, string name, JsonElement a, CancellationToken ct)
     {
-        if (name == "permission" && s.AsksByTool) return await PermissionAsync(s, a);
+        if (name == FolderAsk.Name)
+            return Content(await s.Folders.AllowAsync(s, [Arg(a, "path")], why: a.Str("why")) ? "You may use this folder." : "The user did not allow this folder. Go on without it and say in your result what is missing.");
         if (Archives.All.FirstOrDefault(t => t.Name == name) is { Name: not null } archive)
         {
             if (s.ReadOnly && archive.Writes) throw new McpException("Nothing can be changed now.");
@@ -217,7 +220,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
             var answer = await s.Ask(I18n.T("**{0}** bağlantısında **{1}** çalıştırılacak.\n\n```\n{2}\n```", o.Connection.Name, o.Tool.Name, Fenced(shown, 1500)),
                 [new("yes", I18n.T("İzin ver")), new("run", I18n.T("Bu iş boyunca sorma")), new("no", I18n.T("Reddet"))]);
             if (answer == "run") s.Allowed.TryAdd(o.Connection.Id, 0);
-            else if (answer != "yes") throw new McpException("The user refused this step. Do not try to reach the same result another way; report what is left to do.");
+            else if (answer != "yes") throw new McpException("The user refused this step, or did not answer in time. Do not try to reach the same result another way; report what is left to do.");
         }
         var r = await connections.CallAsync(o, args, ct);
         s.Log("output", r.Obj("content") is { ValueKind: JsonValueKind.Array } c ? string.Join('\n', c.EnumerateArray().Select(x => x.Str("text") ?? $"[{x.Str("type")}]")) : r.ToString());

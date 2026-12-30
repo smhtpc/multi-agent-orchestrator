@@ -42,8 +42,8 @@ public record AgentRequest(Account Account, string Cwd, string Prompt, string Sc
     public Tools.ToolAccess? Tools { get; init; }
     /// <summary>The agent may call helpers of its own. They work under the same account and rules.</summary>
     public bool Helpers { get; init; }
-    /// <summary>Asks the user whether a step that the CLI does not allow by itself may run: the kind of step, and what exactly. Null when nobody can be asked.</summary>
-    public Func<string, string, CancellationToken, Task<bool>>? Permit { get; init; }
+    /// <summary>Decides whether a step that the CLI does not allow by itself may run. Null when the agent only looks.</summary>
+    public Func<Tools.StepRequest, Task<bool>>? Permit { get; init; }
 }
 
 public record AgentResult(Failure Failure, string Text, System.Text.Json.JsonElement? Data = null, string? SessionId = null)

@@ -41,12 +41,12 @@ function statusLine(c) {
 const whoRuns = t => { const provider = t.provider ?? t.expectedProvider; return provider ? [pname(provider), modelInfo({ provider, model: modelOf(t), effort: S.agents.get(t.agentId)?.effort ?? effortOf(t) })].filter(Boolean).join(' · ') : ''; };
 function teamHtml() {
   const pl = plan()?.plan, run = S.conversations.find(c => c.id === S.conv.id)?.run, agents = [...S.agents.values()].filter(a => a.runId === run);
-  const row = (icon, title, text, id, info, sub) => `<button class="agent ${sub ? 'sub' : ''}" ${info ? `data-side="right" data-tip="${esc(info)}"` : ''} ${id ? `data-act="log" data-agent="${esc(id)}" data-name="${esc(title)}"` : 'disabled'}>${icon}<span>${esc(title)}</span>${text ? `<span class="meta">${esc(text)}</span>` : ''}</button>`;
+  const row = (icon, title, text, id, sub, who) => `<button class="agent ${sub ? 'sub' : ''}" ${id ? `data-act="log" data-agent="${esc(id)}" data-name="${esc(title)}"` : 'disabled'}>${icon}<span>${esc(title)}</span>${who ? `<span class="meta">${esc(who)}</span>` : ''}${text ? `<span class="meta">${esc(text)}</span>` : ''}</button>`;
   const spin = p => `<span class="s" data-p="${esc(p)}"><span class="spin"></span></span>`, say = a => WORKING.includes(a.state) ? a.text || a.verb : a.text || { done: L("Bitirdi"), error: L("Hata") }[a.state];
-  const info = a => [a.person + ', ' + a.rank, pname(a.provider), modelInfo(a)].filter(Boolean).join(' · ');
-  const helpers = id => agents.filter(a => a.parent === id).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : stateIcon('done'), `${a.person} · ${a.rank}`, [a.name, WORKING.includes(a.state) ? a.text || a.verb : ''].filter(Boolean).join(' · '), a.agentId, info(a), true) + helpers(a.agentId)).join('');
-  const lead = agents.filter(a => a.role !== 'worker' && !a.parent).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : mark(a.provider), `${a.person} · ${a.rank}`, say(a) || [pname(a.provider), modelInfo(a)].filter(Boolean).join(' · '), a.agentId, info(a)) + helpers(a.agentId)).join('');
-  const tasks = busy() || S.conv.status === 'interrupted' ? pl?.tasks.map(t => { const w = taskPerson(t); return row(stateIcon(t.status), `${w.name} · ${w.rank}`, [t.title, t.status === 'running' ? S.agents.get(t.agentId)?.text : TASK[t.status]].filter(Boolean).join(' · '), t.agentId, whoRuns(t)) + (t.agentId ? helpers(t.agentId) : ''); }).join('') ?? '' : '';
+  const runs = a => [pname(a.provider), modelInfo(a)].filter(Boolean).join(' · ');
+  const helpers = id => agents.filter(a => a.parent === id).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : stateIcon('done'), `${a.person} · ${a.rank}`, [a.name, WORKING.includes(a.state) ? a.text || a.verb : ''].filter(Boolean).join(' · '), a.agentId, true, runs(a)) + helpers(a.agentId)).join('');
+  const lead = agents.filter(a => a.role !== 'worker' && !a.parent).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : mark(a.provider), `${a.person} · ${a.rank}`, say(a), a.agentId, false, runs(a)) + helpers(a.agentId)).join('');
+  const tasks = busy() || S.conv.status === 'interrupted' ? pl?.tasks.map((t, i) => { const w = taskPerson(t); return row(stateIcon(t.status), `${L("Görev {0}", i + 1)} · ${t.title}`, t.status === 'running' ? S.agents.get(t.agentId)?.text : TASK[t.status], t.agentId, false, [w.name, w.rank, whoRuns(t)].filter(Boolean).join(' · ')) + (t.agentId ? helpers(t.agentId) : ''); }).join('') ?? '' : '';
   return lead || tasks ? `<div class="team">${lead}${tasks}</div>` : '';
 }
 function drawThreads(p) {

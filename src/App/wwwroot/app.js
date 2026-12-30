@@ -214,7 +214,7 @@ const stateIcon = s => `<span class="s" data-s="${esc(s)}" data-tip="${TASK[s] ?
 function planHtml(m) {
   const p = m.plan, wait = S.conv.status === 'approval' && plan() === m && !p.approved;
   return `<div class="plan">${byLine(m, L("planı hazırladı"))}<h3>${esc(p.title)}</h3>${md(p.summary)}${p.decision ? `<p class="why">${esc(p.decision)}</p>` : ''}
-    <div class="tasks">${p.tasks.map(t => taskHtml(t, wait)).join('')}</div>
+    <div class="tasks">${p.tasks.map((t, i) => taskHtml(t, wait, i + 1)).join('')}</div>
     ${wait ? `<div class="acts"><button class="btn main" data-act="approve">${L("Başlat")}</button><button class="btn" data-act="reject">${L("Vazgeç")}</button><span class="small dim">${L("Değişiklik için aşağıya yazın.")}</span></div>` : ''}</div>`;
 }
 function pickHtml(t) {
@@ -229,10 +229,10 @@ function pickHtml(t) {
 // Until a task starts, its model and effort follow the settings, unless the user chose them in the plan.
 const effortOf = t => t.usedEffort || !t.chosenByUser && S.settings.taskEffort?.[t.provider ?? t.expectedProvider] || t.effort;
 const modelOf = t => { const p = t.provider ?? t.expectedProvider; return ['pending', 'waiting'].includes(t.status) && !t.chosenByUser && p && tierModel(p, t.tier) || t.usedModel; };
-function taskHtml(t, edit) {
+function taskHtml(t, edit, no) {
   const by = t.provider ?? t.expectedProvider, line = (label, v) => v ? `<p><strong>${label}</strong> ${esc(v)}</p>` : '';
   const who = taskPerson(t), meta = [`${who.name}, ${who.rank}`, by && pname(by), by && modelOf(t) && mname(by, modelOf(t)), effortLabel(effortOf(t))].filter(Boolean).join(' · ');
-  return `<div class="task" ${edit || !whoRuns(t) ? '' : `data-side="right" data-tip="${esc(whoRuns(t))}"`}>${stateIcon(t.status)}<div><details data-key="${esc('t' + t.id)}" ${isOpen('t' + t.id) ? 'open' : ''}><summary><b>${esc(t.title)}</b>${edit ? '' : `<div class="meta">${esc(meta)}</div>`}</summary>
+  return `<div class="task">${stateIcon(t.status)}<div><details data-key="${esc('t' + t.id)}" ${isOpen('t' + t.id) ? 'open' : ''}><summary><b><span class="no">${L("Görev {0}", no)}</span> ${esc(t.title)}</b>${edit ? '' : `<div class="meta">${esc(meta)}</div>`}</summary>
     <div class="body"><p>${esc(t.result || t.instructions)}</p>${t.result ? line(L("Talimat:"), t.instructions) : ''}${t.warning ? `<p class="warnt">${esc(t.warning)}</p>` : ''}${line(L("Model ve efor:"), t.why)}${line(L("Ajan:"), t.assignReason)}${line(L("Sonradan gelen:"), (t.notes ?? []).join(' '))}
     ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? `<div class="meta">${esc(`${who.name}, ${who.rank}`)}</div>` + pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
 }
@@ -241,7 +241,7 @@ function questionHtml(m) {
   const q = m.question, open = q.state === 'open';
   if (q.choices) return `<div class="ask" data-msg="${m.id}">${byLine(m, (open ? L("soruyor") : L("sordu")) + (q.taskTitle ? ': ' + esc(q.taskTitle) : ''))}${md(m.text)}
     ${open ? `<div class="acts">${q.choices.map((c, i) => `<button class="btn ${i ? '' : 'main'}" data-act="choose" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>`
-      : `<p class="why">${q.state === 'answered' ? (L("Yanıtınız:") + " ") + esc(q.choices.find(c => c.id === q.answer)?.label ?? q.answer) : L("Çalışma durduğu için yanıtlanmadı.")}</p>`}</div>`;
+      : `<p class="why">${q.state === 'answered' ? (L("Yanıtınız:") + " ") + esc(q.choices.find(c => c.id === q.answer)?.label ?? q.answer) : q.state === 'skipped' ? L("Yanıt gelmediği için bu adım atlandı.") : L("Çalışma durduğu için yanıtlanmadı.")}</p>`}</div>`;
   return `<div class="ask" data-msg="${m.id}">${byLine(m, (open ? L("soruyor") : L("sordu")) + (q.taskTitle ? ': ' + esc(q.taskTitle) : ''))}${md(m.text)}
     ${open && q.options ? `<div class="options">${q.options.map((o, i) => { const text = `<span dir="auto">${esc(o.label)}${o.description ? `<small>${esc(o.description)}</small>` : ''}</span>`; return q.multiple ? `<label class="option"><input type="checkbox" data-i="${i}" ${picked.get(m.id)?.has(i) ? 'checked' : ''}>${text}</label>` : `<button class="option" data-act="option" data-i="${i}"><i>${i + 1}</i>${text}</button>`; }).join('')}</div>` : ''}
     ${open ? `<div class="in"><textarea dir="auto" rows="1" data-draft="${m.id}" aria-label="${L("Yanıtınız")}" placeholder="${q.multiple ? L("Eklemek istediğinizi yazın") : q.options ? L("Ya da kendi yanıtınızı yazın") : L("Yanıtınız")}"></textarea><button class="btn main" data-act="answer">${L("Yanıtla")}</button></div><div class="acts" style="margin-top:8px"><button class="textlink" data-act="decide">${L("Kararı ajana bırak")}</button></div>`
@@ -335,7 +335,8 @@ function working(run) {
 }
 const ACT = { web: 'search', find: 'search', page: 'book', read: 'file', run: 'terminal', edit: 'pen', image: 'star', skill: 'star', tool: 'plug', step: 'plug', plan: 'list', wait: 'clock', team: 'team', compact: 'narrow', retry: 'refresh' };
 const doing = a => { const verb = a.verb || (a.act ? '' : a.text), on = a.on || ''; return (ACT[a.act] ? ic(ACT[a.act]) : '') + `<span class="clip"><b>${esc(verb)}</b>${verb && on ? ' ' : ''}${esc(on)}</span>`; };
-const nowHtml = a => `<button class="now ${a.parent ? 'sub' : ''}" data-act="log" data-agent="${esc(a.agentId)}" data-name="${esc(a.name)}" data-tip="${esc([a.role === 'worker' || a.role === 'helper' ? a.name : '', L("Adımları göster")].filter(Boolean).join('\n'))}"><span class="spin" data-p="${esc(a.provider)}"></span><span class="who clip">${mark(a.provider)}<strong>${esc(a.person)}</strong><span class="rank">${esc(a.rank)}</span><span class="modelInfo clip">${esc([pname(a.provider), modelInfo(a)].filter(Boolean).join(' · '))}</span></span><span class="doing">${doing(a)}<time aria-hidden="true" data-since="${esc(a.since)}"></time></span></button>`;
+const taskNo = id => id ? (plan()?.plan.tasks.findIndex(t => t.id === id) ?? -1) + 1 : 0;
+const nowHtml = a => `<button class="now ${a.parent ? 'sub' : ''}" data-act="log" data-agent="${esc(a.agentId)}" data-name="${esc(a.name)}" data-tip="${esc([a.role === 'worker' || a.role === 'helper' ? a.name : '', L("Adımları göster")].filter(Boolean).join('\n'))}"><span class="spin" data-p="${esc(a.provider)}"></span><span class="who clip">${mark(a.provider)}<strong>${esc(a.person)}</strong><span class="rank">${esc(a.rank)}</span>${taskNo(a.taskId) ? `<span class="no">${L("Görev {0}", taskNo(a.taskId))}</span>` : ''}<span class="modelInfo clip">${esc([pname(a.provider), modelInfo(a)].filter(Boolean).join(' · '))}</span></span><span class="doing">${doing(a)}<time aria-hidden="true" data-since="${esc(a.since)}"></time></span></button>`;
 /** How long the current step has been going on. Only the numbers change, so nothing is drawn anew. */
 function tick() {
   for (const t of document.querySelectorAll('time[data-since]')) { const s = Math.floor((Date.now() - Date.parse(t.dataset.since)) / 1000); t.textContent = s < 3 ? '' : s < 60 ? `${s} ${L("sn")}` : `${Math.floor(s / 60)} ${L("dk")} ${s % 60} ${L("sn")}`; }
@@ -571,8 +572,7 @@ function settingsDialog(tab = 'general') {
       line(L("Planı önce bana göster"), L("Kapalıysa ajanlar planı onayınızı beklemeden uygular."), sw('approvePlan', L("Planı önce bana göster"))) +
       line(L("Hızlı mod"), FAST(), sw('fast', L("Hızlı mod"))) +
       line(L("Komut çalıştırma"), L("Otomatikte riskli komutları aracın kendi denetimi engeller. Sınırlıda Claude yalnızca dosya düzenler."), sel('permission', L("Komut çalıştırma"), [['auto', L("Otomatik")], ['edits', L("Sınırlı")]], s.permission)) +
-      line(L("Ajanlar program kullanabilsin"), L("Ekranınızda program açar, pencereye bakar ve kullanır. Her program için izin ister. Fareyi siz durunca alır, oynatınca bırakır."), sw('desktop', L("Ajanlar program kullanabilsin"))) +
-      line(L("ChatGPT'nin komutları sormadan internete bağlansın"), L("Kapalıyken, paket kurmak gibi adımlarda size sorar. Web araması her zaman açıktır."), sw('codexNetwork', L("ChatGPT'nin komutları sormadan internete bağlansın"))),
+      line(L("Ajanlar program kullanabilsin"), L("Ekranınızda program açar, pencereye bakar ve kullanır. Fareyi siz durunca alır, oynatınca bırakır."), sw('desktop', L("Ajanlar program kullanabilsin"))),
     connections: () => `<p class="small dim" style="margin:6px 0 4px">${L("Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.")}</p>` +
       S.connections.map(c => {
         const state = c.state === 'error' ? `<span class="err">${esc(c.error)}</span>` : esc([SOURCE[c.source], c.state === 'ready' ? `${c.tools} ${L("araç")}` : c.state === 'starting' ? L("başlatılıyor") : c.detail].filter(Boolean).join(', '));

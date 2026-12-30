@@ -46,14 +46,14 @@ When Claude or ChatGPT hands part of a task to its own subagents, they appear as
 ![The Changes tab: branch, commit, sync, and what the agents changed](docs/changes.jpg)
 
 - Every run keeps a copy of the files from before. See each change line by line, and undo or redo one file or all of them. Files you edited afterwards are not touched.
-- Connect the folder to a GitHub repository, choose files, commit, pull, push, and create or switch branches from the *Changes* tab. The app uses the Git and the GitHub sign-in of your PC.
+- Connect the folder to a GitHub repository, choose files, commit, pull, push, and create or switch branches from the *Changes* tab. It can write the commit message for you and shows the history as a graph. The app uses the Git and the GitHub sign-in of your PC.
 - Connecting never overwrites your files. If the same lines changed on both sides, nothing is changed and you are told which files. Files that may hold passwords are never committed without asking.
 
 ### Talk to the team at any time
 
 - Write while they work. Your message reaches the agent concerned and can add or cancel tasks.
 - Attach pictures and files with the paper clip, Ctrl+V or by dropping them.
-- Agents ask only when a decision is yours, with choices to click where that helps.
+- Agents ask only when a decision is yours, with choices to click where that helps. Work in the project needs no permission. For a folder outside it that you did not name, they ask first, and the other tasks go on meanwhile.
 - Choose the model and effort for each provider, or leave both on *Automatic* and the plan picks a level for each task.
 - The lightning button turns on fast mode.
 
@@ -61,8 +61,8 @@ When Claude or ChatGPT hands part of a task to its own subagents, they appear as
 
 - Both agents search the live web and open pages at every stage.
 - They can look into zip, rar, 7z and tar archives.
-- They can work in a separate browser window. You do the sign-ins yourself, and you are asked before anything is sent, deleted or paid.
-- With your permission they can open a program on your PC, look at its window and try it out. Command lines, password managers and your own browser are off limits.
+- They can work in a separate browser window. You do the sign-ins yourself, and you are asked before anything is sent, deleted or paid. If you do not answer within ten minutes, that step is skipped and listed with the result.
+- They can open a program on your PC, look at its window and try it out. You can turn this off in the settings. Command lines, password managers and your own browser are off limits.
 - Connect [MCP](https://modelcontextprotocol.io) servers once and both agents can use them. Servers that need a browser sign-in (OAuth) are not supported.
 - Your own skills, commands and instruction files from `.claude` and `.codex` work in every account you add.
 
@@ -91,7 +91,8 @@ Google's Antigravity CLI, which replaced Gemini CLI, can also be added. It suppo
 ## Security
 
 - The app never reads your passwords or session keys. Sign-ins stay in the folders of the providers' own tools.
-- Debate and planning are read-only. During work, Codex runs in its own sandbox and Claude Code with its own automatic permission checks. Steps they cannot allow themselves are put to you in the chat.
+- Debate and planning are read-only. During work, Codex runs in its own sandbox and Claude Code with its own automatic permission checks. Work inside the project, including installing packages, runs without questions; what Claude's own check refuses is left undone and reported.
+- Before an agent uses a folder outside the project that you did not name, you are asked in the chat. The app finds such folders in Claude's file tools and commands. Codex is told to ask before it reads there, and its sandbox stops it from writing; reading itself cannot be blocked on Windows. A script can hide a path from this check.
 - Access keys you enter for connections are stored encrypted for your Windows account.
 - The interface can only be reached from this PC, through the window the app opens.
 - Recognizing steps like sending or paying in the browser is not perfect. Watch the window when important accounts are involved.

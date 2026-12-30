@@ -131,7 +131,7 @@ public class CodexProvider(string scratchDir) : IProvider
                 ["input"] = Input(r.Prompt, r.Files),
                 ["outputSchema"] = JsonNode.Parse(r.Schema),
                 ["sandboxPolicy"] = write
-                    ? new JsonObject { ["type"] = "workspaceWrite", ["writableRoots"] = new JsonArray(), ["networkAccess"] = r.Settings.CodexNetwork,
+                    ? new JsonObject { ["type"] = "workspaceWrite", ["writableRoots"] = new JsonArray(), ["networkAccess"] = true,
                         ["excludeTmpdirEnvVar"] = false, ["excludeSlashTmp"] = false }
                     : new JsonObject { ["type"] = "readOnly", ["networkAccess"] = false },
             };
@@ -139,10 +139,12 @@ public class CodexProvider(string scratchDir) : IProvider
             if (r.Settings.Fast) turn["serviceTier"] = "priority"; // Listed as "Fast" by model/list.
             var text = "";
             var done = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
+            // The files of an edit are named when it begins; the question about it carries only its id.
+            var edits = new System.Collections.Concurrent.ConcurrentDictionary<string, List<string>>();
             if (write && r.Permit is { } permit) c.OnApproval = async (method, p) => method switch
             {
-                "item/commandExecution/requestApproval" => await permit(I18n.T("Komut"), string.Join("\n\n", new[] { ShortCommand(p.Str("command")), p.Obj("networkApprovalContext")?.Str("host"), p.Str("reason") }.Where(x => !string.IsNullOrWhiteSpace(x))), ct),
-                "item/fileChange/requestApproval" => await permit(I18n.T("Dosya değişikliği"), string.Join("\n\n", new[] { p.Str("grantRoot"), p.Str("reason") }.Where(x => !string.IsNullOrWhiteSpace(x))), ct),
+                "item/commandExecution/requestApproval" => await permit(new(ShortCommand(p.Str("command")), [p.Str("cwd")], p.Str("cwd"), p.Str("reason"))),
+                "item/fileChange/requestApproval" => await permit(new(null, [p.Str("grantRoot"), .. edits.GetValueOrDefault(p.Str("itemId") ?? "") ?? []], r.Cwd, p.Str("reason"))),
                 _ => false,
             };
             var steps = new OpenSteps(r.OnActivity);
@@ -193,6 +195,7 @@ public class CodexProvider(string scratchDir) : IProvider
                     case "imageGeneration" or "mcpToolCall" when !begins: open.End(id); break;
                     case "fileChange" when i.Obj("changes") is { ValueKind: JsonValueKind.Array } ch:
                         var paths = ch.EnumerateArray().Select(f => f.Str("path")).OfType<string>().ToList();
+                        edits[id] = paths;
                         if (begins) { Step("edit", string.Join(", ", paths.Select(Path.GetFileName)), null); break; }
                         foreach (var path in paths) Report(new("edit", I18n.T("Düzenledi:") + " " + Path.GetFileName(path), path, "edit", Path.GetFileName(path)));
                         open.End(id);

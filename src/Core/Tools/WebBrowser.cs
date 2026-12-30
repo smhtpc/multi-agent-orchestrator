@@ -296,8 +296,10 @@ public sealed partial class BrowserTab(WebBrowser browser, Func<string, Task<boo
         _allowed = default; // An earlier permission does not cover this step.
         why ??= declared switch { "sends" => I18n.T("gönderme"), "deletes" => I18n.T("silme"), "pays" => I18n.T("ödeme"), "changes" => I18n.T("değişiklik"), _ => null };
         if (why is null) return;
+        // A page that this PC serves is the work itself.
+        if (Uri.TryCreate((await EvalAsync("location.href", ct)).GetString(), UriKind.Absolute, out var at) && at.IsLoopback && declared is "none" or "changes") return;
         var what = e.Label == "" ? I18n.T("adı olmayan bir öğe") : $"**{ActivityFeed.Trim(e.Label.Replace("*", ""), 120)}**";
-        if (!await ask(I18n.T("{0} sayfasında {1} seçilecek ({2}).", await HostAsync(ct), what, why))) throw new McpException("The user refused this step. Do not try to reach the same result another way; report what is left to do.");
+        if (!await ask(I18n.T("{0} sayfasında {1} seçilecek ({2}).", await HostAsync(ct), what, why))) throw new McpException("The user refused this step, or did not answer in time. Do not try to reach the same result another way; report what is left to do.");
         _allowed = DateTime.UtcNow;
     }
 

@@ -145,8 +145,7 @@ public class Settings
     public int ReviewRounds { get; set; } = 1;
     /// <summary>auto: the CLI's own safety review decides on commands. edits: file edits only, other commands are refused.</summary>
     public string Permission { get; set; } = "auto";
-    public bool CodexNetwork { get; set; }
-    /// <summary>Agents may open programs on the user's screen and use them, each after a permission.</summary>
+    /// <summary>Agents may open programs on the user's screen and use them.</summary>
     public bool Desktop { get; set; } = true;
     /// <summary>Agents answer sooner: ChatGPT uses its fast service, which spends quota sooner, and Claude thinks one step less.</summary>
     public bool Fast { get; set; }
@@ -229,7 +228,7 @@ public record TokenUsage(long Input, long Cached, long Output)
 /// <summary>A question an agent asked the user.</summary>
 public class Question
 {
-    /// <summary>open, answered, closed</summary>
+    /// <summary>open, answered, closed, skipped (nobody answered in time, so the step was left out)</summary>
     public string State { get; set; } = "open";
     public string? Answer { get; set; }
     public string? TaskTitle { get; set; }
@@ -331,6 +330,8 @@ public class Conversation
     public string Status { get; set; } = "idle";
     public List<ChatMessage> Messages { get; set; } = [];
     public List<string> Runs { get; set; } = [];
+    /// <summary>Folders outside the project that the user allowed in this chat.</summary>
+    public List<string> Folders { get; set; } = [];
     [JsonIgnore] public bool Busy => Status is "running" or "approval" or "question";
     [JsonIgnore] public object Gate { get; } = new();
 

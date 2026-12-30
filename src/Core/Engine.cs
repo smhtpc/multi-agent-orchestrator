@@ -18,7 +18,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     public TimeSpan MaxWait { get; init; } = TimeSpan.FromMinutes(1);
 
     /// <summary>The browser, the connections and the project tools. Null in tests that need none.</summary>
-    public TeamTools? Tools { get; init; }
+    public TeamTools? Tools { get; set; }
     public Action<Project>? ProjectChanged { get; init; }
     /// <summary>Plans recurring work that the user asked for in the chat.</summary>
     public Action<Schedule>? ScheduleAdded { get; init; }
@@ -79,10 +79,34 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         public readonly ConcurrentDictionary<string, byte> HandedOver = new(), Hurried = new();
         /// <summary>What the user allowed for the whole run.</summary>
         public readonly ConcurrentDictionary<string, byte> Allowed = new();
+        /// <summary>The places outside the project that the agents may use.</summary>
+        public required Folders Folders { get; init; }
+        /// <summary>Nobody answered the last question about a step. Until the user is back, further such steps are left out at once.</summary>
+        public volatile bool Away;
+        /// <summary>Steps that were left out because nobody answered. Shown with the result.</summary>
+        public readonly ConcurrentQueue<string> Skipped = new();
         /// <summary>Scheduled work that the user lets start without approving the plan.</summary>
         public bool Auto;
 
         public string FullRequest { get { lock (this) return string.Join("\n", [Request, .. Notes.Concat(Later).Select(n => "Later, from the user: " + n)]); } }
+    }
+
+    /// <summary>How long a question about a single step stays open before the step is left out.</summary>
+    public TimeSpan StepWait { get; set; } = TimeSpan.FromMinutes(10);
+
+    Run NewRun(Conversation conv, Project project)
+    {
+        Run? run = null;
+        return run = new Run(conv, project)
+        {
+            Folders = new(project.Path, () =>
+            {
+                lock (conv.Gate)
+                    return string.Join('\n', [project.Instructions, run!.Request, .. conv.Messages.Where(m => m.Author == "user").Select(m => m.Text), .. conv.Messages.Where(m => m.Question is { Choices: null, Answer: not null }).Select(m => m.Question!.Answer!)]);
+            },
+            () => { lock (conv.Gate) return [.. conv.Folders]; },
+            folder => { lock (conv.Gate) conv.Folders.Add(folder); store.Save(conv); }),
+        };
     }
 
     sealed class RunFailed(string m) : Exception(m);
@@ -146,7 +170,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         Post(conv, question);
         _ = Task.Run(async () =>
         {
-            var r = new Run(conv, project);
+            var r = NewRun(conv, project);
             var answer = new ChatMessage { Author = "agent", Provider = provider, Name = Name(provider), AgentId = id, Target = target, ReplyTo = question.Id };
             try
             {
@@ -164,6 +188,33 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             finally { _asks.TryRemove(id, out _); cts.Dispose(); }
         });
         return question.Id;
+    }
+
+    /// <summary>Has a small model write a commit message, on the account with the most quota left.</summary>
+    public async Task<string> CommitMessageAsync(Project project, string changes, string recent, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var pool = accounts.ActiveReady().Where(a => a.Quota?.Exhausted(now) != true).OrderByDescending(a => a.Quota?.Remaining(now) ?? 50).ToList();
+        if (pool.Count == 0) throw new UserError(I18n.T("Kullanılabilir hesap yok. Önce Hesap Ekle ile giriş yapın."));
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromMinutes(3));
+        var problem = "";
+        foreach (var a in pool)
+        {
+            var model = accounts.ModelFor(a.Provider, new PlanTask { Tier = "light" });
+            try
+            {
+                var res = await accounts.Providers[a.Provider].RunAsync(new(a, project.Path, Prompts.Commit(changes, recent), Prompts.CommitSchema, Access.ReadOnly, S)
+                {
+                    Model = model, Effort = accounts.EffortFor(a.Provider, model, "low", chosen: false), OnQuota = q => accounts.UpdateQuota(a, q),
+                }, limit.Token);
+                if (res.Ok && res.Data?.Str("message")?.Trim() is { Length: > 0 } message) return message;
+                problem = res.Text;
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { problem = I18n.T("Süre doldu."); break; }
+            catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { problem = e.Message; }
+        }
+        throw new UserError(I18n.T("Commit mesajı üretilemedi:") + " " + ActivityFeed.Trim(problem, 300));
     }
 
     /// <summary>Asks the agents that work now to take the shortest route. Returns how many were told.</summary>
@@ -222,6 +273,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         lock (r)
         {
             if (r.Closed) return false;
+            r.Away = false;
             if (r.Phase == "talk" && r.Asked.Count == 1) { r.Asked.Values.First().TrySetResult(text); return true; }
             if (r.Approval is { } a && a.TrySetResult((false, text))) return true; // The planning step shows it in the chat.
             Post(r.Conv, FromUser(r.Conv, text));
@@ -263,6 +315,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             if (r.Conv.Messages.Find(m => m.Id == messageId)?.Question?.Choices is { } choices && choices.All(c => c.Id != text)) throw new UserError(I18n.T("Bu soru düğmelerden biriyle yanıtlanır."));
         if (!q.TrySetResult(text))
             throw new UserError(I18n.T("Bu soru artık yanıt beklemiyor."));
+        r.Away = false;
     }
 
     /// <summary>Changes who does a task that has not started, and with which model and effort.</summary>
@@ -337,7 +390,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     {
         CheckStart(project);
         if (!_busyProjects.TryAdd(project.Id, 0)) throw new UserError(I18n.T("Bu projede zaten bir çalışma sürüyor."));
-        var run = new Run(conv, project);
+        var run = NewRun(conv, project);
         _runs[conv.Id] = run;
         lock (conv.Gate) conv.Runs.Add(run.Id);
         return run;
@@ -428,7 +481,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     }
 
     /// <summary>Shows a question in the chat and waits for the answer. Empty means that the agent should decide.</summary>
-    async Task<string> AskUserAsync(Run r, string provider, string name, string agentId, string text, string? taskTitle, CancellationToken ct, IReadOnlyList<Choice>? choices = null, Asked? asked = null)
+    async Task<string> AskUserAsync(Run r, string provider, string name, string agentId, string text, string? taskTitle, CancellationToken ct, IReadOnlyList<Choice>? choices = null, Asked? asked = null, TimeSpan? wait = null)
     {
         var m = new ChatMessage { Author = "agent", Kind = "question", Provider = provider, Name = name, AgentId = agentId, Text = text, Question = new Question { TaskTitle = taskTitle, Choices = choices?.ToList(), Options = asked?.Options, Multiple = asked?.Multiple ?? false } };
         var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -437,6 +490,13 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         SetStatus(r.Conv, "question");
         try
         {
+            if (wait is { } limit)
+                try { await answer.Task.WaitAsync(limit, ct); }
+                catch (TimeoutException)
+                {
+                    // An answer that comes at the same moment still counts.
+                    if (answer.TrySetResult("")) { lock (r.Conv.Gate) m.Question.State = "skipped"; r.Away = true; return ""; }
+                }
             var a = await answer.Task.WaitAsync(ct);
             lock (r.Conv.Gate) (m.Question.State, m.Question.Answer) = ("answered", FromUser(r.Conv, a) is { Files: { } files } u ? $"{u.Text} ({string.Join(", ", files.Select(f => f.Name))})".Trim() : a);
             return a;
@@ -478,27 +538,34 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     static AgentState Now(AgentState a, Activity? now) => now is null ? a with { Act = "think" } : a with { Act = Doing.Act(now), On = now.On != "" || now.Act != "" ? now.On : now.Text, Text = now.Text };
 
     async Task<AgentResult> CallAsync(Run r, string agentId, Account a, string prompt, string schema, Access access, string? model, string? effort, string? resume,
-        Action<Activity> onActivity, CancellationToken ct, Steering? steering = null, string? taskTitle = null)
+        Action<Activity> onActivity, CancellationToken ct, Steering? steering = null, string? taskTitle = null, Func<Func<Task<string>>, Task<string>>? pause = null)
     {
         if (resume is null) prompt = Prompts.Project(r.Project) + (taskTitle is null ? People.Note(accounts.ActiveReady().Select(x => x.Provider)) : "") + prompt;
         r.Invocations[agentId] = (model, effort);
         feed.SetModel(agentId, model, effort);
         Log(agentId, "prompt", prompt);
         AgentResult res;
+        // A question of an agent that has ended must not stay open.
+        using var asking = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var life = asking.Token;
+        async Task<string> AskAsync(string text, IReadOnlyList<Choice> choices, TimeSpan? wait)
+        {
+            // A question to one member runs beside the work and must not change the state of the chat.
+            if (!_runs.TryGetValue(r.Conv.Id, out var live) || live != r) return "no";
+            void Skip() { r.Skipped.Enqueue(ActivityFeed.Trim(text.Split("\n\n")[0].Replace('\n', ' '), 200)); Log(agentId, "user", I18n.T("Yanıt gelmedi, adım atlandı.")); }
+            if (wait != null && r.Away) { Skip(); return ""; }
+            onActivity(new("text", I18n.T("Yanıtınızı bekliyor")));
+            Task<string> Put() => AskUserAsync(r, a.Provider, Name(a.Provider), agentId, text, taskTitle, life, choices, wait: wait);
+            var answer = await (pause is null ? Put() : pause(Put));
+            if (answer == "") Skip(); else Log(agentId, "user", choices.FirstOrDefault(c => c.Id == answer)?.Label ?? answer);
+            return answer;
+        }
         // Agents that only look get only the tools that read.
         var session = new ToolSession
         {
-            Project = r.Project, Allowed = r.Allowed, Ct = ct, CanAdd = taskTitle != null, Desktop = S.Desktop,
-            ReadOnly = access != Access.Write, Unattended = r.Auto, Files = store.Attachments.Folder(r.Conv.Id), AsksByTool = a.Provider == "claude",
-            Ask = async (text, choices) =>
-            {
-                // A question to one member runs beside the work and must not change the state of the chat.
-                if (!_runs.TryGetValue(r.Conv.Id, out var live) || live != r) return "no";
-                onActivity(new("text", I18n.T("Yanıtınızı bekliyor")));
-                var answer = await AskUserAsync(r, a.Provider, Name(a.Provider), agentId, text, taskTitle, ct, choices);
-                Log(agentId, "user", choices.FirstOrDefault(c => c.Id == answer)?.Label ?? answer);
-                return answer;
-            },
+            Project = r.Project, Allowed = r.Allowed, Folders = r.Folders, Ct = life, CanAdd = taskTitle != null, Desktop = S.Desktop,
+            ReadOnly = access != Access.Write, Unattended = r.Auto, Files = store.Attachments.Folder(r.Conv.Id),
+            Ask = (text, choices) => AskAsync(text, choices, StepWait), AskLong = (text, choices) => AskAsync(text, choices, null), Skipped = r.Skipped.Enqueue,
             Log = (kind, text) => { Log(agentId, kind, text); if (kind != "output") onActivity(new(kind, text)); },
             Pin = v =>
             {
@@ -540,7 +607,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             res = await accounts.Providers[a.Provider].RunAsync(new(a, r.Project.Path, prompt, schema, access, S)
             {
-                Model = model, Effort = effort, ResumeId = resume, Helpers = taskTitle != null, Files = store.Attachments.Folder(r.Conv.Id), Steering = steering, Tools = tools, Permit = (kind, detail, _) => TeamTools.PermitAsync(session, kind, detail), OnActivity = x =>
+                Model = model, Effort = effort, ResumeId = resume, Helpers = taskTitle != null, Files = store.Attachments.Folder(r.Conv.Id), Steering = steering, Tools = tools, Permit = step => TeamTools.PermitAsync(session, step), OnActivity = x =>
                 {
                     if (x.Helper is { } key) { Helper(key, x); return; }
                     if (x.Kind == "model")
@@ -556,6 +623,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { res = new(Failure.Other, e.Message); }
         finally
         {
+            asking.Cancel();
             steering?.Close();
             Tools?.Close(tools);
             lock (helpers) { foreach (var h in helpers.Values) feed.Remove(h.AgentId); helpers.Clear(); }
@@ -849,6 +917,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             var lines = changes is null ? Lines(null) : [];
             var files = lines.Count == 0 ? "" : "\n\n" + I18n.T("**Değişen dosyalar ({0})**", lines.Count) + "\n" + string.Join('\n', lines.Take(40).Select(c => $"- `{c}`")) + (lines.Count > 40 ? ("\n" + I18n.T("- … ve {0} dosya daha", lines.Count - 40)) : "");
+            var left = r.Skipped.Distinct().ToList();
+            r.Skipped.Clear();
+            if (left.Count > 0) files = "\n\n" + I18n.T("**İzin gelmediği için atlanan adımlar**") + "\n" + string.Join('\n', left.Select(x => "- " + x)) + files;
             finished = true;
             Dictionary<string, TokenUsage> usage;
             lock (r) usage = new(r.Usage);
@@ -987,8 +1058,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             // A task that has not started, or is asked again after a question or failure, reads its notes then.
             if (!t.Finished && t.Status != "failed") t.Notes.Add(text);
-            if (t.Status is "pending" or "waiting" or "asking") return;
-            if (t.Status == "running") r.Steer.TryGetValue(t.Id, out steering);
+            if (t.Status is "pending" or "waiting") return;
+            if (t.Status is "running" or "asking") r.Steer.TryGetValue(t.Id, out steering);
         }
         if (steering != null && await steering.SendAsync(Prompts.Steer(text)))
         {
@@ -1183,6 +1254,28 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             if (!Allocator.InScope(t, rel)) lock (outside) outside.Add(rel);
         }
 
+        // A question about a step can wait for hours too. The agent keeps its place in the work, and its slot goes to other tasks.
+        var open = 0;
+        async Task<string> Pause(Func<Task<string>> ask)
+        {
+            void Change(int by, string from, string to)
+            {
+                lock (r.Conv.Gate)
+                {
+                    open += by;
+                    if (open != (by > 0 ? 1 : 0) || t.Status != from) return;
+                    t.Status = to;
+                    if (by > 0) _load.TryRemove(ticket, out _); else _load[ticket] = (account.Id, t.Size);
+                }
+                Agent(by > 0 ? "idle" : "coding", by > 0 ? I18n.T("Yanıtınızı bekliyor") : t.Title);
+                Post(r.Conv, msg);
+                Pulse();
+            }
+            Change(1, "running", "asking");
+            try { return await ask(); }
+            finally { Change(-1, "asking", "running"); }
+        }
+
         AgentResult res;
         string? session = null;
         var told = 0;
@@ -1198,7 +1291,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                         : Prompts.Answered(t.Notes.Skip(told));
                     told = t.Notes.Count;
                 }
-                res = await CallAsync(r, agentId, account, prompt, Prompts.WorkSchema, Access.Write, model, effort, session, OnActivity, ct, r.Steer[t.Id], t.Title);
+                res = await CallAsync(r, agentId, account, prompt, Prompts.WorkSchema, Access.Write, model, effort, session, OnActivity, ct, r.Steer[t.Id], t.Title, Pause);
                 lock (r.Conv.Gate) if (res.Usage is { } u) t.Usage += u;
                 if (!res.Ok || res.Data?.Str("status") != "needs_input" || Asked.From(res.Data, res.Data?.Str("question")) is not { Count: > 0 } questions || res.SessionId is null || t.Questions >= 3) break;
 

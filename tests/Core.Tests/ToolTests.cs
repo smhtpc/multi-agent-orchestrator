@@ -124,7 +124,7 @@ public sealed class ToolTests : IDisposable
         ProjectView? pinned = null;
         ToolSession Session(bool add) => new()
         {
-            Project = new Project { Path = _dir }, Ask = (_, _) => Task.FromResult("no"), Log = (_, _) => { }, Allowed = new ConcurrentDictionary<string, byte>(), Pin = v => pinned = v, CanAdd = add,
+            Project = new Project { Path = _dir }, Ask = (_, _) => Task.FromResult("no"), Log = (_, _) => { }, Allowed = new ConcurrentDictionary<string, byte>(), Folders = Places(_dir), Pin = v => pinned = v, CanAdd = add,
         };
         var access = tools.Open(Session(true))!;
         var s = tools.Find(access.Token)!;
@@ -161,7 +161,7 @@ public sealed class ToolTests : IDisposable
         async Task<string> Call(bool look, string name, object args) =>
             (await tools.HandleAsync(new ToolSession
             {
-                Project = new Project { Path = project }, Files = files, ReadOnly = look, Ask = (_, _) => { asked++; return Task.FromResult("no"); }, Log = (_, _) => { }, Allowed = new ConcurrentDictionary<string, byte>(), Pin = _ => { },
+                Project = new Project { Path = project }, Files = files, ReadOnly = look, Ask = (_, _) => { asked++; return Task.FromResult("no"); }, Log = (_, _) => { }, Allowed = new ConcurrentDictionary<string, byte>(), Folders = Places(project), Pin = _ => { },
             }, JsonSerializer.SerializeToElement(new { id = 1, method = "tools/call", @params = new { name, arguments = args } }), default))!["result"]!.ToJsonString(Json.Options);
 
         var zip = Path.Combine(files, "a.zip");
@@ -185,41 +185,59 @@ public sealed class ToolTests : IDisposable
         Assert.Contains("merhaba", await Call(true, "archive_read", new { path = "b.tar.gz", file = "oku.txt" }));
 
         Assert.Equal(0, asked);
-        File.Copy(zip, Path.Combine(_dir, "disarida.zip"));
-        Assert.Contains("does not want", await Call(true, "archive_list", new { path = Path.Combine(_dir, "disarida.zip") }));
+        Directory.CreateDirectory(Outside);
+        File.Copy(zip, Path.Combine(Outside, "disarida.zip"), true);
+        Assert.Contains("\"isError\":true", await Call(true, "archive_list", new { path = Path.Combine(Outside, "disarida.zip") }));
         Assert.Equal(1, asked);
     }
 
+    // Temporary folders are open to every agent, so "outside" is a folder that is not one.
+    static readonly string Outside = Path.Combine(AppContext.BaseDirectory, "disarida");
+    static Folders Places(string project, string said = "") { var granted = new List<string>(); return new(project, () => said, () => granted, granted.Add); }
+
     [Fact]
-    public async Task What_a_cli_does_not_allow_by_itself_goes_to_the_user()
+    public async Task Only_a_folder_outside_the_project_is_asked_for_and_only_once()
     {
         var tools = Tools(out _);
-        var answers = new Queue<string>(["yes", "no", "run"]); var asked = new List<string>();
-        var allowed = new ConcurrentDictionary<string, byte>();
-        ToolSession Session(bool look = false, bool alone = false, bool byTool = true) => new()
+        var project = Directory.CreateDirectory(Path.Combine(Outside, "proje")).FullName;
+        string other = Directory.CreateDirectory(Path.Combine(Outside, "baska")).FullName, named = Directory.CreateDirectory(Path.Combine(Outside, "adi gecen")).FullName, third = Directory.CreateDirectory(Path.Combine(Outside, "ucuncu")).FullName;
+        Directory.CreateDirectory(Path.Combine(project, "src"));
+        var asked = new List<string>(); var skipped = new List<string>(); var answer = "yes";
+        var places = Places(project, $"Şuraya da bak: {named}, sonra bitir. Adı benzeyen: {third}-eski");
+        ToolSession Session(bool look = false, bool alone = false) => new()
         {
-            Project = new Project { Path = _dir }, ReadOnly = look, Unattended = alone, AsksByTool = byTool, Log = (_, _) => { }, Allowed = allowed, Pin = _ => { },
-            Ask = (q, _) => { asked.Add(q); return Task.FromResult(answers.Dequeue()); },
+            Project = new Project { Path = project }, ReadOnly = look, Unattended = alone, Log = (_, _) => { }, Allowed = new ConcurrentDictionary<string, byte>(), Pin = _ => { }, Folders = places, Skipped = skipped.Add,
+            Ask = (_, _) => throw new InvalidOperationException(), AskLong = (q, _) => { asked.Add(q); return Task.FromResult(answer); },
         };
-        async Task<string> Ask(ToolSession s, string tool, object input) =>
-            (await tools.HandleAsync(s, JsonSerializer.SerializeToElement(new { id = 1, method = "tools/call", @params = new { name = "permission", arguments = new { tool_name = tool, input } } }), default))!["result"]!["content"]![0]!["text"]!.GetValue<string>();
         var s = Session();
-        var yes = J(await Ask(s, "Bash", new { command = "npm install" }));
-        Assert.Equal("allow", yes.Str("behavior")); Assert.Equal("npm install", yes.Obj("updatedInput")?.Str("command"));
-        Assert.Contains("npm install", asked[0]);
-        Assert.Contains("deny", await Ask(s, "Bash", new { command = "x" }));
-        Assert.Contains("deny", await Ask(Session(alone: true), "Bash", new { command = "x" }));
-        Assert.Contains("deny", await Ask(Session(look: true), "Bash", new { command = "x" }));
-        Assert.Contains("allow", await Ask(s, "Bash", new { command = "x" }));
-        Assert.Contains("allow", await Ask(s, "Bash", new { command = "y" })); // Allowed for the whole job.
-        Assert.Contains("deny", await Ask(Session(look: true), "Bash", new { command = "y" })); // But never while they only look.
-        Assert.Equal(3, asked.Count);
+        async Task<string> Before(ToolSession x, string tool, object input) => (await TeamTools.BeforeToolAsync(x, JsonSerializer.SerializeToElement(new { tool_name = tool, tool_input = input, cwd = project }))).ToJsonString();
+        foreach (var free in new[] { "npm install", "git push origin HEAD", "cd src && ls ..", "dotnet build -o bin/x 2>/dev/null", "curl https://example.com/a", @"type C:\Windows\win.ini", $"cat \"{project}\\a.txt\"", $"dir \"{named}\"" })
+            Assert.Equal("{}", await Before(s, "Bash", new { command = free }));
+        Assert.Equal("{}", await Before(s, "Read", new { file_path = Path.Combine(project, "a.txt") }));
+        Assert.Contains("allow", await Before(s, "Read", new { file_path = Path.Combine(named, "a.txt") }));
+        Assert.Empty(asked);
 
-        async Task<string> List(ToolSession x) => (await tools.HandleAsync(x, J("""{"id":1,"method":"tools/list"}"""), default))!.ToJsonString();
-        var looking = await List(Session(look: true));
-        Assert.Contains("archive_read", looking); Assert.Contains("\"permission\"", looking);
+        Assert.Contains("allow", await Before(s, "Read", new { file_path = Path.Combine(other, "a.txt") }));
+        Assert.Contains(other, Assert.Single(asked));
+        Assert.Equal("{}", await Before(s, "PowerShell", new { command = $"Get-ChildItem \"{other}\" -Recurse" }));
+        Assert.True(await TeamTools.PermitAsync(s, new("npm install", [project], project, "network")));
+        Assert.Single(asked);
+
+        answer = "no";
+        foreach (var command in new[] { $"ls '{third}'", "ls ../ucuncu", "\"/" + char.ToLower(third[0]) + third[2..].Replace('\\', '/') + "/x\"" }) Assert.True((await Before(s, "Bash", new { command = "cat " + command })).Contains("deny"), command);
+        Assert.False(await TeamTools.PermitAsync(s, new("x", [third], project, null)));
+        Assert.Equal(2, asked.Count); // A refusal stands.
+        Assert.False(await TeamTools.PermitAsync(Session(look: true), new("x", [], project, null)));
+
+        // Nobody is there: it is left out and reported.
+        var fourth = Directory.CreateDirectory(Path.Combine(Outside, "dorduncu")).FullName;
+        Assert.Contains("deny", await Before(Session(alone: true), "Glob", new { path = fourth, pattern = "*" }));
+        Assert.Contains(fourth, Assert.Single(skipped));
+        Assert.Equal(2, asked.Count);
+
+        var looking = (await tools.HandleAsync(Session(look: true), J("""{"id":1,"method":"tools/list"}"""), default))!.ToJsonString();
+        Assert.Contains("archive_read", looking); Assert.Contains("folder_ask", looking);
         foreach (var no in new[] { "archive_extract", "browser_open", "view_pin", "connection_add" }) Assert.DoesNotContain(no, looking);
-        Assert.DoesNotContain("\"permission\"", await List(Session(byTool: false)));
     }
 
     [Fact]
@@ -257,7 +275,7 @@ public sealed class ToolTests : IDisposable
     }
 
     [Fact]
-    public async Task Programs_need_a_permission_and_only_their_windows_are_reached()
+    public async Task Programs_open_without_a_question_and_only_their_windows_are_reached()
     {
         var desk = new FakeDesktop();
         desk.Open.Add(new(1, "Özel", @"C:\baska\Banka.exe", 7, 1));
@@ -265,7 +283,7 @@ public sealed class ToolTests : IDisposable
         var answers = new Queue<string>(); var asked = new List<string>();
         ToolSession Session(bool on) => new()
         {
-            Project = new Project { Path = _dir }, Log = (_, _) => { }, Allowed = new ConcurrentDictionary<string, byte>(), Pin = _ => { }, Desktop = on,
+            Project = new Project { Path = _dir }, Log = (_, _) => { }, Allowed = new ConcurrentDictionary<string, byte>(), Folders = Places(_dir), Pin = _ => { }, Desktop = on,
             Ask = (q, c) => { asked.Add(q); var a = answers.Dequeue(); Assert.Contains(c, x => x.Id == a); return Task.FromResult(a); },
         };
         var access = tools.Open(Session(true))!;
@@ -278,13 +296,9 @@ public sealed class ToolTests : IDisposable
 
         foreach (var bad in new[] { "yok", "cmd.exe", "powershell.exe", "MultiAgentOrchestrator.exe", "msedge.exe" }) Assert.Contains("\"isError\":true", await Call("app_open", Program(bad)));
         Assert.Empty(asked);
-        answers.Enqueue("no");
-        Assert.Contains("does not want", await Call("app_open", Program("Kedi.exe")));
-        Assert.Empty(desk.Did);
-        answers.Enqueue("yes");
         Assert.DoesNotContain("Özel", await Call("app_open", Program("Kedi.exe")));
-        await Call("app_open", Program("Kedi.exe", true)); // Allowed for the whole job.
-        Assert.Equal(2, asked.Count);
+        await Call("app_open", Program("Kedi.exe", true));
+        Assert.Empty(asked);
         Assert.Contains("no such window", await Call("app_look", new { window = 1 }));
 
         var look = await Call("app_look", new { window = 2, pictures = 3, every = 50 });
@@ -299,7 +313,7 @@ public sealed class ToolTests : IDisposable
         Assert.Contains("refused", await Call("app_click", new { window = 2, element = 1, effect = "sends" }));
 
         // In the user's other programs a button is judged by its name as well, and Enter may send.
-        answers.Enqueue("yes"); await Call("app_open", Program(@"C:\Program Files\Posta.exe", true));
+        await Call("app_open", Program(@"C:\Program Files\Posta.exe", true));
         desk.Label = "Gönder";
         await Call("app_look", new { window = 4 });
         answers.Enqueue("no");
