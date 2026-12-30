@@ -3,13 +3,17 @@ namespace Orchestrator.Core.Providers;
 public enum Access { ReadOnly, Write }
 public enum Failure { None, Quota, Auth, Other }
 
-/// <param name="Kind">text, tool, edit, output, model, now. "output" goes to the log only; "model" reports the model in use; "now" is shown but not logged.</param>
+/// <param name="Kind">text, tool, edit, output, model, effort, now. "output" goes to the log only; "model" and "effort" report what is in use; "now" is shown but not logged.</param>
 /// <param name="Act">What the agent does at this moment, see <see cref="Doing"/>, and <paramref name="On"/> what it does it with.</param>
 /// <param name="Helper">The helper that the agent called itself, when this comes from it. Its first activity has the kind "helper" and the task as text, its last one "helper-end".</param>
 public record Activity(string Kind, string Text, string? Path = null, string Act = "", string On = "", string? Helper = null);
 
 /// <param name="Efforts">Empty when the model takes no effort setting.</param>
-public record ModelInfo(string Id, string Label, string Description, List<string> Efforts);
+public record ModelInfo(string Id, string Label, string Description, List<string> Efforts)
+{
+    /// <summary>For an alias such as "sonnet": the model that it last stood for.</summary>
+    public string? Current { get; init; }
+}
 
 /// <param name="Tiers">light, standard and strong, each mapped to a model id.</param>
 public record ModelCatalog(List<ModelInfo> Models, Dictionary<string, string> Tiers)

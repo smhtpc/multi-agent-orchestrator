@@ -46,7 +46,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     {
         public string Id { get; } = NewId.Short();
         public Conversation Conv => conv;
-        public ConcurrentDictionary<string, (string? Model, string? Effort)> Invocations { get; } = new();
+        public ConcurrentDictionary<string, (string? Model, string? Effort, string Account, bool Fast)> Invocations { get; } = new();
         public Project Project => project;
         public CancellationTokenSource Cts { get; } = new();
         public CancellationToken Ct => Cts.Token;
@@ -177,7 +177,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 var model = task?.Provider == provider ? task.UsedModel : S.LeadModel.GetValueOrDefault(provider) ?? accounts.ModelFor(provider, new PlanTask());
                 var effort = accounts.Speed(provider, accounts.EffortFor(provider, model, "medium", chosen: false));
                 var res = await CallAsync(r, id, account, Prompts.Direct(history, text, Name(provider), about), Prompts.AnswerSchema, Access.ReadOnly, model, effort, null, _ => { }, cts.Token);
-                (answer.Model, answer.Effort) = r.Invocations[id];
+                (answer.Model, answer.Effort, answer.Account, answer.Fast) = r.Invocations[id];
                 if (res.Ok) answer.Text = res.Data?.Str("answer") ?? "";
                 else (answer.Kind, answer.Text) = ("error", I18n.T("{0} yanıt veremedi: {1}", Name(provider), ActivityFeed.Trim(res.Text, 300)));
                 answer.Usage = r.Usage.Count > 0 ? r.Usage : null;
@@ -452,7 +452,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             {
                 if (m.AgentId is { } id && _runs.TryGetValue(c.Id, out var run) &&
                     run.Invocations.TryGetValue(id, out var invocation))
-                    (m.Model, m.Effort) = invocation;
+                    (m.Model, m.Effort, m.Account, m.Fast) = invocation;
                 c.Messages.Add(m);
             }
             c.UpdatedAt = DateTimeOffset.UtcNow;
@@ -539,11 +539,13 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     static AgentState Now(AgentState a, Activity? now) => now is null ? a with { Act = "think" } : a with { Act = Doing.Act(now), On = now.On != "" || now.Act != "" ? now.On : now.Text, Text = now.Text };
 
     async Task<AgentResult> CallAsync(Run r, string agentId, Account a, string prompt, string schema, Access access, string? model, string? effort, string? resume,
-        Action<Activity> onActivity, CancellationToken ct, Steering? steering = null, string? taskTitle = null, Func<Func<Task<string>>, Task<string>>? pause = null)
+        Action<Activity> onActivity, CancellationToken ct, Steering? steering = null, string? taskTitle = null, Func<Func<Task<string>>, Task<string>>? pause = null, bool? fast = null)
     {
         if (resume is null) prompt = Prompts.Project(r.Project) + (taskTitle is null ? People.Note(accounts.ActiveReady().Select(x => x.Provider)) : "") + prompt;
-        r.Invocations[agentId] = (model, effort);
-        feed.SetModel(agentId, model, effort);
+        // Shown beside the agent's name: account, model, effort and speed.
+        var (used, level, quick) = (model, effort ?? "default", fast ?? S.Fast);
+        void Shown() { r.Invocations[agentId] = (used, level, a.Label, quick); feed.SetModel(agentId, used, level, a.Label, quick); }
+        Shown();
         Log(agentId, "prompt", prompt);
         AgentResult res;
         // A question of an agent that has ended must not stay open.
@@ -585,7 +587,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 if (!helpers.TryGetValue(key, out var h))
                 {
                     var n = Interlocked.Increment(ref r.Helpers);
-                    h = new(r.Id, $"{agentId}-h{n}", "", a.Provider, "helper", "coding", "", null) { Seat = People.Helper(n - 1), Parent = agentId };
+                    h = new(r.Id, $"{agentId}-h{n}", "", a.Provider, "helper", "coding", "", null) { Seat = People.Helper(n - 1), Parent = agentId, Account = a.Label, Fast = quick };
                 }
                 switch (x.Kind)
                 {
@@ -613,9 +615,11 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                     if (x.Helper is { } key) { Helper(key, x); return; }
                     if (x.Kind == "model")
                     {
-                        r.Invocations[agentId] = (x.Text, effort);
-                        feed.SetModel(agentId, x.Text, effort);
+                        accounts.Resolved(a.Provider, model, x.Text);
+                        used = x.Text;
+                        Shown();
                     }
+                    if (x.Kind == "effort") { level = x.Text; Shown(); return; }
                     if (x.Kind != "now") Log(agentId, x.Kind, x.Text);
                     if (x.Kind != "output") onActivity(Spoken(x));
                 }, OnQuota = q => { accounts.UpdateQuota(a, q); if (a.Quota?.Remaining(DateTimeOffset.UtcNow) <= Allocator.Low) Pulse(); },
@@ -1196,7 +1200,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             var model = accounts.ModelFor(helper.Provider, new PlanTask());
             var states = string.Join("; ", plan.Tasks.Select(x => $"{x.Id}: {x.Status}"));
             var res = await CallAsync(r, agentId, helper, Prompts.Split(plan, t, states, Models()), Prompts.SplitSchema, Access.ReadOnly, model,
-                accounts.EffortFor(helper.Provider, model, "medium", chosen: false), null, a => { if (a.Kind != "model") Agent("thinking", a.Text, a); }, ct);
+                accounts.Speed(helper.Provider, accounts.EffortFor(helper.Provider, model, "medium", chosen: false)), null, a => { if (a.Kind != "model") Agent("thinking", a.Text, a); }, ct);
             if (!res.Ok || res.Data is not { } d || !d.Bool("possible") || d.Str("title") is not { Length: > 0 } title || d.Str("instructions") is not { Length: > 0 } instructions) return;
             part = new PlanTask
             {
@@ -1242,8 +1246,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         var model = accounts.ModelFor(account.Provider, t);
         var effort = accounts.EffortFor(account.Provider, model, t.Effort, t.ChosenByUser);
         if (!t.ChosenByUser) effort = accounts.Speed(account.Provider, effort)!;
-        (t.UsedModel, t.UsedEffort) = (model, effort);
-        void Agent(string state, string text, Activity? now = null) => feed.Agent(Now(new(r.Id, agentId, t.Title, account.Provider, "worker", state, text, t.Id, t.UsedModel, effort) { Seat = People.Worker(plan, t), Tier = t.Tier }, now));
+        (t.UsedModel, t.UsedEffort, t.UsedFast) = (model, effort, S.Fast && (account.Provider != "claude" || !t.ChosenByUser));
+        Post(r.Conv, msg);
+        void Agent(string state, string text, Activity? now = null) => feed.Agent(Now(new(r.Id, agentId, t.Title, account.Provider, "worker", state, text, t.Id, t.UsedModel, effort) { Seat = People.Worker(plan, t), Tier = t.Tier, Account = account.Label, Fast = t.UsedFast }, now));
         Agent("coding", t.Title);
         var outside = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void OnActivity(Activity a)
@@ -1292,7 +1297,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                         : Prompts.Answered(t.Notes.Skip(told));
                     told = t.Notes.Count;
                 }
-                res = await CallAsync(r, agentId, account, prompt, Prompts.WorkSchema, Access.Write, model, effort, session, OnActivity, ct, r.Steer[t.Id], t.Title, Pause);
+                res = await CallAsync(r, agentId, account, prompt, Prompts.WorkSchema, Access.Write, model, effort, session, OnActivity, ct, r.Steer[t.Id], t.Title, Pause, t.UsedFast);
                 lock (r.Conv.Gate) if (res.Usage is { } u) t.Usage += u;
                 if (!res.Ok || res.Data?.Str("status") != "needs_input" || Asked.From(res.Data, res.Data?.Str("question")) is not { Count: > 0 } questions || res.SessionId is null || t.Questions >= 3) break;
 

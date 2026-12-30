@@ -39,9 +39,15 @@ function personOf(id, provider) {
   for (const m of S.conv?.messages ?? []) { const i = id && m.plan ? m.plan.tasks.findIndex(t => t.agentId === id) : -1; if (i >= 0) return at(6 + i % 16, m.plan.tasks[i].tier); }
   return at(memberSeat(provider), 'lead');
 }
+/** "claude-sonnet-4-6" as "Sonnet 4.6". The CLI reports Claude's models by id only. */
+const claudeName = id => {
+  const m = id.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?![\d])/), old = !m && id.match(/^claude-(\d+)(?:-(\d{1,2}))?-([a-z]+)/);
+  const [family, ...no] = m ? [m[1], m[2], m[3]] : old ? [old[3], old[1], old[2]] : [];
+  return family ? family[0].toUpperCase() + family.slice(1) + ' ' + no.filter(Boolean).join('.') : null;
+};
 const mname = (p, id) => {
-  const name = S.models[p]?.models.find(m => m.id === id)?.label;
-  return !name || id.startsWith(p + '-') && ['small','medium','large'].includes(id.slice(p.length + 1)) ? id : name;
+  const known = S.models[p]?.models.find(m => m.id === id);
+  return known?.current && claudeName(known.current) || known?.label || claudeName(id) || id;
 };
 const tierModel = (p, tier) => S.settings.tierModel?.[p + ':' + tier] || S.models[p]?.tiers[tier];
 const live = c => ['running', 'approval', 'question'].includes(c?.status);
@@ -211,12 +217,22 @@ const supportedEfforts = (id, model) => {
   return levels.size ? [...levels] : ['low', 'medium', 'high'];
 };
 const effortNames = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra' };
-const effortLabel = e => effortNames[e] ?? e;
+const effortLabel = e => e === 'default' ? L("Varsayılan efor") : effortNames[e] ?? e;
 const modelInfo = m => [m.model && mname(m.provider, m.model), effortLabel(m.effort)].filter(Boolean).join(' · ');
+/** The account that works, such as "Claude 1". What does not say follows the account in use. */
+const accountOf = m => m.account || S.accounts.find(a => a.active && a.provider === m.provider)?.label || pname(m.provider);
+const fastTag = m => m.fast ? '<span class="fast">Fast</span>' : '';
+const runsOn = m => [accountOf(m), modelInfo(m), m.fast && 'Fast'].filter(Boolean).join(' · ');
+/** Who does a task and how. Before it starts, this is what the settings and the plan say. */
+const taskRun = t => {
+  const provider = t.provider ?? t.expectedProvider, a = S.agents.get(t.agentId), waits = ['pending', 'waiting'].includes(t.status), own = provider === 'claude' && t.chosenByUser;
+  const fast = waits ? !!S.settings.fast && !own : !!t.usedFast, effort = effortOf(t), slower = { max: 'xhigh', xhigh: 'high', high: 'medium' };
+  return { provider, account: waits ? null : t.assignedTo, model: modelOf(t), effort: a?.effort ?? (waits && fast && provider === 'claude' ? slower[effort] ?? 'low' : effort), fast };
+};
 const taskOf = id => { for (const m of S.conv?.messages ?? []) { const i = id && m.plan ? m.plan.tasks.findIndex(t => t.agentId === id) : -1; if (i >= 0) return i + 1; } return 0; };
 const byLine = (m, note) => {
-  const name = m.provider ? pname(m.provider) : m.name, no = taskOf(m.agentId);
-  return `<div class="by">${mark(m.provider)}<b>${esc(name)}</b><span class="modelInfo clip">${esc(modelInfo(m))}</span>${no ? `<span class="no">${L("Görev {0}", no)}</span>` : ''}${note ? `<span class="dim">${note}</span>` : ''}${logBtn(m.agentId, name)}</div>`;
+  const name = m.provider ? (m.author ? m.account || pname(m.provider) : accountOf(m)) : m.name, no = taskOf(m.agentId);
+  return `<div class="by">${mark(m.provider)}<b>${esc(name)}</b><span class="modelInfo clip">${esc(modelInfo(m))}</span>${no ? `<span class="no">${L("Görev {0}", no)}</span>` : ''}${note ? `<span class="dim">${note}</span>` : ''}${fastTag(m)}${logBtn(m.agentId, name)}</div>`;
 };
 const stateIcon = s => `<span class="s" data-s="${esc(s)}" data-tip="${TASK[s] ?? esc(s)}" role="img" aria-label="${TASK[s] ?? esc(s)}">${s === 'running' ? '<span class="spin"></span>' : ic({ done: 'check', failed: 'x', asking: 'ask', waiting: 'clock', skipped: 'dash' }[s] ?? 'circle')}</span>`;
 
@@ -232,7 +248,7 @@ function pickHtml(t) {
   const levels = supportedEfforts(p, t.model || t.usedModel).filter(e => ['low', 'medium', 'high', 'xhigh', 'max'].includes(e));
   if (!levels.includes(effortOf(t))) levels.push(effortOf(t));
   return `<div class="pick" data-task="${esc(t.id)}"><select data-k="provider" aria-label="${L("Ajan")}">${opt('any', t.expectedProvider && !pinned ? pname(t.expectedProvider) + (" " + L("(otomatik)")) : L("Otomatik"), !pinned)}${[...new Set(on)].map(x => opt(x, pname(x), x === pinned)).join('')}</select>
-    <select data-k="model" aria-label="${L("Model")}">${Object.entries(TIER).map(([k, l]) => opt('tier:' + k, p && tierModel(p, k) ? `${mname(p, tierModel(p, k))}, ${l.toLocaleLowerCase(uiLocale)}` : l, !t.model && t.tier === k)).join('')}${pinned && known.length ? `<optgroup label="${L("Tüm modeller")}">${known.map(m => opt('model:' + m.id, m.label, t.model === m.id)).join('')}</optgroup>` : ''}</select>
+    <select data-k="model" aria-label="${L("Model")}">${Object.entries(TIER).map(([k, l]) => opt('tier:' + k, p && tierModel(p, k) ? `${mname(p, tierModel(p, k))}, ${l.toLocaleLowerCase(uiLocale)}` : l, !t.model && t.tier === k)).join('')}${pinned && known.length ? `<optgroup label="${L("Tüm modeller")}">${known.map(m => opt('model:' + m.id, mname(p, m.id), t.model === m.id)).join('')}</optgroup>` : ''}</select>
     <select data-k="effort" aria-label="${L("Efor")}">${levels.map(e => opt(e, effortLabel(e), e === effortOf(t))).join('')}</select></div>`;
 }
 // Until a task starts, its model and effort follow the settings, unless the user chose them in the plan.
@@ -240,7 +256,7 @@ const effortOf = t => t.usedEffort || !t.chosenByUser && S.settings.taskEffort?.
 const modelOf = t => { const p = t.provider ?? t.expectedProvider; return ['pending', 'waiting'].includes(t.status) && !t.chosenByUser && p && tierModel(p, t.tier) || t.usedModel; };
 function taskHtml(t, edit, no) {
   const by = t.provider ?? t.expectedProvider, line = (label, v) => v ? `<p><strong>${label}</strong> ${esc(v)}</p>` : '';
-  const meta = [by && pname(by), by && modelOf(t) && mname(by, modelOf(t)), effortLabel(effortOf(t))].filter(Boolean).join(' · ');
+  const meta = by ? runsOn(taskRun(t)) : effortLabel(effortOf(t));
   return `<div class="task">${stateIcon(t.status)}<div><details data-key="${esc('t' + t.id)}" ${isOpen('t' + t.id) ? 'open' : ''}><summary><b><span class="no">${L("Görev {0}", no)}</span> ${esc(t.title)}</b>${edit ? '' : `<div class="meta">${esc(meta)}</div>`}</summary>
     <div class="body"><p>${esc(t.result || t.instructions)}</p>${t.result ? line(L("Talimat:"), t.instructions) : ''}${t.warning ? `<p class="warnt">${esc(t.warning)}</p>` : ''}${line(L("Model ve efor:"), t.why)}${line(L("Ajan:"), t.assignReason)}${line(L("Sonradan gelen:"), (t.notes ?? []).join(' '))}
     ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
@@ -345,7 +361,7 @@ function working(run) {
 const ACT = { web: 'search', find: 'search', page: 'book', read: 'file', run: 'terminal', edit: 'pen', image: 'star', skill: 'star', tool: 'plug', step: 'plug', plan: 'list', wait: 'clock', team: 'team', compact: 'narrow', retry: 'refresh' };
 const doing = a => { const verb = a.verb || (a.act ? '' : a.text), on = a.on || ''; return (ACT[a.act] ? ic(ACT[a.act]) : '') + `<span class="clip"><b>${esc(verb)}</b>${verb && on ? ' ' : ''}${esc(on)}</span>`; };
 const taskNo = id => id ? (plan()?.plan.tasks.findIndex(t => t.id === id) ?? -1) + 1 : 0;
-const nowHtml = a => `<button class="now ${a.parent ? 'sub' : ''}" data-act="log" data-agent="${esc(a.agentId)}" data-name="${esc(a.name)}" data-tip="${esc([a.role === 'worker' || a.role === 'helper' ? a.name : '', L("Adımları göster")].filter(Boolean).join('\n'))}"><span class="spin" data-p="${esc(a.provider)}"></span><span class="who clip">${mark(a.provider)}<strong>${esc(pname(a.provider))}</strong><span class="modelInfo clip">${esc(modelInfo(a))}</span>${taskNo(a.taskId) ? `<span class="no">${L("Görev {0}", taskNo(a.taskId))}</span>` : a.role === 'helper' ? `<span class="no">${L("Yardımcı")}</span>` : ''}</span><span class="doing">${doing(a)}<time aria-hidden="true" data-since="${esc(a.since)}"></time></span></button>`;
+const nowHtml = a => `<button class="now ${a.parent ? 'sub' : ''}" data-act="log" data-agent="${esc(a.agentId)}" data-name="${esc(a.name)}" data-tip="${esc([a.role === 'worker' || a.role === 'helper' ? a.name : '', L("Adımları göster")].filter(Boolean).join('\n'))}"><span class="spin" data-p="${esc(a.provider)}"></span><span class="who clip">${mark(a.provider)}<strong>${esc(accountOf(a))}</strong><span class="modelInfo clip">${esc(modelInfo(a))}</span>${taskNo(a.taskId) ? `<span class="no">${L("Görev {0}", taskNo(a.taskId))}</span>` : a.role === 'helper' ? `<span class="no">${L("Yardımcı")}</span>` : ''}${fastTag(a)}</span><span class="doing">${doing(a)}<time aria-hidden="true" data-since="${esc(a.since)}"></time></span></button>`;
 /** How long the current step has been going on. Only the numbers change, so nothing is drawn anew. */
 function tick() {
   for (const t of document.querySelectorAll('time[data-since]')) { const s = Math.floor((Date.now() - Date.parse(t.dataset.since)) / 1000); t.textContent = s < 3 ? '' : s < 60 ? `${s} ${L("sn")}` : `${Math.floor(s / 60)} ${L("dk")} ${s % 60} ${L("sn")}`; }
@@ -706,14 +722,15 @@ const memberOf = id => id.startsWith('member-') ? id.slice(7) : null;
 function agentInfo(id) {
   const p = memberOf(id); if (p) return { provider: p };
   const a = S.agents.get(id), ms = S.conv?.messages ?? [], t = ms.flatMap(m => m.plan?.tasks ?? []).findLast(t => t.agentId === id), m = ms.findLast(m => m.agentId === id);
-  return { a, t, m, provider: a?.provider ?? t?.provider ?? m?.provider, model: a?.model ?? t?.usedModel ?? m?.model, effort: a?.effort ?? (t && effortOf(t)) ?? m?.effort };
+  return { a, t, m, provider: a?.provider ?? t?.provider ?? m?.provider, model: a?.model ?? t?.usedModel ?? m?.model, effort: a?.effort ?? (t && effortOf(t)) ?? m?.effort,
+    account: a?.account ?? (t ? taskRun(t).account : m && (m.account || pname(m.provider))), fast: a?.fast ?? (t ? taskRun(t).fast : m?.fast) };
 }
 function drawAgent(end) {
   const id = S.member, box = id && dlg.open && $('agentInfo'); if (!box) return;
   const i = agentInfo(id), member = memberOf(id), acc = S.accounts.find(a => a.active && a.provider === i.provider);
   const question = S.conv?.messages.findLast(m => m.agentId === id && m.question?.state === 'open');
   const state = question ? TASK.asking : i.t && i.t.status !== 'running' ? TASK[i.t.status] : i.a ? $('scene')?.contentWindow?.OfficeSim?.STATE_LABEL?.[i.a.state] ?? '' : '';
-  const line = [pname(i.provider), modelInfo(i), state].filter(Boolean).join(' · ');
+  const line = [runsOn(i), state].filter(Boolean).join(' · ');
   put2(box, `<p class="dim small">${esc(line)}</p>${member && acc ? quota(acc).ws.map(w => `<p>${esc(quotaLine(w))}</p>`).join('') : ''}${question ? `<p class="warnt">${esc(question.text)}</p>` : ''}${i.t ? `<details class="small"><summary class="dim">${L("Görev")}</summary><p>${esc(i.t.instructions)}</p></details>${i.t.warning ? `<p class="warnt small">${esc(i.t.warning)}</p>` : ''}` : ''}`);
   const target = member ?? id, list = (S.conv?.messages ?? []).filter(m => m.target === target).slice(-12);
   if (put2($('asked'), list.map(m => m.author === 'user' ? `<div class="user"><div>${esc(m.text)}</div>${awaited(m) ? `<span class="to"><span class="spin"></span>${esc(L("{0} yanıtlıyor", m.name))}</span>` : ''}</div>` : m.kind === 'error' ? `<div class="error">${md(m.text)}</div>` : md(m.text)).join('')) || end) $('asked').scrollTop = $('asked').scrollHeight;

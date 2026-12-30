@@ -37,6 +37,9 @@ public record AgentState(string RunId, string AgentId, string Name, string Provi
     /// <summary>Stands for the name, see <see cref="People"/>.</summary>
     public int Seat { get; init; }
     public string? Tier { get; init; }
+    /// <summary>Label of the account it works with.</summary>
+    public string? Account { get; init; }
+    public bool? Fast { get; init; }
     /// <summary>The agent that called this helper.</summary>
     public string? Parent { get; init; }
     public string Act { get; init; } = "";
@@ -67,12 +70,12 @@ public class ActivityFeed : Hub
         return t.Length <= max ? t : t[..(max - 1)] + "…";
     }
 
-    public void SetModel(string id, string? model, string? effort)
+    public void SetModel(string id, string? model, string? effort, string account, bool fast)
     {
         lock (Gate)
         {
             if (_agents.TryGetValue(id, out var agent))
-                Agent(agent with { Model = model, Effort = effort });
+                Agent(agent with { Model = model, Effort = effort, Account = account, Fast = fast });
         }
     }
 
@@ -88,6 +91,7 @@ public class ActivityFeed : Hub
             {
                 if (a.Role != "worker" && a.Model == null && a.Effort == null && old.Provider == a.Provider)
                     a = a with { Model = old.Model, Effort = old.Effort };
+                if (old.Provider == a.Provider) a = a with { Account = a.Account ?? old.Account, Fast = a.Fast ?? old.Fast };
                 if (old with { Ts = a.Ts } == a) return;
             }
             _agents[a.AgentId] = a;

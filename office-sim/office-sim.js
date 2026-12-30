@@ -483,7 +483,7 @@ class OfficeSim {
     for (const a of all) if (a.member && !this.members.some(m => m.provider === a.provider)) this._setState(a, 'offline');
     for (const m of this.members) if (!busy(m.provider)) {
       const a = this.agents.get('member-' + m.provider);
-      if (a && a.state !== 'offline') { Object.assign(a, { name: m.name, rank: m.rank, model: m.model, effort: m.effort }); this._emit('change'); }
+      if (a && a.state !== 'offline') { Object.assign(a, { name: m.name, rank: m.rank, model: m.model, effort: m.effort, account: m.account, fast: m.fast }); this._emit('change'); }
       else this._agentEvent({ ...m, agentId: 'member-' + m.provider, role: '', state: 'idle' }, true);
     }
   }
@@ -499,7 +499,7 @@ class OfficeSim {
     const id = String(ev.agentId), state = STATES.includes(ev.state) ? ev.state : null, text = String(ev.text || '');
     let a = this.agents.get(id); if (a && a.state === 'offline') { this._drop(a); a = null; }
     if (!a) { a = this._spawn(id, ev); a.member = !!member; }
-    a.stale = false; if (ev.model) a.model = String(ev.model); if (ev.effort) a.effort = String(ev.effort); if (ev.person || ev.name) a.name = String(ev.person || ev.name); if (ev.person) a.task = String(ev.name || ''); if (ev.rank) a.rank = String(ev.rank); if (ROLE_LABEL[ev.role]) a.role = ev.role; a.taskId = ev.taskId == null ? null : String(ev.taskId);
+    a.stale = false; if (ev.model) a.model = String(ev.model); if (ev.effort) a.effort = String(ev.effort); if (ev.account) a.account = String(ev.account); if (ev.fast != null) a.fast = !!ev.fast; if (ev.person || ev.name) a.name = String(ev.person || ev.name); if (ev.person) a.task = String(ev.name || ''); if (ev.rank) a.rank = String(ev.rank); if (ROLE_LABEL[ev.role]) a.role = ev.role; a.taskId = ev.taskId == null ? null : String(ev.taskId);
     if (state && (state !== a.state || a.fresh)) this._setState(a, state); else if (a.fresh) this._route(a);
     if (a.fresh && performance.now() < this.settled) this._seat(a);
     if (text !== a.said) { a.said = text; if (text) this._say(a, text, a.state === 'thinking' ? 'think' : 'say'); else a.textT = 0; }   // tam durum tekrar gelirse balon yinelenmez

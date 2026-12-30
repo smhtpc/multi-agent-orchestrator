@@ -36,16 +36,15 @@ function statusLine(c) {
   if (c.status === 'question') return c.last || L("Yanıtınızı bekliyor");
   if (c.status !== 'running') return (c.status === 'interrupted' ? (L("Yarım kaldı.") + " ") : '') + (c.last ?? '');
   const act = working(c.run).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
-  return act ? `${pname(act.provider)}: ${act.text || act.verb || L("çalışıyor")}` : S.runs.get(c.run)?.text ?? L("Başlıyor");
+  return act ? `${accountOf(act)}: ${act.text || act.verb || L("çalışıyor")}` : S.runs.get(c.run)?.text ?? L("Başlıyor");
 }
-const whoRuns = t => { const provider = t.provider ?? t.expectedProvider; return provider ? [pname(provider), modelInfo({ provider, model: modelOf(t), effort: S.agents.get(t.agentId)?.effort ?? effortOf(t) })].filter(Boolean).join(' · ') : ''; };
+const whoRuns = t => t.provider ?? t.expectedProvider ? runsOn(taskRun(t)) : '';
 function teamHtml() {
   const pl = plan()?.plan, run = S.conversations.find(c => c.id === S.conv.id)?.run, agents = [...S.agents.values()].filter(a => a.runId === run);
   const row = (icon, title, text, id, sub, who) => `<button class="agent ${sub ? 'sub' : ''}" ${id ? `data-act="log" data-agent="${esc(id)}" data-name="${esc(title)}"` : 'disabled'}>${icon}<span>${esc(title)}</span>${who ? `<span class="meta">${esc(who)}</span>` : ''}${text ? `<span class="meta">${esc(text)}</span>` : ''}</button>`;
   const spin = p => `<span class="s" data-p="${esc(p)}"><span class="spin"></span></span>`, say = a => WORKING.includes(a.state) ? a.text || a.verb : a.text || { done: L("Bitirdi"), error: L("Hata") }[a.state];
-  const runs = a => [pname(a.provider), modelInfo(a)].filter(Boolean).join(' · ');
-  const helpers = id => agents.filter(a => a.parent === id).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : stateIcon('done'), L("Yardımcı"), [a.name, WORKING.includes(a.state) ? a.text || a.verb : ''].filter(Boolean).join(' · '), a.agentId, true, runs(a)) + helpers(a.agentId)).join('');
-  const lead = agents.filter(a => a.role !== 'worker' && !a.parent).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : mark(a.provider), pname(a.provider), say(a), a.agentId, false, modelInfo(a)) + helpers(a.agentId)).join('');
+  const helpers = id => agents.filter(a => a.parent === id).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : stateIcon('done'), L("Yardımcı"), [a.name, WORKING.includes(a.state) ? a.text || a.verb : ''].filter(Boolean).join(' · '), a.agentId, true, runsOn(a)) + helpers(a.agentId)).join('');
+  const lead = agents.filter(a => a.role !== 'worker' && !a.parent).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : mark(a.provider), accountOf(a), say(a), a.agentId, false, [modelInfo(a), a.fast && 'Fast'].filter(Boolean).join(' · ')) + helpers(a.agentId)).join('');
   const tasks = busy() || S.conv.status === 'interrupted' ? pl?.tasks.map((t, i) => row(stateIcon(t.status), `${L("Görev {0}", i + 1)} · ${t.title}`, t.status === 'running' ? S.agents.get(t.agentId)?.text : TASK[t.status], t.agentId, false, whoRuns(t)) + (t.agentId ? helpers(t.agentId) : '')).join('') ?? '' : '';
   return lead || tasks ? `<div class="team">${lead}${tasks}</div>` : '';
 }
@@ -205,7 +204,7 @@ let teamKey = '';
 function drawOfficeQuota() {
   const box = $('officeQuota'); if (!box) return;
   put2(box, activeAccounts().map(a => { const n = quota(a).tight; return `<span class="quota" tabindex="0" data-tip="${esc(accountTip(a))}">${mark(a.provider)}${n == null ? L("bilinmiyor") : ringHtml(a)}</span>`; }).join(''));
-  const team = activeAccounts().map(a => ({ provider: a.provider, name: personOf(null, a.provider).name, rank: RANK.lead, model: S.settings.leadModel?.[a.provider] || '', effort: S.settings.leadEffort?.[a.provider] || '' })), key = JSON.stringify(team), sim = $('scene')?.contentWindow?.officeSim;
+  const team = activeAccounts().map(a => ({ provider: a.provider, name: personOf(null, a.provider).name, rank: RANK.lead, model: S.settings.leadModel?.[a.provider] || '', effort: S.settings.leadEffort?.[a.provider] || '', account: a.label, fast: !!S.settings.fast })), key = JSON.stringify(team), sim = $('scene')?.contentWindow?.officeSim;
   if (sim && teamKey !== key) { teamKey = key; sim.setMembers(team); }
 }
 
@@ -231,7 +230,7 @@ function officeMode(on) {
       if (!S.office || !frame.isConnected) return;
       const sim = frame.contentWindow.officeSim;
       if (!sim) return;
-      frame.contentWindow.officeModel = (provider, model, effort) => modelInfo({ provider, model, effort });
+      frame.contentWindow.officeModel = runsOn;
       sim.on('select', id => { if (id && S.member !== id) selectAgent(id).catch(e => toast(e.message)); });
       drawOfficeQuota();
     };

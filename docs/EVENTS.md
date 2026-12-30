@@ -26,6 +26,7 @@ Orkestratör, ajanların durumunu JSON olayları olarak yayınlar. Pixel-art ofi
 | `text` | En fazla 140 karakter, konuşma balonu için; boş olabilir |
 | `taskId` | Çalışılan plan görevi veya `null` |
 | `model`, `effort` | Alt ajanın modeli ve eforu; bilinmiyorsa `null` |
+| `account`, `fast` | Çalıştığı hesabın adı ve hızlı modda olup olmadığı; bilinmiyorsa `null` |
 | `person`, `rank` | Ajanın seçilen dildeki adı ve rütbesi; `name` görevin adı olarak kalır |
 | `parent` | Yardımcıyı çağıran ajanın `agentId` değeri; yoksa `null` |
 | `act`, `verb`, `on` | O anki adım: türü (`think`, `web`, `page`, `read`, `find`, `run`, `edit`, `image`, `skill`, `tool`, `plan`, `wait`, `team`, `compact`, `retry`), ekranda görünen fiili ve neyin üzerinde olduğu |

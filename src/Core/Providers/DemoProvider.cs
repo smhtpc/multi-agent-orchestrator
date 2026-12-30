@@ -35,7 +35,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
     public static bool Secret { get; private set; }
     static readonly List<string> Efforts = ["low", "medium", "high"];
     public Task<ModelCatalog> ModelsAsync(Account a, Settings s, CancellationToken ct) => Task.FromResult(new ModelCatalog(
-        [new(id + "-small", I18n.T("Küçük"), "", Efforts), new(id + "-medium", I18n.T("Orta"), "", Efforts), new(id + "-large", I18n.T("Büyük"), "", Efforts)],
+        [new(id + "-small", id == "claude" ? "Haiku 4.5" : "GPT-5.4 mini", "", Efforts), new(id + "-medium", id == "claude" ? "Sonnet 4.6" : "GPT-5.4", "", Efforts), new(id + "-large", id == "claude" ? "Opus 4.6" : "GPT-5.5", "", Efforts)],
         new() { ["light"] = id + "-small", ["standard"] = id + "-medium", ["strong"] = id + "-large" }));
 
     public async Task<AgentResult> RunAsync(AgentRequest r, CancellationToken ct)

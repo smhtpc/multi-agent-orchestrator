@@ -293,6 +293,20 @@ public partial class AccountService
         finally { sem.Release(); }
     }
 
+    /// <summary>Remembers which model an alias stands for, so that its version can be shown before the next start too.</summary>
+    public void Resolved(string provider, string? asked, string used)
+    {
+        lock (_gate)
+        {
+            if (asked is null || asked == used || !Catalogs.TryGetValue(provider, out var c) || c.Models.FindIndex(m => m.Id == asked) is var i && (i < 0 || c.Models[i].Current == used)) return;
+            var models = c.Models.ToList();
+            models[i] = models[i] with { Current = used };
+            Catalogs[provider] = c = c with { Models = models };
+            _store.Save("models", Catalogs);
+            _ui.Publish(new { type = "models", provider, catalog = c });
+        }
+    }
+
     async Task ReadModelsAsync(Account a, IProvider p, CancellationToken ct)
     {
         lock (_gate) if (!_staleModels.Contains(p.Id) && Catalogs.ContainsKey(p.Id)) return;
@@ -301,6 +315,8 @@ public partial class AccountService
             if (await p.ModelsAsync(a, Settings, ct) is not { Models.Count: > 0 } models) return;
             lock (_gate)
             {
+                if (Catalogs.GetValueOrDefault(p.Id) is { } old)
+                    models = models with { Models = [.. models.Models.Select(m => m with { Current = old.Models.Find(o => o.Id == m.Id)?.Current })] };
                 Catalogs[p.Id] = models;
                 _staleModels.Remove(p.Id);
                 _store.Save("models", Catalogs);

@@ -1,7 +1,6 @@
 {
   "name": "Español",
   "messages": {
-    "Orta": "Medio",
     "Hafif": "Ligero",
     "Standart": "Estándar",
     "Güçlü": "Potente",
@@ -537,8 +536,6 @@
     "Demo yanıtı: gerçek bir model çağrılmadı.": "Respuesta de demo. No se usó un modelo real.",
     "Seçenekleri tartıyor": "Evaluando opciones",
     "Proje dosyalarını okuyor": "Leyendo archivos del proyecto",
-    "Büyük": "Grande",
-    "Küçük": "Pequeño",
     "Ajan beklenen biçimde yanıt vermedi:": "Formato de respuesta inesperado:",
     "Saat geçersiz.": "Hora no válida.",
     "Ne yapılacağını yazın.": "Describe la tarea.",
@@ -886,6 +883,7 @@
     "Projenin dışındaki bir klasöre yazmak istiyor:\n\n```\n{0}\n```": "Quiere escribir en una carpeta fuera del proyecto:\n\n```\n{0}\n```",
     "Proje dışındaki klasör kullanılmadı: {0}": "No se usó la carpeta fuera del proyecto: {0}",
     "Tehlikeli olduğu için engellendi ({0})": "Bloqueado por ser peligroso ({0})",
-    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "cambiar el historial de git, su remoto o trabajo sin guardar"
+    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "cambiar el historial de git, su remoto o trabajo sin guardar",
+    "Varsayılan efor": "Esfuerzo predeterminado"
   }
 }

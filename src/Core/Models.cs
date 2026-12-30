@@ -182,6 +182,8 @@ public class PlanTask
     public string Effort { get; set; } = "medium";
     /// <summary>The effort it was started with.</summary>
     public string? UsedEffort { get; set; }
+    /// <summary>It was started in fast mode.</summary>
+    public bool UsedFast { get; set; }
     /// <summary>The planner's reason for tier, effort and agent.</summary>
     public string Why { get; set; } = "";
     public string PreferredProvider { get; set; } = "any";
@@ -294,7 +296,12 @@ public class Plan
 public class ChatMessage
 {
     public string? Model { get; set; }
+    /// <summary>"default" when the CLI chose it and did not say which.</summary>
     public string? Effort { get; set; }
+    /// <summary>Label of the account it was written with.</summary>
+    public string? Account { get; set; }
+    /// <summary>Written in fast mode.</summary>
+    public bool Fast { get; set; }
     public string Id { get; set; } = NewId.Short();
     public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>user, agent, system</summary>

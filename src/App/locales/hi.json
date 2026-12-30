@@ -1,7 +1,6 @@
 {
   "name": "हिन्दी",
   "messages": {
-    "Orta": "मध्यम",
     "Hafif": "हल्का",
     "Standart": "मानक",
     "Güçlü": "शक्तिशाली",
@@ -537,8 +536,6 @@
     "Demo yanıtı: gerçek bir model çağrılmadı.": "डेमो जवाब। कोई असली मॉडल नहीं चला।",
     "Seçenekleri tartıyor": "विकल्प जाँच रहा है",
     "Proje dosyalarını okuyor": "प्रोजेक्ट फ़ाइलें पढ़ रहा है",
-    "Büyük": "बड़ा",
-    "Küçük": "छोटा",
     "Ajan beklenen biçimde yanıt vermedi:": "एजेंट का जवाब अप्रत्याशित प्रारूप में है:",
     "Saat geçersiz.": "अमान्य समय।",
     "Ne yapılacağını yazın.": "काम का विवरण लिखें।",
@@ -886,6 +883,7 @@
     "Projenin dışındaki bir klasöre yazmak istiyor:\n\n```\n{0}\n```": "प्रोजेक्ट के बाहर के एक फ़ोल्डर में लिखना चाहता है:\n\n```\n{0}\n```",
     "Proje dışındaki klasör kullanılmadı: {0}": "प्रोजेक्ट के बाहर का फ़ोल्डर इस्तेमाल नहीं हुआ: {0}",
     "Tehlikeli olduğu için engellendi ({0})": "खतरनाक होने से रोका गया ({0})",
-    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "git इतिहास, उसका पता या बिना सहेजा काम बदलना"
+    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "git इतिहास, उसका पता या बिना सहेजा काम बदलना",
+    "Varsayılan efor": "डिफ़ॉल्ट प्रयास"
   }
 }

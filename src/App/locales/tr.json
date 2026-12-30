@@ -1,7 +1,6 @@
 {
   "name": "Türkçe",
   "messages": {
-    "Orta": "Orta",
     "Hafif": "Hafif",
     "Standart": "Standart",
     "Güçlü": "Güçlü",
@@ -537,8 +536,6 @@
     "Demo yanıtı: gerçek bir model çağrılmadı.": "Demo yanıtı: gerçek bir model çağrılmadı.",
     "Seçenekleri tartıyor": "Seçenekleri tartıyor",
     "Proje dosyalarını okuyor": "Proje dosyalarını okuyor",
-    "Büyük": "Büyük",
-    "Küçük": "Küçük",
     "Ajan beklenen biçimde yanıt vermedi:": "Ajan beklenen biçimde yanıt vermedi:",
     "Saat geçersiz.": "Saat geçersiz.",
     "Ne yapılacağını yazın.": "Ne yapılacağını yazın.",
@@ -886,6 +883,7 @@
     "Projenin dışındaki bir klasöre yazmak istiyor:\n\n```\n{0}\n```": "Projenin dışındaki bir klasöre yazmak istiyor:\n\n```\n{0}\n```",
     "Proje dışındaki klasör kullanılmadı: {0}": "Proje dışındaki klasör kullanılmadı: {0}",
     "Tehlikeli olduğu için engellendi ({0})": "Tehlikeli olduğu için engellendi ({0})",
-    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme"
+    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme",
+    "Varsayılan efor": "Varsayılan efor"
   }
 }

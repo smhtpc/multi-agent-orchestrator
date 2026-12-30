@@ -45,7 +45,7 @@ setPanel(closed); $('toggle').onclick = () => {
   if (embedded) document.cookie = `officeTeam=${c ? 0 : 1}; max-age=31536000; path=/; samesite=strict`;
 };
 /* Kimin hangi modelle çalıştığı, üzerine gelince yanında çıkar. */
-const tip = $('tip'), modelOf = a => [a.providerLabel, window.officeModel ? window.officeModel(a.provider, a.model, a.effort) : [a.model, a.effort].filter(Boolean).join(' · ')].filter(Boolean).join(' · ');
+const tip = $('tip'), modelOf = a => window.officeModel ? window.officeModel(a) : [a.account || a.providerLabel, a.model, a.effort, a.fast && 'Fast'].filter(Boolean).join(' · ');
 function showTip(id, x, y, before) {
   const a = id && sim.agents.get(id); tip.hidden = !a; if (!a) return;
   tip.textContent = [a.rank, modelOf(a), a.role === 'worker' || a.role === 'helper' ? a.task : ''].filter(Boolean).join(' · '); const r = tip.getBoundingClientRect(), left = before || x + 16 + r.width > innerWidth ? x - r.width - 10 : x + 16;

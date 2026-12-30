@@ -1,7 +1,6 @@
 {
   "name": "Русский",
   "messages": {
-    "Orta": "Средний",
     "Hafif": "Лёгкий",
     "Standart": "Стандартный",
     "Güçlü": "Мощный",
@@ -537,8 +536,6 @@
     "Demo yanıtı: gerçek bir model çağrılmadı.": "Демоответ. Реальная модель не вызывалась.",
     "Seçenekleri tartıyor": "Сравнивает варианты",
     "Proje dosyalarını okuyor": "Читает файлы проекта",
-    "Büyük": "Большой",
-    "Küçük": "Маленький",
     "Ajan beklenen biçimde yanıt vermedi:": "Неожиданный формат ответа агента:",
     "Saat geçersiz.": "Неверное время.",
     "Ne yapılacağını yazın.": "Опишите задачу.",
@@ -886,6 +883,7 @@
     "Projenin dışındaki bir klasöre yazmak istiyor:\n\n```\n{0}\n```": "Хочет записать в папку вне проекта:\n\n```\n{0}\n```",
     "Proje dışındaki klasör kullanılmadı: {0}": "Папка вне проекта не использована: {0}",
     "Tehlikeli olduğu için engellendi ({0})": "Заблокировано как опасное ({0})",
-    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "изменение истории git, его адреса или несохранённой работы"
+    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "изменение истории git, его адреса или несохранённой работы",
+    "Varsayılan efor": "Усилие по умолчанию"
   }
 }

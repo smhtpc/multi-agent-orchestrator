@@ -1,7 +1,6 @@
 {
   "name": "العربية",
   "messages": {
-    "Orta": "متوسط",
     "Hafif": "خفيف",
     "Standart": "قياسي",
     "Güçlü": "قوي",
@@ -537,8 +536,6 @@
     "Demo yanıtı: gerçek bir model çağrılmadı.": "رد تجريبي. لم يُستدعَ نموذج حقيقي.",
     "Seçenekleri tartıyor": "يقارن الخيارات",
     "Proje dosyalarını okuyor": "يقرأ ملفات المشروع",
-    "Büyük": "كبير",
-    "Küçük": "صغير",
     "Ajan beklenen biçimde yanıt vermedi:": "تنسيق رد الوكيل غير متوقع:",
     "Saat geçersiz.": "وقت غير صالح.",
     "Ne yapılacağını yazın.": "أدخل وصف المهمة.",
@@ -886,6 +883,7 @@
     "Projenin dışındaki bir klasöre yazmak istiyor:\n\n```\n{0}\n```": "يريد الكتابة في مجلد خارج المشروع:\n\n```\n{0}\n```",
     "Proje dışındaki klasör kullanılmadı: {0}": "لم يُستخدم المجلد الموجود خارج المشروع: {0}",
     "Tehlikeli olduğu için engellendi ({0})": "تم المنع لأنه خطير ({0})",
-    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "تغيير سجل git أو عنوانه أو عمل غير محفوظ"
+    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "تغيير سجل git أو عنوانه أو عمل غير محفوظ",
+    "Varsayılan efor": "الجهد الافتراضي"
   }
 }

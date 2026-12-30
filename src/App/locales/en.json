@@ -1,7 +1,6 @@
 {
   "name": "English",
   "messages": {
-    "Orta": "Medium",
     "Hafif": "Light",
     "Standart": "Standard",
     "Güçlü": "Powerful",
@@ -537,8 +536,6 @@
     "Demo yanıtı: gerçek bir model çağrılmadı.": "Demo reply. No real model was called.",
     "Seçenekleri tartıyor": "Weighing options",
     "Proje dosyalarını okuyor": "Reading project files",
-    "Büyük": "Large",
-    "Küçük": "Small",
     "Ajan beklenen biçimde yanıt vermedi:": "Unexpected agent response format:",
     "Saat geçersiz.": "Invalid time.",
     "Ne yapılacağını yazın.": "Enter a task description.",
@@ -886,6 +883,7 @@
     "Projenin dışındaki bir klasöre yazmak istiyor:\n\n```\n{0}\n```": "Wants to write to a folder outside the project:\n\n```\n{0}\n```",
     "Proje dışındaki klasör kullanılmadı: {0}": "The folder outside the project was not used: {0}",
     "Tehlikeli olduğu için engellendi ({0})": "Blocked because it is dangerous ({0})",
-    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "changing git history, its remote or unsaved work"
+    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "changing git history, its remote or unsaved work",
+    "Varsayılan efor": "Default effort"
   }
 }

@@ -125,6 +125,7 @@ public class CodexProvider(string scratchDir) : IProvider
             var started = await c.CallAsync(r.ResumeId != null ? "thread/resume" : "thread/start", thread);
             session = started.Obj("thread")?.Str("id") ?? session;
             if (started.Str("model") is { } model) r.OnActivity?.Invoke(new("model", model));
+            if (r.Effort is null && started.Str("reasoningEffort") is { } level) r.OnActivity?.Invoke(new("effort", level));
             var turn = new JsonObject
             {
                 ["threadId"] = session,

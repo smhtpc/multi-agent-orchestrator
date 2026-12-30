@@ -755,4 +755,22 @@ public sealed class EngineTests : IDisposable
         await Done();
         Assert.False(_engine.Working);
     }
+
+    [Fact]
+    public async Task Account_model_effort_and_speed_are_kept_with_what_an_agent_did()
+    {
+        await AddBoth();
+        _accounts.SaveSettings(new Settings { ApprovePlan = false, Help = false, Fast = true });
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.All(Plan.Tasks, t => Assert.True(t.UsedFast));
+        var said = _conv.Messages.Where(m => m.Author == "agent" && m.AgentId != null && m.Kind != "final").ToList();
+        Assert.NotEmpty(said);
+        Assert.All(said, m => Assert.True(m.Fast && m.Model != null && m.Effort != null && _accounts.All.Single(a => a.Provider == m.Provider).Label == m.Account, m.Kind));
+
+        // An alias shows the version that it stood for, also after the list of models is read again.
+        var alias = _accounts.CatalogsCopy()["claude"].Models[0].Id;
+        _accounts.Resolved("claude", alias, "claude-sonnet-4-6");
+        Assert.Equal("claude-sonnet-4-6", _accounts.CatalogsCopy()["claude"].Models[0].Current);
+    }
 }

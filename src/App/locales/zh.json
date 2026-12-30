@@ -1,7 +1,6 @@
 {
   "name": "简体中文",
   "messages": {
-    "Orta": "中",
     "Hafif": "轻量",
     "Standart": "标准",
     "Güçlü": "强力",
@@ -537,8 +536,6 @@
     "Demo yanıtı: gerçek bir model çağrılmadı.": "演示回复。未调用真实模型。",
     "Seçenekleri tartıyor": "正在权衡方案",
     "Proje dosyalarını okuyor": "正在读取项目文件",
-    "Büyük": "大",
-    "Küçük": "小",
     "Ajan beklenen biçimde yanıt vermedi:": "智能体回复格式异常：",
     "Saat geçersiz.": "时间无效。",
     "Ne yapılacağını yazın.": "请输入任务说明。",
@@ -886,6 +883,7 @@
     "Projenin dışındaki bir klasöre yazmak istiyor:\n\n```\n{0}\n```": "想要写入项目外的文件夹：\n\n```\n{0}\n```",
     "Proje dışındaki klasör kullanılmadı: {0}": "未使用项目外的文件夹：{0}",
     "Tehlikeli olduğu için engellendi ({0})": "因危险已阻止（{0}）",
-    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "更改 git 历史、远程地址或未保存的工作"
+    "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "更改 git 历史、远程地址或未保存的工作",
+    "Varsayılan efor": "默认强度"
   }
 }
