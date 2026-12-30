@@ -368,7 +368,7 @@ static class Program
         app.MapPost("/api/conversations/{id}/resume", (string id) => { var c = Conv(id); engine.Resume(c, Proj(c.ProjectId)); });
         app.MapPost("/api/conversations/{id}/stop", (string id) => engine.Stop(id));
         app.MapPost("/api/conversations/{id}/decide", (string id, Decision b) => engine.Decide(id, b.Ok, b.Feedback ?? ""));
-        app.MapPost("/api/conversations/{id}/answer", (string id, NewAnswer b) => engine.Answer(id, b.MessageId, b.Text ?? ""));
+        app.MapPost("/api/conversations/{id}/answer", (string id, NewAnswer b) => { var c = Conv(id); engine.Answer(c, Proj(c.ProjectId), b.MessageId, b.Text ?? ""); });
         app.MapPatch("/api/conversations/{id}/tasks/{taskId}", (string id, string taskId, EditTask b) => engine.EditTask(id, taskId, b.Provider, b.Tier, b.Model, b.Effort));
         app.MapGet("/api/conversations/{id}/diff", async (string id, string message, string path) => { var c = Conv(id); return Results.Text(Json.Write(new { diff = await engine.DiffAsync(c, Proj(c.ProjectId), message, path) }), "application/json"); });
         app.MapPost("/api/conversations/{id}/apply", async (string id, Apply b) => { var c = Conv(id); return Results.Text(Json.Write(new { skipped = await engine.ApplyChangesAsync(c, Proj(c.ProjectId), b.MessageId, b.Paths, b.Undo) }), "application/json"); });

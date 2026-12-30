@@ -277,6 +277,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         var run = Begin(conv, project);
         run.Request = request;
         run.Later.AddRange(later);
+        lock (conv.Gate)
+            foreach (var m in conv.Messages.Where(conv.Waits))
+                foreach (var t in msg.Plan.Tasks.Where(t => t.AgentId == m.AgentId)) t.Notes.Add(Prompts.Late(m.Text, m.Question!.Options, null));
         foreach (var t in msg.Plan.Tasks.Where(t => !t.Finished)) (t.Status, t.Result) = ("pending", null);
         Post(conv, new ChatMessage { Kind = "notice", Text = I18n.T("Kalan görevlere devam ediliyor.") });
         Launch(run, async () => { run.Leads = MakeLeads(run); await BuildAsync(run, msg); });
@@ -322,6 +325,32 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     }
 
     /// <summary>Answers an agent's question. An empty answer leaves the decision to the agent.</summary>
+    public void Answer(Conversation conv, Project project, string messageId, string text)
+    {
+        text = text.Trim();
+        var resume = false;
+        if (!_runs.ContainsKey(conv.Id))
+        {
+            ChatMessage? m;
+            lock (conv.Gate) m = conv.Messages.Find(m => m.Id == messageId && conv.Waits(m));
+            if (m != null)
+            {
+                CheckStart(project);
+                lock (conv.Gate)
+                {
+                    if (!conv.Waits(m)) throw new UserError(I18n.T("Bu soru artık yanıt beklemiyor."));
+                    foreach (var t in conv.Messages.FindLast(x => x.Plan is { Approved: true })!.Plan!.Tasks.Where(t => t.AgentId == m.AgentId)) t.Notes.Add(Prompts.Late(m.Text, m.Question!.Options, text));
+                    (m.Question!.State, m.Question.Answer) = ("answered", text);
+                    resume = !conv.Messages.Any(conv.Waits);
+                }
+                Post(conv, m);
+                if (resume) Resume(conv, project);
+                return;
+            }
+        }
+        Answer(conv.Id, messageId, text);
+    }
+
     public void Answer(string conversationId, string messageId, string text)
     {
         text = text.Trim();

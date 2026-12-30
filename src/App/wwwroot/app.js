@@ -274,8 +274,10 @@ function taskHtml(t, edit, no) {
     ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
 }
 const picked = new Map(); // Ticked options of open questions; the chat is redrawn while the user thinks.
+/** A question of an unfinished task stays open after the run stopped; its answer goes on with the work. */
+const waits = m => m.question.state === 'closed' && !m.question.choices && !busy() && !!m.agentId && !!S.conv.messages.findLast(x => x.plan?.approved)?.plan.tasks.some(t => !['done', 'skipped'].includes(t.status) && t.agentId === m.agentId);
 function questionHtml(m) {
-  const q = m.question, open = q.state === 'open';
+  const q = m.question, open = q.state === 'open' || waits(m);
   if (q.choices) return `<div class="ask" data-msg="${m.id}">${byLine(m, open ? L("soruyor") : L("sordu"), q.taskTitle)}${md(m.text)}
     ${open ? `<div class="acts">${q.choices.map((c, i) => `<button class="btn ${i ? '' : 'main'}" data-act="choose" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>`
       : `<p class="why">${q.state === 'answered' ? (L("Yanıtınız:") + " ") + esc(q.choices.find(c => c.id === q.answer)?.label ?? q.answer) : q.state === 'skipped' ? L("Yanıt gelmediği için bu adım atlandı.") : L("Çalışma durduğu için yanıtlanmadı.")}</p>`}</div>`;

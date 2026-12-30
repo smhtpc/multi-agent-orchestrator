@@ -349,6 +349,10 @@ public class Conversation
     [JsonIgnore] public bool Busy => Status is "running" or "approval" or "question";
     [JsonIgnore] public object Gate { get; } = new();
 
+    /// <summary>True for a question of an unfinished task whose run stopped before the answer. Answering it goes on with the work. Once the task starts anew, its agent is another one.</summary>
+    public bool Waits(ChatMessage m) => !Busy && m.Question is { State: "closed", Choices: null } && m.AgentId is { } id
+        && Messages.FindLast(x => x.Plan is { Approved: true })?.Plan!.Tasks.Any(t => !t.Finished && t.AgentId == id) == true;
+
     /// <summary>Puts a run that nobody carries on any more into the state from which it can be continued.</summary>
     public void Settle()
     {

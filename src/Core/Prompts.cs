@@ -221,6 +221,11 @@ public static class Prompts
         ? $"To the question \"{question}\" the user replied that you should decide. Pick the most sensible option and say which one you picked."
         : $"To the question \"{question}\" the user answered: {answer}";
 
+    /// <summary>For an agent that starts anew and no longer knows its question.</summary>
+    public static string Late(string question, IEnumerable<Option>? options, string? answer) =>
+        (answer is null ? $"Before the work was interrupted, you asked the user \"{question}\" and got no answer. If you still need it, ask again instead of deciding it yourself." : Note(question, answer))
+        + (options is null ? "" : " The options were: " + string.Join("; ", options.Select(o => $"{o.Label} ({o.Description})")));
+
     public const string GoOn = "With this in mind, continue and give the reply you were asked for, in the same format as before. Ask another question only if this does not settle the matter.";
 
     public static string Steer(string message) => $"Message from the user about your current task. Take it into account and carry on, then report in the format you were given. If it makes you wait for the user, do not sleep: report \"needs_input\" and say in the question what they should do now.\n{message}";
