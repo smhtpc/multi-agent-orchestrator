@@ -884,6 +884,8 @@
     "Proje dışındaki klasör kullanılmadı: {0}": "प्रोजेक्ट के बाहर का फ़ोल्डर इस्तेमाल नहीं हुआ: {0}",
     "Tehlikeli olduğu için engellendi ({0})": "खतरनाक होने से रोका गया ({0})",
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "git इतिहास, उसका पता या बिना सहेजा काम बदलना",
-    "Varsayılan efor": "डिफ़ॉल्ट प्रयास"
+    "Varsayılan efor": "डिफ़ॉल्ट प्रयास",
+    "Claude daha az düşünür.": "Claude कम सोचता है।",
+    "ChatGPT kotası daha çabuk biter.": "ChatGPT का कोटा जल्दी खत्म होता है।"
   }
 }

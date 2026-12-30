@@ -884,6 +884,8 @@
     "Proje dışındaki klasör kullanılmadı: {0}": "The folder outside the project was not used: {0}",
     "Tehlikeli olduğu için engellendi ({0})": "Blocked because it is dangerous ({0})",
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "changing git history, its remote or unsaved work",
-    "Varsayılan efor": "Default effort"
+    "Varsayılan efor": "Default effort",
+    "Claude daha az düşünür.": "Claude thinks less.",
+    "ChatGPT kotası daha çabuk biter.": "ChatGPT quota runs out sooner."
   }
 }

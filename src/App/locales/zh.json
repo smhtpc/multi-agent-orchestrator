@@ -884,6 +884,8 @@
     "Proje dışındaki klasör kullanılmadı: {0}": "未使用项目外的文件夹：{0}",
     "Tehlikeli olduğu için engellendi ({0})": "因危险已阻止（{0}）",
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "更改 git 历史、远程地址或未保存的工作",
-    "Varsayılan efor": "默认强度"
+    "Varsayılan efor": "默认强度",
+    "Claude daha az düşünür.": "Claude 思考更少。",
+    "ChatGPT kotası daha çabuk biter.": "ChatGPT 配额消耗更快。"
   }
 }

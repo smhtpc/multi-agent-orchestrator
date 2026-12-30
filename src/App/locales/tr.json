@@ -884,6 +884,8 @@
     "Proje dışındaki klasör kullanılmadı: {0}": "Proje dışındaki klasör kullanılmadı: {0}",
     "Tehlikeli olduğu için engellendi ({0})": "Tehlikeli olduğu için engellendi ({0})",
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme",
-    "Varsayılan efor": "Varsayılan efor"
+    "Varsayılan efor": "Varsayılan efor",
+    "Claude daha az düşünür.": "Claude daha az düşünür.",
+    "ChatGPT kotası daha çabuk biter.": "ChatGPT kotası daha çabuk biter."
   }
 }

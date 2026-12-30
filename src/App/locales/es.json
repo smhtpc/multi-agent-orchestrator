@@ -884,6 +884,8 @@
     "Proje dışındaki klasör kullanılmadı: {0}": "No se usó la carpeta fuera del proyecto: {0}",
     "Tehlikeli olduğu için engellendi ({0})": "Bloqueado por ser peligroso ({0})",
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "cambiar el historial de git, su remoto o trabajo sin guardar",
-    "Varsayılan efor": "Esfuerzo predeterminado"
+    "Varsayılan efor": "Esfuerzo predeterminado",
+    "Claude daha az düşünür.": "Claude piensa menos.",
+    "ChatGPT kotası daha çabuk biter.": "La cuota de ChatGPT se agota antes."
   }
 }

@@ -385,10 +385,10 @@ const FAST = () => onTeam().map(p => p === 'codex' ? L("ChatGPT daha hızlı yan
 function drawFast() {
   const on = !!S.settings.fast;
   $('speedBtn').hidden = !onTeam().length; $('speedBtn').classList.toggle('on', on);
-  $('speedBtn').innerHTML = ic('bolt') + (on ? '1.5x' : ''); $('speedBtn').setAttribute('aria-pressed', on);
+  $('speedBtn').innerHTML = ic('bolt') + (on ? 'Fast' : ''); $('speedBtn').setAttribute('aria-pressed', on);
   $('speedBtn').setAttribute('aria-label', L("Hızlı mod")); $('speedBtn').dataset.tip = L("Hızlı mod") + ': ' + FAST();
   $('fastNote').hidden = !on || S.fastNote === false;
-  $('fastNote').firstElementChild.textContent = L("Hızlı mod açık.") + ' ' + FAST(); $('fastNote').lastElementChild.textContent = L("Normale dön");
+  $('fastNote').firstElementChild.textContent = L("Hızlı mod açık.") + ' ' + onTeam().map(p => p === 'codex' ? L("ChatGPT kotası daha çabuk biter.") : p === 'claude' ? L("Claude daha az düşünür.") : '').filter(Boolean).join(' '); $('fastNote').firstElementChild.dataset.tip = FAST(); $('fastNote').lastElementChild.textContent = L("Normale dön");
 }
 async function setFast(on) {
   const { told } = await api('POST', '/api/speed', { fast: on });

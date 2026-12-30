@@ -884,6 +884,8 @@
     "Proje dışındaki klasör kullanılmadı: {0}": "Папка вне проекта не использована: {0}",
     "Tehlikeli olduğu için engellendi ({0})": "Заблокировано как опасное ({0})",
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "изменение истории git, его адреса или несохранённой работы",
-    "Varsayılan efor": "Усилие по умолчанию"
+    "Varsayılan efor": "Усилие по умолчанию",
+    "Claude daha az düşünür.": "Claude меньше думает.",
+    "ChatGPT kotası daha çabuk biter.": "Квота ChatGPT расходуется быстрее."
   }
 }

@@ -195,7 +195,7 @@ button.att:hover{background:var(--hover)}.att svg{width:16px;height:16px;color:v
 /* One member, speed, office header */
 .to{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--dim)}.dot.new{background:light-dark(#2563eb,#6aa9ff)}
 #speedBtn{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}#speedBtn.on{color:var(--warn)}#speedBtn.on svg{fill:currentColor}
-#fastNote{display:flex;gap:10px;align-items:baseline;justify-content:space-between;font-size:13px;color:var(--warn);padding:0 4px 9px}#fastNote[hidden]{display:none}#fastNote button{flex:none;white-space:nowrap}
+#fastNote{display:flex;gap:10px;align-items:baseline;width:calc(100% - 48px);max-width:764px;box-sizing:border-box;margin:0 auto 5px;padding:0 13px;flex:none;font-size:12px;line-height:18px;color:var(--warn)}#fastNote[hidden],.setup #fastNote,.away #fastNote{display:none}#fastNote span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#fastNote button{flex:none;white-space:nowrap;font-size:12px;margin-inline-start:auto}.officeMode #fastNote{width:calc(100% - 24px)}
 .entry summary.clip{display:block;max-width:100%}.entry summary.clip b{font-weight:600}.entry details[open] summary.clip{color:var(--ink)}
 #agentInfo p{margin:3px 0;overflow-wrap:anywhere}#agentInfo details p{max-height:150px;overflow:auto;white-space:pre-wrap}
 #asked{max-height:34vh;overflow:auto;display:flex;flex-direction:column;gap:8px;flex:none}#asked:not(:empty){border-top:1px solid var(--line);margin-top:10px;padding-top:12px}
