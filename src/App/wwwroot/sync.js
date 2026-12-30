@@ -3,9 +3,10 @@ const syncOf = p => p && S.sync?.enabled ? S.sync.projects[p.id] : null;
 const away = () => { const p = project(), o = syncOf(p); return !!o && (!o.mine || S.sync.moving.includes(p.id)); };
 function drawSync() {
   const p = project(), o = syncOf(p), moving = p && S.sync?.moving.includes(p.id), off = away();
-  $('syncBtn').hidden = !o || off;
+  // Always there for an open project: before a chat repository is connected it leads to where one is.
+  $('syncBtn').hidden = !p || off;
   $('syncBtn').innerHTML = ic('refresh') + `<span class="clip">${L("Öbür bilgisayarda devam et")}</span>`;
-  $('syncBtn').dataset.tip = L("Çalışmayı durdurur, sohbeti ve dosyaları gönderir");
+  $('syncBtn').dataset.tip = S.sync?.enabled ? L("Çalışmayı durdurur, sohbeti ve dosyaları gönderir") : L("Önce Ayarlar > Eşitleme'den sohbet deponuzu bağlayın.");
   document.body.classList.toggle('away', off);
   $('away').hidden = !off;
   if (!off) return;
@@ -22,6 +23,7 @@ $('away').onclick = run(async e => {
 });
 $('syncBtn').onclick = run(() => {
   const p = project();
+  if (!S.sync?.enabled) { settingsDialog('sync'); $('syncUrl')?.focus(); return; }
   const send = async body => {
     dlg.close();
     try { const { left } = await api('POST', `/api/projects/${p.id}/hand-over`, { allowPublic: false, ...body }); toast(L("Hazır. Öbür bilgisayarda projeyi açıp Burada devam et düğmesine basın.") + (left.length ? ' ' + L("Gönderilmeyenler:") + ' ' + left.join(', ') : '')); }
