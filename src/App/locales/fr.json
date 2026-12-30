@@ -968,6 +968,10 @@
     "{0}, {1} için not bıraktı: {2}": "{0} a laissé une note pour {1} : {2}",
     "Önce bitmesi gereken: {0}": "Attend : {0}",
     "Şu an": "Maintenant",
-    "Şu an çalışıyor": "En cours"
+    "Şu an çalışıyor": "En cours",
+    "Bu projeyi öbür bilgisayara gönderdiniz, bu yüzden burada kilitli. Commit etmeniz gerekmez. Yine de burada çalışacaksanız Burada devam et düğmesine basın.": "Vous avez envoyé ce projet à l’autre PC, il est donc verrouillé ici. Aucun commit n’est nécessaire. Pour travailler ici malgré tout, choisissez Continuer ici.",
+    "Bu proje size bırakıldı. Dosyaları almak için önce Burada devam et düğmesine basın.": "Ce projet vous a été laissé. Choisissez d’abord Continuer ici pour recevoir les fichiers.",
+    "Bu dosyalar öbür bilgisayara gönderildi. Commit etmeniz gerekmez.": "Ces fichiers ont été envoyés à l’autre PC. Aucun commit n’est nécessaire.",
+    "Bu proje şu anda burada kilitli. Commit etmek için önce Burada devam et düğmesine basın.": "Ce projet est verrouillé ici pour le moment. Pour faire un commit, choisissez d’abord Continuer ici."
   }
 }

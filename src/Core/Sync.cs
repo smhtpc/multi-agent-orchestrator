@@ -73,6 +73,8 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
         {
             if (_moving.Contains(projectId)) return I18n.T("Bu proje şu anda aktarılıyor.");
             if (!Enabled || !_state.Owners.TryGetValue(projectId, out var o) || Mine(o)) return null;
+            // The name of the PC that left it would be this very PC, or one that no longer works on it.
+            if (o.Handed) return o.Device == _state.Device ? I18n.T("Bu projeyi öbür bilgisayara gönderdiniz, bu yüzden burada kilitli. Commit etmeniz gerekmez. Yine de burada çalışacaksanız Burada devam et düğmesine basın.") : I18n.T("Bu proje size bırakıldı. Dosyaları almak için önce Burada devam et düğmesine basın.");
             return I18n.T("Bu proje {0} bilgisayarında. Burada çalışmak için önce Burada devam et düğmesine basın.", o.Name);
         }
     }

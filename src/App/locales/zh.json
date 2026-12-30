@@ -968,6 +968,10 @@
     "{0}, {1} için not bıraktı: {2}": "{0} 给 {1} 留言：{2}",
     "Önce bitmesi gereken: {0}": "等待：{0}",
     "Şu an": "现在",
-    "Şu an çalışıyor": "正在进行"
+    "Şu an çalışıyor": "正在进行",
+    "Bu projeyi öbür bilgisayara gönderdiniz, bu yüzden burada kilitli. Commit etmeniz gerekmez. Yine de burada çalışacaksanız Burada devam et düğmesine basın.": "您已将此项目发送到另一台电脑，因此它在这里被锁定。无需提交。如仍要在此工作，请点击在此继续。",
+    "Bu proje size bırakıldı. Dosyaları almak için önce Burada devam et düğmesine basın.": "此项目已交给您。请先点击在此继续以获取文件。",
+    "Bu dosyalar öbür bilgisayara gönderildi. Commit etmeniz gerekmez.": "这些文件已发送到另一台电脑，无需提交。",
+    "Bu proje şu anda burada kilitli. Commit etmek için önce Burada devam et düğmesine basın.": "此项目目前在这里被锁定。要提交，请先点击在此继续。"
   }
 }

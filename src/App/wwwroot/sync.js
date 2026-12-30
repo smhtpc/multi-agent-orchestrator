@@ -73,6 +73,6 @@ const syncActs = {
   syncOff: () => confirmDialog(L("Bağlantı kesilsin mi?"), L("Hiçbir sohbet silinmez, yalnızca eşitleme durur."), L("Bağlantıyı kes"), async () => { await api('DELETE', '/api/sync'); await load(); }),
 };
 function onSync(m) {
-  S.sync = m.sync; drawProjects(); drawTop();
+  S.sync = m.sync; drawProjects(); drawTop(); drawPanel();
   if (dlg.open && S.section === 'sync' && S.sync.enabled && document.activeElement?.id !== 'syncName') settingsDialog('sync');
 }

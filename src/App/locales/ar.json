@@ -968,6 +968,10 @@
     "{0}, {1} için not bıraktı: {2}": "ترك {0} ملاحظة إلى {1}: {2}",
     "Önce bitmesi gereken: {0}": "ينتظر: {0}",
     "Şu an": "الآن",
-    "Şu an çalışıyor": "يعمل الآن"
+    "Şu an çalışıyor": "يعمل الآن",
+    "Bu projeyi öbür bilgisayara gönderdiniz, bu yüzden burada kilitli. Commit etmeniz gerekmez. Yine de burada çalışacaksanız Burada devam et düğmesine basın.": "أرسلت هذا المشروع إلى الحاسوب الآخر، لذلك هو مقفل هنا. لا حاجة إلى commit. للعمل هنا رغم ذلك اضغط المتابعة هنا.",
+    "Bu proje size bırakıldı. Dosyaları almak için önce Burada devam et düğmesine basın.": "تُرك لك هذا المشروع. اضغط أولًا المتابعة هنا للحصول على الملفات.",
+    "Bu dosyalar öbür bilgisayara gönderildi. Commit etmeniz gerekmez.": "أُرسلت هذه الملفات إلى الحاسوب الآخر. لا حاجة إلى commit.",
+    "Bu proje şu anda burada kilitli. Commit etmek için önce Burada devam et düğmesine basın.": "هذا المشروع مقفل هنا حاليًا. لتنفيذ commit اضغط أولًا المتابعة هنا."
   }
 }

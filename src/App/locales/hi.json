@@ -968,6 +968,10 @@
     "{0}, {1} için not bıraktı: {2}": "{0} ने {1} के लिए नोट छोड़ा: {2}",
     "Önce bitmesi gereken: {0}": "इसका इंतज़ार: {0}",
     "Şu an": "अभी",
-    "Şu an çalışıyor": "अभी काम चल रहा है"
+    "Şu an çalışıyor": "अभी काम चल रहा है",
+    "Bu projeyi öbür bilgisayara gönderdiniz, bu yüzden burada kilitli. Commit etmeniz gerekmez. Yine de burada çalışacaksanız Burada devam et düğmesine basın.": "आपने यह प्रोजेक्ट दूसरे PC पर भेजा है, इसलिए यह यहाँ लॉक है। commit की ज़रूरत नहीं। फिर भी यहाँ काम करना हो तो यहाँ जारी रखें दबाएँ।",
+    "Bu proje size bırakıldı. Dosyaları almak için önce Burada devam et düğmesine basın.": "यह प्रोजेक्ट आपके लिए छोड़ा गया है। फ़ाइलें पाने के लिए पहले यहाँ जारी रखें दबाएँ।",
+    "Bu dosyalar öbür bilgisayara gönderildi. Commit etmeniz gerekmez.": "ये फ़ाइलें दूसरे PC पर भेजी गईं। commit की ज़रूरत नहीं।",
+    "Bu proje şu anda burada kilitli. Commit etmek için önce Burada devam et düğmesine basın.": "यह प्रोजेक्ट अभी यहाँ लॉक है। commit करने के लिए पहले यहाँ जारी रखें दबाएँ।"
   }
 }

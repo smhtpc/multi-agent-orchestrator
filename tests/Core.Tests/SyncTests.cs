@@ -146,7 +146,8 @@ public class SyncTests : IDisposable
         File.WriteAllText(Path.Combine(p.Path, "bin", "x.dll"), "x");
         Assert.Equal([".env"], await a.Sync.HandOverAsync(p.Id, _repo, false));
         Assert.Equal("interrupted", c.Status);
-        Assert.NotNull(a.Sync.Blocked(p.Id));
+        Assert.DoesNotContain("Ev", a.Sync.Blocked(p.Id)); // It is no longer on this PC, so its own name would confuse.
+        Assert.Contains("gönderdiniz", a.Sync.Blocked(p.Id));
 
         await b.Sync.ConnectAsync(_chats, "İş");
         Assert.Empty(b.All);

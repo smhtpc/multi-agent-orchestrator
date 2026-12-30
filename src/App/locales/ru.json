@@ -968,6 +968,10 @@
     "{0}, {1} için not bıraktı: {2}": "{0} → {1}, заметка: {2}",
     "Önce bitmesi gereken: {0}": "Ожидает: {0}",
     "Şu an": "Сейчас",
-    "Şu an çalışıyor": "Сейчас в работе"
+    "Şu an çalışıyor": "Сейчас в работе",
+    "Bu projeyi öbür bilgisayara gönderdiniz, bu yüzden burada kilitli. Commit etmeniz gerekmez. Yine de burada çalışacaksanız Burada devam et düğmesine basın.": "Вы отправили этот проект на другой компьютер, поэтому здесь он заблокирован. Коммит не нужен. Чтобы всё же работать здесь, нажмите «Продолжить здесь».",
+    "Bu proje size bırakıldı. Dosyaları almak için önce Burada devam et düğmesine basın.": "Этот проект передан вам. Сначала нажмите «Продолжить здесь», чтобы получить файлы.",
+    "Bu dosyalar öbür bilgisayara gönderildi. Commit etmeniz gerekmez.": "Эти файлы отправлены на другой компьютер. Коммит не нужен.",
+    "Bu proje şu anda burada kilitli. Commit etmek için önce Burada devam et düğmesine basın.": "Проект здесь сейчас заблокирован. Чтобы сделать коммит, сначала нажмите «Продолжить здесь»."
   }
 }

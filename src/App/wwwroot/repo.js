@@ -55,7 +55,7 @@ function graphHtml(g) {
 const fileRow = (f, act, pick = '') => `<div class="gfile ${FILE[f.kind]?.[0] ?? ''} ${f.kind === 'D' ? 'gone' : ''}">${pick}<button class="clip" ${act} dir="ltr" data-tip="${esc(f.path)}">${esc(f.path.split('/').pop())} <span class="dim">${esc(f.path.split('/').slice(0, -1).join('/'))}</span></button><span class="kind" data-tip="${FILE[f.kind]?.[1] ?? ''}">${f.kind === 'C' ? '!' : f.kind}</span></div>`;
 const chosenFiles = g => (g?.files ?? []).filter(f => !S.unpicked.has(f.path)).map(f => f.path);
 function repoHtml(p) {
-  const g = gitOf(p), off = gitBusy ? 'disabled' : '';
+  const g = gitOf(p), o = syncOf(p), left = away(), off = gitBusy || left ? 'disabled' : '';
   if (!g) return `<p class="dim small"><span class="spin" style="display:inline-block;vertical-align:-3px;margin-inline-end:8px"></span>${L("Depo okunuyor")}</p>`;
   if (g.failed) return `<p class="err">${esc(g.failed)}</p>`;
   if (!g.git) return `<div class="note repoNone"><b>GitHub</b><span>${L("Klasörü bir GitHub deposuna bağlayın. Değişiklikleri buradan commit edip gönderirsiniz, başka yerde yapılanları buraya çekersiniz.")}</span></div><div class="acts"><button class="btn main" data-act="gConnect" ${off}>${L("Depoya bağla")}</button></div>`;
@@ -65,9 +65,10 @@ function repoHtml(p) {
       <button class="icon" data-act="gMenu" aria-haspopup="menu" aria-label="${L("Depo menüsü")}">${ic('dots')}</button></div>
     ${g.url ? `<div class="small dim clip" dir="ltr">${esc(repoUrl(g.url).replace('https://', ''))}</div>` : ''}
     ${g.error ? `<p class="small warnt">${esc(g.error)}</p>` : ''}${g.merging ? `<p class="small warnt">${L("Yarım kalmış bir birleştirme var. Ajanlardan bitirmelerini isteyebilirsiniz.")}</p>` : ''}
-    ${files.length ? `<div class="commitHead"><span class="small dim">${L("Commit mesajı")}</span><button class="quiet" data-act="gWrite" data-tip="${L("Seçili değişiklikleri okuyup mesajı yazar. Küçük bir model kullanır.")}" ${off || !n || writing ? 'disabled' : ''}>${writing ? '<span class="spin"></span>' : ic('gemini')}${writing ? L("Yazıyor") : L("Commit mesajı üret")}</button></div>
+    ${left && files.length ? `<div class="note"><span>${esc(o.own && o.files ? L("Bu dosyalar öbür bilgisayara gönderildi. Commit etmeniz gerekmez.") : L("Bu proje şu anda burada kilitli. Commit etmek için önce Burada devam et düğmesine basın."))}</span></div>` : ''}
+    ${files.length ? `${left ? '' : `<div class="commitHead"><span class="small dim">${L("Commit mesajı")}</span><button class="quiet" data-act="gWrite" data-tip="${L("Seçili değişiklikleri okuyup mesajı yazar. Küçük bir model kullanır.")}" ${off || !n || writing ? 'disabled' : ''}>${writing ? '<span class="spin"></span>' : ic('gemini')}${writing ? L("Yazıyor") : L("Commit mesajı üret")}</button></div>
       <textarea dir="auto" id="commitText" class="box" rows="4" maxlength="4000" placeholder="${L("Ne değişti? (commit mesajı)")}" aria-label="${L("Commit mesajı")}"></textarea>
-      <div class="acts" style="margin-top:8px"><button class="btn main" data-act="gCommit" ${off || !n ? 'disabled' : ''}>${L("Commit et")} (${n})</button>${g.url ? `<button class="btn" data-act="gCommitPush" ${off || !n ? 'disabled' : ''}>${L("Commit et ve gönder")}</button>` : ''}</div>
+      <div class="acts" style="margin-top:8px"><button class="btn main" data-act="gCommit" ${off || !n ? 'disabled' : ''}>${L("Commit et")} (${n})</button>${g.url ? `<button class="btn" data-act="gCommitPush" ${off || !n ? 'disabled' : ''}>${L("Commit et ve gönder")}</button>` : ''}</div>`}
       <div class="fhead"><label class="pickAll"><input type="checkbox" data-pickall ${n === files.length ? 'checked' : ''}> <h2>${L("Commit edilmemiş")} · ${files.length + (g.hidden || 0)}</h2></label></div>
       <div class="gfiles" id="gFiles">${files.map((f, i) => fileRow(f, `data-act="gDiff" data-i="${i}"`, `<input type="checkbox" data-pick="${i}" ${S.unpicked.has(f.path) ? '' : 'checked'} aria-label="${esc(f.path)}">`)).join('')}</div>${g.hidden ? `<p class="dim small">${esc(L("{0} dosya daha var.", g.hidden))}</p>` : ''}`
       : `<p class="dim small">${g.ahead ? esc(L("Gönderilmeyi bekleyen {0} commit var.", g.ahead)) : L("Commit edilmemiş değişiklik yok.")}</p>`}${graphHtml(g)}`;
