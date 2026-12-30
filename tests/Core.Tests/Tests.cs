@@ -581,7 +581,7 @@ public sealed class EngineTests : IDisposable
     {
         await AddBoth();
         static object Q(string text, bool multiple, params string[] labels) => new { question = text, multiple, options = labels.Select(l => new { label = l, description = "ne demek" }) };
-        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && r.Prompt.Contains("(t1)") ? Reply(new { status = "needs_input", summary = "", notes = "", questions = new[] { Q("Hangi biçimler?", true, "JSON", " CSV ", "", "JSON"), Q("Hangi renk?", false, "Mavi", "Yeşil") } })
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && r.Prompt.Contains("(t1)") ? Reply(new { status = "needs_input", summary = "Paket hazır: C:/x.zip", notes = "", questions = new[] { Q("Hangi biçimler?", true, "JSON", " CSV ", "", "JSON"), Q("Hangi renk?", false, "Mavi", "Yeşil") } })
             : r.Schema == Prompts.ProposalSchema && r.ResumeId is null && r.Account.Provider == "claude" ? Reply(new { kind = "question", answer = "", questions = new[] { Q("Nerede?", true, "tek") }, summary = "", approach = "", risks = Array.Empty<string>() }) : null;
         _engine.Send(_conv, _project, "Uygulama yap", "team");
         await Until(() => _conv.Messages.Any(m => m.Question?.State == "open"));
@@ -590,6 +590,8 @@ public sealed class EngineTests : IDisposable
         _engine.Answer(_conv.Id, first.Id, "Burada");
         await Until(() => _conv.Messages.Count(m => m.Question?.Options != null) == 2); // Both at once.
         var (many, one) = (_conv.Messages.Single(m => m.Text == "Hangi biçimler?"), _conv.Messages.Single(m => m.Text == "Hangi renk?"));
+        // What was done comes before the question, or the user cannot know what it is about.
+        Assert.True(_conv.Messages.FindIndex(m => m is { Kind: "report", Text: "Paket hazır: C:/x.zip" }) is >= 0 and var at && at < _conv.Messages.IndexOf(many));
         Assert.Equal([new("JSON", "ne demek"), new("CSV", "ne demek")], many.Question!.Options!);
         Assert.Equal((true, false), (many.Question.Multiple, one.Question!.Multiple));
         _engine.Answer(_conv.Id, many.Id, "JSON\nCSV");

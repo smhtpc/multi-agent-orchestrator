@@ -1529,6 +1529,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 _load.TryRemove(ticket, out _);
                 Agent("idle", I18n.T("Yanıtınızı bekliyor"));
                 Post(r.Conv, msg);
+                // A question alone leaves out what was done and where it is.
+                if (new[] { res.Data?.Str("report"), res.Data?.Str("summary") }.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) is { } sofar)
+                    Post(r.Conv, new ChatMessage { Author = "agent", Kind = "report", AgentId = agentId, Provider = account.Provider, Name = Name(account.Provider), Text = sofar, Tags = [I18n.T("Yanıtınızı bekliyor")] });
                 Pulse();
                 var answers = await Task.WhenAll(questions.Select(q => AskUserAsync(r, account.Provider, Name(account.Provider), agentId, q.Text, t.Title, ct, asked: q)));
                 lock (r.Conv.Gate)
