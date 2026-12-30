@@ -5,7 +5,7 @@ function drawSync() {
   const p = project(), o = syncOf(p), moving = p && S.sync?.moving.includes(p.id), off = away();
   // Always there for an open project: before a chat repository is connected it leads to where one is.
   $('syncBtn').hidden = !p || off;
-  $('syncBtn').innerHTML = ic('refresh') + `<span class="clip">${L("Öbür bilgisayarda devam et")}</span>`;
+  $('syncBtn').innerHTML = ic('refresh') + `<span class="clip">${L("Öbür bilgisayara gönder")}</span>`;
   $('syncBtn').dataset.tip = S.sync?.enabled ? L("Çalışmayı durdurur, sohbeti ve dosyaları gönderir") : L("Önce Ayarlar > Eşitleme'den sohbet deponuzu bağlayın.");
   document.body.classList.toggle('away', off);
   $('away').hidden = !off;
@@ -33,7 +33,7 @@ $('syncBtn').onclick = run(() => {
       throw x;
     }
   };
-  dialog(`<header><h2>${L("Öbür bilgisayarda devam edilsin mi?")}</h2></header><p class="dim">${esc(L("Bu projedeki çalışma durur. Sohbetler, plan ve bitmemiş dosyalar GitHub'daki özel depolarınıza gönderilir. Öbür bilgisayarda Burada devam et düğmesine basınca sürer."))}</p><p class="dim">${esc(L(".gitignore ile dışarıda bırakılan dosyalar ve şifre dosyaları gönderilmez."))}</p><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn main" data-act="ok">${L("Gönder")}</button></div>`, { ok: () => send({}) });
+  dialog(`<header><h2>${L("Öbür bilgisayara gönderilsin mi?")}</h2></header><p class="dim">${esc(L("Bu projedeki çalışma durur. Sohbetler, plan ve bitmemiş dosyalar GitHub'daki özel depolarınıza gönderilir. Öbür bilgisayarda Burada devam et düğmesine basınca sürer."))}</p><p class="dim">${esc(L(".gitignore ile dışarıda bırakılan dosyalar ve şifre dosyaları gönderilmez."))}</p><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn main" data-act="ok">${L("Gönder")}</button></div>`, { ok: () => send({}) });
 });
 function repoDialog(text, ok) {
   dialog(`<header><h2>${L("Projenin GitHub deposu")}</h2></header><p class="dim">${esc(text)}</p><input dir="ltr" type="text" id="repoUrl" placeholder="https://github.com/ad/depo" aria-label="${L("Depo adresi")}"><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn main" data-act="ok">${L("Gönder")}</button></div>`, { ok: () => ok($('repoUrl').value) });
