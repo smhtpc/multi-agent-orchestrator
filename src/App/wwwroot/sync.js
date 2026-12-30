@@ -26,7 +26,7 @@ $('syncBtn').onclick = run(() => {
   if (!S.sync?.enabled) { settingsDialog('sync'); $('syncUrl')?.focus(); return; }
   const send = async body => {
     dlg.close();
-    try { const { left } = await api('POST', `/api/projects/${p.id}/hand-over`, { allowPublic: false, ...body }); toast(L("Hazır. Öbür bilgisayarda projeyi açıp Burada devam et düğmesine basın.") + (left.length ? ' ' + L("Gönderilmeyenler:") + ' ' + left.join(', ') : '')); }
+    try { const { left } = await api('POST', `/api/projects/${p.id}/hand-over`, { allowPublic: false, ...body }); dialog(`<header><h2>${L("Gönderildi")}</h2></header><p>${esc(L("Hazır. Öbür bilgisayarda projeyi açıp Burada devam et düğmesine basın."))}</p><p class="dim">${esc(L("Yarım dosyalar GitHub'da orchestrator/devam adlı ayrı bir dala kondu, main değişmedi. Değişiklikler sekmesindeki Dallar bölümünde görebilirsiniz."))}</p>${left.length ? `<p class="dim small">${esc(L("Gönderilmeyenler:") + ' ' + left.join(', '))}</p>` : ''}<div class="acts"><button class="btn main" data-act="close">${L("Tamam")}</button></div>`, {}); }
     catch (x) {
       if (x.need === 'repo') return repoDialog(x.message, repo => send({ ...body, repo }));
       if (x.need === 'public') return confirmDialog(L("Yine de gönderilsin mi?"), x.message, L("Gönder"), () => send({ ...body, allowPublic: true }));

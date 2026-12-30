@@ -250,7 +250,7 @@ public class Question
 }
 
 public record Choice(string Id, string Label);
-public record Option(string Label, string Description);
+public record Option(string Label, string Description, bool Recommended = false);
 
 /// <summary>A question as an agent wrote it.</summary>
 public record Asked(string Text, List<Option>? Options, bool Multiple)
@@ -261,7 +261,7 @@ public record Asked(string Text, List<Option>? Options, bool Multiple)
         var list = (reply?.Obj("questions") is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray().ToList() : []).Where(q => !string.IsNullOrWhiteSpace(q.Str("question"))).Take(4).Select(q =>
         {
             var o = (q.Obj("options") is { ValueKind: JsonValueKind.Array } x ? x.EnumerateArray().ToList() : [])
-                .Select(x => new Option((x.Str("label") ?? "").Trim(), (x.Str("description") ?? "").Trim())).Where(x => x.Label != "").DistinctBy(x => x.Label).Take(6).ToList();
+                .Select(x => new Option((x.Str("label") ?? "").Trim(), (x.Str("description") ?? "").Trim(), x.Bool("recommended"))).Where(x => x.Label != "").DistinctBy(x => x.Label).Take(6).ToList();
             return new Asked(q.Str("question")!.Trim(), o.Count > 1 ? o : null, o.Count > 1 && q.Bool("multiple"));
         }).ToList();
         return list.Count > 0 || string.IsNullOrWhiteSpace(plain) ? list : [new(plain, null, false)];

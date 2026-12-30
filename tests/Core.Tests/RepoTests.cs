@@ -29,6 +29,38 @@ public class RepoTests : IDisposable
     async Task Save(string dir, string message, params string[] files) => await _repo.CommitAsync(dir, message, [.. files], "Test", "t@example.com", false);
 
     [Fact]
+    public async Task Branches_are_explained_and_merged_into_main_only_as_the_user_says()
+    {
+        var a = Folder("a", ("bir.txt", "1\n"));
+        await _repo.ConnectAsync(a, _hub);
+        await Save(a, "İlk", "bir.txt");
+        await _repo.PushAsync(a);
+        await _repo.SwitchAsync(a, "yan", true);
+        File.WriteAllText(Path.Combine(a, "bir.txt"), "yan\n"); File.WriteAllText(Path.Combine(a, "yeni.txt"), "2\n");
+        await Save(a, "Yan iş", "bir.txt", "yeni.txt");
+        await _repo.SwitchAsync(a, "main", false);
+        File.WriteAllText(Path.Combine(a, "bir.txt"), "ana\n");
+        await Save(a, "Ana iş", "bir.txt");
+        await _repo.SwitchAsync(a, "yan", false);
+
+        var s = await _repo.StateAsync(a, false);
+        Assert.Equal(("main", 2), (s.Main, s.Lines!.Count));
+        Assert.Equal(("main", false, 1, 0), (s.Lines[0].Kind, s.Lines[0].Here, s.Lines[0].Ahead, s.Lines[0].Behind));
+        var yan = s.Lines[1];
+        Assert.Equal(("other", true, 1, 1, 2), (yan.Kind, yan.Here, yan.Ahead, yan.Behind, yan.Files));
+        Assert.Equal(["bir.txt", "yeni.txt"], (await _repo.BranchFilesAsync(a, "yan")).Select(f => f.Path));
+        Assert.Contains("+yan", await _repo.BranchDiffAsync(a, "yan", "bir.txt"));
+
+        var main = Git(a, "rev-parse", "main");
+        Assert.Equal("conflict", (await Assert.ThrowsAsync<SyncQuestion>(() => _repo.MergeAsync(a, "yan", null, "Test", "t@example.com"))).Kind);
+        Assert.Equal((main, "yan"), (Git(a, "rev-parse", "main"), Git(a, "branch", "--show-current"))); // Nothing moved.
+        await _repo.MergeAsync(a, "yan", "main", "Test", "t@example.com");
+        Assert.Equal(("main", "ana", "2"), (Git(a, "branch", "--show-current"), Text(a, "bir.txt").Trim(), Text(a, "yeni.txt").Trim()));
+        Assert.Equal(0, (await _repo.StateAsync(a, false)).Lines![1].Ahead);
+        await Assert.ThrowsAsync<UserError>(() => _repo.MergeAsync(a, "--abort"));
+    }
+
+    [Fact]
     public async Task The_history_and_the_text_for_a_commit_message_are_read()
     {
         var a = Folder("a", ("bir.txt", "1\n"));

@@ -1,6 +1,6 @@
 'use strict';
 // The changes tab: the project's GitHub repository, as in an editor, and what the agents changed in this chat.
-S.gitStamp = 0; S.unpicked = new Set(); S.commitText = ''; S.commits = null; S.logCount = 30; S.openCommits = new Map();
+S.gitStamp = 0; S.unpicked = new Set(); S.commitText = ''; S.commits = null; S.logCount = 30; S.openCommits = new Map(); S.openLines = new Map();
 const repoUrl = u => u?.replace(/^git@github\.com:/, 'https://github.com/').replace(/\.git$/, '');
 const gitOf = p => S.git?.project === p?.id ? S.git.state : null;
 const FILE = { A: ['add', L("yeni")], M: ['mod', L("değişti")], D: ['del', L("silindi")], C: ['del', L("çakışma")] };
@@ -10,7 +10,7 @@ async function drawChanges(p) {
   const want = [p.id, S.fileStamp, S.gitStamp].join('|');
   if (gitFor !== want) {
     gitFor = want;
-    if (S.git?.project !== p.id) { S.git = { project: p.id, state: null }; S.unpicked.clear(); S.commitText = ''; S.commits = null; S.logCount = 30; S.openCommits.clear(); }
+    if (S.git?.project !== p.id) { S.git = { project: p.id, state: null }; S.unpicked.clear(); S.commitText = ''; S.commits = null; S.logCount = 30; S.openCommits.clear(); S.openLines.clear(); }
     showChanges(p);
     await readGit(p, false);
     // The network answers later; the list of files must not wait for it.
@@ -53,6 +53,35 @@ function graphHtml(g) {
   return `<h2 class="agentsHead">${L("Geçmiş")}</h2><div class="graph" id="gGraph">${rows}${S.commits.length >= S.logCount ? `<button class="textlink small" data-act="gMore">${L("Daha fazla göster")}</button>` : ''}</div>`;
 }
 const fileRow = (f, act, pick = '') => `<div class="gfile ${FILE[f.kind]?.[0] ?? ''} ${f.kind === 'D' ? 'gone' : ''}">${pick}<button class="clip" ${act} dir="ltr" data-tip="${esc(f.path)}">${esc(f.path.split('/').pop())} <span class="dim">${esc(f.path.split('/').slice(0, -1).join('/'))}</span></button><span class="kind" data-tip="${FILE[f.kind]?.[1] ?? ''}">${f.kind === 'C' ? '!' : f.kind}</span></div>`;
+// What a branch differs in changes when it moves and when main takes it in.
+const lineKey = l => [l.name, l.tip, l.ahead].join(' ');
+/** Which branches there are, what each is for and how it differs from main. */
+function linesHtml(g, off) {
+  if (!g.lines?.length) return '';
+  const main = g.main, rows = g.lines.map(l => {
+    const about = l.kind === 'main' ? L("Projenin asıl hâli") : l.kind === 'devam' ? L("Yarım işi öbür bilgisayara taşıyan kopya. Uygulama açtı.") : l.kind === 'kept' ? L("Devralmadan önce burada olan işin yedeği. Uygulama açtı.") : L("Yan dal");
+    const state = l.kind === 'main'
+      ? !l.remote ? L("Yalnızca bu bilgisayarda") : !l.ahead && !l.behind ? L("GitHub ile aynı") : [l.ahead ? L("GitHub'a gönderilmemiş {0} commit var", l.ahead) : '', l.behind ? L("GitHub'da burada olmayan {0} commit var", l.behind) : ''].filter(Boolean).join(' · ')
+      : [l.ahead ? L("{0} dalından {1} commit ileride, {2} dosya farklı", main, l.ahead, l.files) : L("İçindekilerin hepsi {0} dalında", main), l.ahead && l.behind ? L("{0} dalında bunda olmayan {1} commit var", main, l.behind) : ''].filter(Boolean).join(' · ');
+    const files = S.openLines.get(lineKey(l)), can = l.kind !== 'main';
+    const head = `<span class="lineName">${ic('branch')}<b class="clip" dir="ltr">${esc(l.name)}</b>${l.here ? `<em>${L("Buradasınız")}</em>` : ''}</span><span>${esc(about)}</span><span class="dim">${esc(state)}</span>`;
+    if (!can) return `<div class="line">${head}</div>`;
+    const more = files && `<div class="lineMore">${files.map((f, i) => fileRow(f, `data-act="gLineDiff" data-id="${esc(l.name)}" data-i="${i}" data-key="${esc(lineKey(l))}"`)).join('')}${l.kind === 'devam' ? `<p class="dim small">${esc(L("Bunu elle birleştirmeniz gerekmez. Dosyaları Burada devam et getirir, {0} dalına da Commit et ile yazarsınız.", main))}</p>` : l.ahead ? `<div class="acts"><button class="btn" data-act="gMerge" data-id="${esc(l.name)}" ${off}>${esc(L("{0} dalına birleştir", main))}</button></div>` : ''}</div>`;
+    return `<div class="line"><button class="lineHead" data-act="gLineOpen" data-id="${esc(l.name)}" aria-expanded="${!!files}">${head}</button>${more || ''}</div>`;
+  }).join('');
+  return `<h2 class="agentsHead">${L("Dallar")}</h2><p class="dim small">${esc(L("{0} projenin asıl hâlidir. Yan dallar ondan ayrılan kopyalardır, birleştirmedikçe {0} değişmez.", main))}</p><div class="lines">${rows}</div>`;
+}
+function mergeDialog(name) {
+  const g = gitOf(project()), l = g.lines.find(l => l.name === name), main = g.main;
+  const done = () => toast(L("Birleştirildi. GitHub'a göndermek için Eşitle düğmesine basın."));
+  const run = keep => git('merge', { branch: name, keep, done }).then(ok => ok && done());
+  dialog(`<header><h2>${esc(L("{0} dalına birleştirilsin mi?", main))}</h2></header><p class="dim">${esc(L("{1} dalındaki {2} commit {0} dalına eklenir. GitHub'a ayrıca Eşitle ile gönderirsiniz.", main, name, l.ahead))}</p><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn main" data-act="ok">${L("Birleştir")}</button></div>`, { async ok() { dlg.close(); await run(null); } });
+}
+function conflictDialog(text, body) {
+  const main = gitOf(project())?.main ?? 'main';
+  const pick = keep => async () => { dlg.close(); if (await git('merge', { ...body, keep })) body.done?.(); };
+  dialog(`<header><h2>${L("Çakışma var")}</h2></header><p class="dim">${esc(text)}</p><p class="dim small">${esc(L("Yalnızca çakışan satırlarda seçtiğiniz taraf kalır. İkisini harmanlamak için Vazgeç deyip ajanlara yazın."))}</p><div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn" data-act="mine">${esc(L("{0} kalsın", main))}</button><button class="btn" data-act="theirs">${esc(L("{0} kalsın", body.branch))}</button></div>`, { mine: pick('main'), theirs: pick('branch') });
+}
 const chosenFiles = g => (g?.files ?? []).filter(f => !S.unpicked.has(f.path)).map(f => f.path);
 function repoHtml(p) {
   const g = gitOf(p), o = syncOf(p), left = away(), off = gitBusy || left ? 'disabled' : '';
@@ -71,7 +100,7 @@ function repoHtml(p) {
       <div class="acts" style="margin-top:8px"><button class="btn main" data-act="gCommit" ${off || !n ? 'disabled' : ''}>${L("Commit et")} (${n})</button>${g.url ? `<button class="btn" data-act="gCommitPush" ${off || !n ? 'disabled' : ''}>${L("Commit et ve gönder")}</button>` : ''}</div>`}
       <div class="fhead"><label class="pickAll"><input type="checkbox" data-pickall ${n === files.length ? 'checked' : ''}> <h2>${L("Commit edilmemiş")} · ${files.length + (g.hidden || 0)}</h2></label></div>
       <div class="gfiles" id="gFiles">${files.map((f, i) => fileRow(f, `data-act="gDiff" data-i="${i}"`, `<input type="checkbox" data-pick="${i}" ${S.unpicked.has(f.path) ? '' : 'checked'} aria-label="${esc(f.path)}">`)).join('')}</div>${g.hidden ? `<p class="dim small">${esc(L("{0} dosya daha var.", g.hidden))}</p>` : ''}`
-      : `<p class="dim small">${g.ahead ? esc(L("Gönderilmeyi bekleyen {0} commit var.", g.ahead)) : L("Commit edilmemiş değişiklik yok.")}</p>`}${graphHtml(g)}`;
+      : `<p class="dim small">${g.ahead ? esc(L("Gönderilmeyi bekleyen {0} commit var.", g.ahead)) : L("Commit edilmemiş değişiklik yok.")}</p>`}${linesHtml(g, off)}${graphHtml(g)}`;
 }
 function showChanges(p) {
   const sets = (S.conv?.projectId === p.id ? S.conv.messages : []).filter(m => m.changes).reverse();
@@ -92,6 +121,7 @@ async function git(what, body = {}) {
   catch (x) {
     if (x.need === 'author') return authorDialog(x.message, who => git(what, { ...body, ...who }).then(ok => ok && body.done?.()));
     if (x.need === 'secret') return void confirmDialog(L("Yine de commit edilsin mi?"), x.message, L("Commit et"), () => git(what, { ...body, secrets: true }).then(ok => ok && body.done?.()));
+    if (x.need === 'conflict') return void conflictDialog(x.message, body);
     throw x;
   } finally { gitBusy = false; S.fileStamp++; drawPanel(); }
 }
@@ -126,6 +156,13 @@ async function repoAct(act, b) {
   if (act === 'gDiff') { const f = g.files[b.dataset.i], { diff } = await api('GET', `/api/projects/${p.id}/git/diff?path=${encodeURIComponent(f.path)}`); showDiff(f.path, diff, /^Binary files /m.test(diff)); }
   if (act === 'gCommitDiff') { const f = S.openCommits.get(b.dataset.id)[b.dataset.i], { diff } = await api('GET', `/api/projects/${p.id}/git/diff?path=${encodeURIComponent(f.path)}&commit=${b.dataset.id}`); showDiff(f.path, diff, /^Binary files /m.test(diff)); }
   if (act === 'gCommitOpen') { const h = b.dataset.id; if (!S.openCommits.delete(h)) S.openCommits.set(h, await api('GET', `/api/projects/${p.id}/git/commit?hash=${h}`)); showChanges(p); }
+  if (act === 'gLineOpen') {
+    const name = b.dataset.id, key = lineKey(g.lines.find(l => l.name === name));
+    if (!S.openLines.delete(key)) S.openLines.set(key, await api('GET', `/api/projects/${p.id}/git/branch?name=${encodeURIComponent(name)}`));
+    showChanges(p);
+  }
+  if (act === 'gLineDiff') { const f = S.openLines.get(b.dataset.key)[b.dataset.i], { diff } = await api('GET', `/api/projects/${p.id}/git/branch?name=${encodeURIComponent(b.dataset.id)}&path=${encodeURIComponent(f.path)}`); showDiff(f.path, diff, /^Binary files /m.test(diff)); }
+  if (act === 'gMerge') mergeDialog(b.dataset.id);
   if (act === 'gMore') { S.logCount += 50; await readLog(p); showChanges(p); }
   if (act === 'gWrite') {
     if (writing) return;

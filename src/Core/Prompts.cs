@@ -11,7 +11,7 @@ public static class Prompts
         $$"""{"type":"object","properties":{{{string.Join(',', p.Select(x => $"\"{x.Name}\":{x.Schema}"))}}},"required":[{{string.Join(',', p.Select(x => $"\"{x.Name}\""))}}],"additionalProperties":false}""";
     static string Array(string item) => $$"""{"type":"array","items":{{item}}}""";
 
-    static readonly string Questions = Array(Object(("question", Str), ("options", Array(Object(("label", Str), ("description", Str)))), ("multiple", Bool)));
+    static readonly string Questions = Array(Object(("question", Str), ("options", Array(Object(("label", Str), ("description", Str), ("recommended", Bool)))), ("multiple", Bool)));
     public static readonly string ProposalSchema = Object(("kind", Enum("answer", "question", "work", "schedule", "resume")), ("answer", Str), ("questions", Questions), ("summary", Str), ("approach", Str), ("risks", List), ("small", Bool),
         ("schedule", Object(("title", Str), ("request", Str), ("time", Str), ("days", Array("""{"type":"integer"}""")))));
     public static readonly string AnswerSchema = Object(("answer", Str));
@@ -26,7 +26,7 @@ public static class Prompts
         ("newTasks", Array(TaskSchema(providers))), ("cancel", List), ("answers", Array(Object(("taskId", Str), ("answer", Str)))));
     public static readonly string PlanReviewSchema = Object(("approve", Bool), ("objections", Str));
     public static readonly string WorkSchema = Object(("status", Enum("done", "needs_input", "blocked", "handover")), ("summary", Str), ("notes", Str), ("report", Str), ("questions", Questions));
-    const string Options = "\"questions\" holds up to 4 questions, asked together when they do not depend on each other. Give each one 2 to 5 options: a short \"label\" that is complete in itself and a \"description\" of what it means or leads to; put the one you recommend first. The user picks from them or writes something else. Set \"multiple\" to true when several options can be right together. Leave \"options\" empty for an open question, and \"questions\" empty when you ask nothing.";
+    const string Options = "\"questions\" holds up to 4 questions, asked together when they do not depend on each other. Give each one 2 to 5 options: a short \"label\" that is complete in itself and a \"description\" of what it means or leads to; set \"recommended\" to true on the option you recommend (the screen marks it, so do not write that in the text) and put it first. The user picks from them or writes something else. Set \"multiple\" to true when several options can be right together. Leave \"options\" empty for an open question, and \"questions\" empty when you ask nothing.";
     public static readonly string ReviewSchema = Object(("ok", Bool), ("summary", Str), ("issues", Array(Object(("title", Str), ("detail", Str), ("files", List)))));
 
     public static readonly string SplitSchema = Object(("possible", Bool), ("title", Str), ("instructions", Str), ("files", List), ("tier", Enum("light", "standard", "strong")), ("effort", Enum("low", "medium", "high", "xhigh")));

@@ -37,7 +37,7 @@ static class Program
     record Hide(bool Hidden);
     record HandOver(string? Repo, bool AllowPublic);
     record Take(bool Force);
-    record Git(string? Url, string? Message, List<string>? Files, string? Name, string? Email, bool Secrets, string? Branch, bool Create);
+    record Git(string? Url, string? Message, List<string>? Files, string? Name, string? Email, bool Secrets, string? Branch, bool Create, string? Keep = null);
     record Fetch(string Path);
 
     [STAThread]
@@ -406,6 +406,7 @@ static class Program
         app.MapGet("/api/projects/{id}/git/diff", async (string id, string path, string? commit) => Results.Text(Json.Write(new { diff = commit is null ? await repo.DiffAsync(Proj(id).Path, path) : await repo.DiffAsync(Proj(id).Path, path, commit) }), "application/json"));
         app.MapGet("/api/projects/{id}/git/log", async (string id, int? count) => Results.Text(Json.Write(await repo.LogAsync(Proj(id).Path, count ?? 30)), "application/json"));
         app.MapGet("/api/projects/{id}/git/commit", async (string id, string hash) => Results.Text(Json.Write(await repo.FilesAsync(Proj(id).Path, hash)), "application/json"));
+        app.MapGet("/api/projects/{id}/git/branch", async (string id, string name, string? path) => Results.Text(path is null ? Json.Write(await repo.BranchFilesAsync(Proj(id).Path, name)) : Json.Write(new { diff = await repo.BranchDiffAsync(Proj(id).Path, name, path) }), "application/json"));
         app.MapPost("/api/projects/{id}/git/message", async (string id, Git b, CancellationToken ct) =>
         {
             var p = Proj(id);
@@ -417,7 +418,7 @@ static class Program
             var path = Proj(id).Path;
             if (sync.Blocked(id) is { } why) throw new UserError(why);
             // These change files under the hands of the agents.
-            if (what is "connect" or "pull" or "sync" or "switch")
+            if (what is "connect" or "pull" or "sync" or "switch" or "merge")
                 lock (gate) if (conversations.Values.Any(c => c.ProjectId == id && c.Status is "running" or "question")) throw new UserError(I18n.T("Ajanlar bu klasörde çalışıyor. Bitince ya da durdurunca yeniden deneyin."));
             await (what switch
             {
@@ -428,6 +429,7 @@ static class Program
                 "pull" => repo.PullAsync(path, b.Name, b.Email),
                 "sync" => repo.SyncAsync(path, b.Name, b.Email),
                 "switch" => repo.SwitchAsync(path, b.Branch ?? "", b.Create),
+                "merge" => repo.MergeAsync(path, b.Branch ?? "", b.Keep, b.Name, b.Email),
                 _ => throw new UserError("?"),
             });
             return Results.Text(Json.Write(await repo.StateAsync(path, false)), "application/json");

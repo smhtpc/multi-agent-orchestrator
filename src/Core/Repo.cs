@@ -6,7 +6,13 @@ namespace Orchestrator.Core;
 /// <param name="Kind">A new, M changed, D deleted, C both sides changed it</param>
 public record RepoFile(string Path, string Kind);
 public record RepoState(bool Git, string? Url = null, string? Branch = null, bool Tracked = false, int Ahead = 0, int Behind = 0, bool Commits = false, bool Merging = false,
-    List<RepoFile>? Files = null, List<string>? Branches = null, string? Error = null, int Hidden = 0);
+    List<RepoFile>? Files = null, List<string>? Branches = null, string? Error = null, int Hidden = 0, List<RepoBranch>? Lines = null, string? Main = null);
+
+/// <summary>A branch, as the user is told about it.</summary>
+/// <param name="Kind">main, devam (carries unfinished work to the other PC), kept (a backup the app made) or other</param>
+/// <param name="Ahead">Commits that are here and not in main; for main itself, not on GitHub</param>
+/// <param name="Behind">Commits that main has and this does not; for main itself, that GitHub has</param>
+public record RepoBranch(string Name, string Kind, bool Here, string Tip, int Ahead, int Behind, int Files, bool Local, bool Remote);
 
 public record RepoCommit(string Hash, List<string> Parents, string Author, DateTimeOffset At, List<string> Refs, string Subject);
 
@@ -35,8 +41,105 @@ public partial class Repo
                 }));
             error = last.Error;
         }
-        return await ReadAsync(path) with { Error = error };
+        var state = await ReadAsync(path) with { Error = error };
+        if (!state.Commits) return state;
+        var (main, lines) = await LinesAsync(path, state.Branch);
+        return state with { Main = main, Lines = lines };
     }
+
+    async Task<(string Main, List<RepoBranch> Lines)> LinesAsync(string path, string? here)
+    {
+        var local = new Dictionary<string, string>(); var remote = new Dictionary<string, string>();
+        foreach (var l in (await GitAsync(path, ["for-each-ref", "--format=%(refname) %(objectname)", "refs/heads", "refs/remotes/origin"])).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var f = l.Split(' ');
+            if (f[0].StartsWith("refs/heads/")) local[f[0]["refs/heads/".Length..]] = f[1];
+            else if (f[0] != "refs/remotes/origin/HEAD") remote[f[0]["refs/remotes/origin/".Length..]] = f[1];
+        }
+        var head = (await TryAsync(path, "symbolic-ref", "-q", "refs/remotes/origin/HEAD"))?.Replace("refs/remotes/origin/", "");
+        bool Known(string? n) => n != null && (local.ContainsKey(n) || remote.ContainsKey(n));
+        var main = Known(head) ? head! : Known("main") ? "main" : Known("master") ? "master" : here ?? "main";
+        var basis = local.GetValueOrDefault(main) ?? remote.GetValueOrDefault(main);
+        var lines = new List<RepoBranch>();
+        foreach (var name in local.Keys.Union(remote.Keys).OrderBy(n => n != main).ThenBy(n => n != here).ThenByDescending(n => n, StringComparer.OrdinalIgnoreCase).Take(30))
+        {
+            var (mine, there) = (local.GetValueOrDefault(name), remote.GetValueOrDefault(name));
+            // The newer of the two, when one only continues the other.
+            var tip = mine is null || there != null && await TryAsync(path, "merge-base", "--is-ancestor", mine, there) != null ? there! : mine;
+            var kind = name == main ? "main" : name == Sync.WorkBranch ? "devam" : name.StartsWith("orchestrator/") ? "kept" : "other";
+            var (ahead, behind, files) = (0, 0, 0);
+            var (from, to) = name == main ? (there, mine) : (basis, tip);
+            if (from != null && to != null && await TryAsync(path, "rev-list", "--left-right", "--count", from + "..." + to) is { } n && n.Split('\t') is [var b, var a])
+                (ahead, behind) = (int.Parse(a), int.Parse(b));
+            if (name != main && ahead > 0) files = (await ChangedAsync(path, basis!, tip)).Count;
+            lines.Add(new(name, kind, name == here, tip, ahead, behind, files, mine != null, there != null));
+        }
+        return (main, lines);
+    }
+
+    /// <summary>What a branch changed since it left main.</summary>
+    static async Task<List<RepoFile>> ChangedAsync(string path, string main, string tip)
+    {
+        var parts = (await TryAsync(path, "--no-optional-locks", "diff", "--name-status", "--no-renames", "-z", main + "..." + tip, "--") ?? "").Split('\0');
+        var files = new List<RepoFile>();
+        for (var i = 0; i + 1 < parts.Length; i += 2) files.Add(new(parts[i + 1], parts[i].Trim() is "A" or "D" ? parts[i].Trim() : "M"));
+        return files;
+    }
+
+    async Task<(string Main, RepoBranch MainLine, RepoBranch Line)> LineAsync(string path, string name)
+    {
+        await RequireGitAsync();
+        var (main, lines) = await LinesAsync(path, (await ReadAsync(path)).Branch);
+        var line = lines.Find(l => l.Name == name && l.Kind != "main");
+        var top = lines.Find(l => l.Kind == "main");
+        return line is null || top is null ? throw new UserError(I18n.T("Bu dal artık yok.")) : (main, top, line);
+    }
+
+    public async Task<List<RepoFile>> BranchFilesAsync(string path, string name)
+    {
+        var (_, main, line) = await LineAsync(path, name);
+        return [.. (await ChangedAsync(path, main.Tip, line.Tip)).Take(Shown)];
+    }
+
+    public async Task<string> BranchDiffAsync(string path, string name, string file)
+    {
+        var (_, main, line) = await LineAsync(path, name);
+        return await GitAsync(path, ["--no-optional-locks", "diff", "--no-ext-diff", "--no-color", "--no-renames", main.Tip + "..." + line.Tip, "--", Exact(file)]);
+    }
+
+    /// <summary>Takes a branch into main. When both changed the same lines, nothing changes until the user says which side stays.</summary>
+    /// <param name="keep">null to ask, "main" or "branch" for the side that stays where the two differ</param>
+    public Task MergeAsync(string path, string branch, string? keep = null, string? name = null, string? email = null) => DoAsync(path, async () =>
+    {
+        var (main, _, line) = await LineAsync(path, branch);
+        if (line.Kind == "devam") throw new UserError(I18n.T("Bu dalı elle birleştirmeniz gerekmez."));
+        var s = await ReadAsync(path);
+        if (s.Merging) throw new UserError(I18n.T("Projede yarım kalmış bir git işlemi var. Önce onu bitirin."));
+        if (s.Branch is null) throw new UserError(I18n.T("Şu anda bir dalda değilsiniz. Önce bir dala geçin."));
+        await AuthorAsync(path, name, email);
+        if (s.Branch != main)
+            try { await GitAsync(path, ["switch", "-q", main], minutes: 10); }
+            catch (IOException e) when (Overwrite().IsMatch(e.Message)) { throw new UserError(I18n.T("Commit edilmemiş değişiklikleriniz o dalda ezilirdi. Önce commit edin.")); }
+        var done = false;
+        try
+        {
+            string[] side = keep == "main" ? ["-X", "ours"] : keep == "branch" ? ["-X", "theirs"] : [];
+            try { await GitAsync(path, ["merge", "-q", "--no-edit", .. side, line.Tip, "-m", $"Merge {branch} into {main}"], minutes: 10); }
+            catch (IOException e) when (Overwrite().IsMatch(e.Message)) { throw new UserError(I18n.T("Commit edilmemiş değişiklikleriniz gelenlerle çakışıyor. Önce commit edin.")); }
+            catch (IOException e)
+            {
+                var both = (await TryAsync(path, "diff", "--name-only", "--diff-filter=U") ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                await TryAsync(path, "merge", "--abort");
+                if (both.Length == 0) throw new UserError(I18n.T("Birleştirilemedi:") + " " + e.Message);
+                var names = string.Join(", ", both.Take(8));
+                if (keep is null) throw new SyncQuestion("conflict", I18n.T("Aynı satırlar iki dalda da değişmiş: {0}. Hiçbir şey değiştirilmedi. Hangisi kalsın?", names));
+                throw new UserError(I18n.T("Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.", names));
+            }
+            done = true;
+        }
+        finally { if (!done && s.Branch != main) await TryAsync(path, "switch", "-q", s.Branch); }
+        return 0;
+    });
 
     async Task<RepoState> ReadAsync(string path)
     {
