@@ -104,6 +104,17 @@ public class RepoTests : IDisposable
     }
 
     [Fact]
+    public async Task An_empty_folder_gets_the_files_byte_for_byte()
+    {
+        var a = Folder("a", ("bir.txt", "1\n2\n"));
+        await _repo.ConnectAsync(a, _hub); await Save(a, "1", "bir.txt"); await _repo.PushAsync(a);
+        var b = Folder("b");
+        await _repo.ConnectAsync(b, _hub);
+        Assert.Equal("1\n2\n", File.ReadAllText(Path.Combine(b, "bir.txt")));
+        Assert.Empty((await _repo.StateAsync(b, false)).Files!);
+    }
+
+    [Fact]
     public async Task Two_sides_are_joined_and_a_clash_changes_nothing()
     {
         var a = Folder("a", ("bir.txt", "1\n"), ("iki.txt", "1\n"));

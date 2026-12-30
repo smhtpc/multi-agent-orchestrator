@@ -532,6 +532,16 @@ static class Program
             window.Front();
         }
         var asking = false;
+        var opened = DateTimeOffset.UtcNow;
+        // Only what was worked on since the app was opened, and never a long wait: this must not keep anyone from leaving.
+        List<string> Unsent()
+        {
+            List<string> ids;
+            lock (gate) ids = [.. conversations.Values.Where(c => c.UpdatedAt > opened).Select(c => c.ProjectId).Distinct()];
+            if (ids.Count == 0) return [];
+            try { var check = Task.Run(() => sync.UnsentAsync(ids)); return check.Wait(TimeSpan.FromSeconds(4)) ? check.Result : []; }
+            catch (AggregateException) { return []; }
+        }
         void Quit()
         {
             if (asking) return;
@@ -539,6 +549,12 @@ static class Program
             {
                 asking = true;
                 try { if (!ConfirmQuit(window, engine.AnyRunning)) return; }
+                finally { asking = false; }
+            }
+            else if (Unsent() is { Count: > 0 } unsent)
+            {
+                asking = true;
+                try { if (!ConfirmUnsent(window, unsent)) return; }
                 finally { asking = false; }
             }
             Application.Exit();
@@ -694,15 +710,18 @@ static class Program
         opened();
     }
 
-    static bool ConfirmQuit(Form? window, bool agents)
+    static bool ConfirmQuit(Form? window, bool agents) => ConfirmQuit(window, agents ? I18n.T("Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?") : I18n.T("Kurulum sürüyor. Yine de çıkılsın mı?"), agents ? I18n.T("Çıkarsanız süren işler durur.") : I18n.T("Çıkarsanız kurulum iptal edilir."));
+    static bool ConfirmUnsent(Form? window, List<string> projects) => ConfirmQuit(window, I18n.T("Son dosyalar gönderilmedi. Yine de çıkılsın mı?"),
+        I18n.T("{0}: Sohbetler eşitlenir, dosyalar kendiliğinden gitmez. Öbür bilgisayarda sürdürecekseniz önce projede \"Öbür bilgisayara gönder\" düğmesine basın.", string.Join(", ", projects)));
+    static bool ConfirmQuit(Form? window, string heading, string text)
     {
         var exit = new TaskDialogButton(I18n.T("Çık"));
         var stay = new TaskDialogButton(I18n.T("Vazgeç"));
         var page = new TaskDialogPage
         {
             Caption = "Multi-Agent Orchestrator", Icon = TaskDialogIcon.Warning, AllowCancel = true,
-            Heading = agents ? I18n.T("Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?") : I18n.T("Kurulum sürüyor. Yine de çıkılsın mı?"),
-            Text = agents ? I18n.T("Çıkarsanız süren işler durur.") : I18n.T("Çıkarsanız kurulum iptal edilir."),
+            Heading = heading,
+            Text = text,
             Buttons = { exit, stay }, DefaultButton = stay,
         };
         Windows.RaiseDialog();

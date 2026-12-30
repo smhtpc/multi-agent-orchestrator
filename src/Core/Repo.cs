@@ -127,7 +127,10 @@ public partial class Repo
         catch (IOException e) { throw new UserError(I18n.T("GitHub deposuna ulaşılamadı. Adresi, internet bağlantısını ve GitHub girişinizi denetleyin.") + "\n" + e.Message); }
         if (!await InsideAsync(path))
         {
+            var empty = !Directory.EnumerateFileSystemEntries(path).Any();
             await GitAsync(path, ["init", "-q", "-b", "main"]);
+            // The files come as they are in the repository. With other line endings, checks that go by the bytes of a file would fail here.
+            if (empty) await GitAsync(path, ["config", "core.autocrlf", "false"]);
             await GitAsync(path, ["config", "core.longpaths", "true"]);
         }
         await GitAsync(path, ["remote", await TryAsync(path, "remote", "get-url", "origin") is null ? "add" : "set-url", "origin", url]);

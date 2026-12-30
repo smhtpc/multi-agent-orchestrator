@@ -895,6 +895,8 @@
     "Bu bilgisayara al": "इस पीसी पर लाएं",
     "Hiçbir şey silinmez. Ayarlar > Eşitleme'den geri getirebilirsiniz.": "कुछ नहीं हटता। सेटिंग > सिंक से वापस ला सकते हैं।",
     "Listeden kaldırılan projeler": "सूची से हटाए गए प्रोजेक्ट",
-    "Geri getir": "वापस लाएं"
+    "Geri getir": "वापस लाएं",
+    "Son dosyalar gönderilmedi. Yine de çıkılsın mı?": "नई फ़ाइलें नहीं भेजी गईं। फिर भी बाहर निकलें?",
+    "{0}: Sohbetler eşitlenir, dosyalar kendiliğinden gitmez. Öbür bilgisayarda sürdürecekseniz önce projede \"Öbür bilgisayara gönder\" düğmesine basın.": "{0}: चैट सिंक होती हैं, पर फ़ाइलें अपने आप नहीं जातीं। दूसरे कंप्यूटर पर जारी रखने के लिए पहले प्रोजेक्ट में \"दूसरे कंप्यूटर पर भेजें\" दबाएँ।"
   }
 }

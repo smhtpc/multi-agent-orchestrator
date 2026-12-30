@@ -181,6 +181,15 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
         finally { lock (_state) _moving.Remove(projectId); Show(); }
     }
 
+    /// <summary>Which of these projects of this PC have files that another PC cannot get yet. Chats go by themselves, files do not.</summary>
+    public async Task<List<string>> UnsentAsync(IEnumerable<string> projectIds)
+    {
+        if (!Enabled) return [];
+        var names = await Task.WhenAll(host.Projects().Where(p => projectIds.Contains(p.Id) && Blocked(p.Id) is null && Directory.Exists(p.Path)).Select(async p =>
+            await OriginAsync(p.Path) is null || await TryAsync(p.Path, "--no-optional-locks", "status", "--porcelain") is not "" || await TryAsync(p.Path, "rev-list", "-n1", "HEAD", "--not", "--remotes=origin") is not "" ? p.Name : null));
+        return [.. names.OfType<string>()];
+    }
+
     /// <summary>Takes a project over that is already on this PC. The result names the branch that keeps files which were different here.</summary>
     public async Task<string?> TakeAsync(string projectId, bool force)
     {
@@ -210,7 +219,7 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
             {
                 var inside = Path.Combine(folder, string.Concat(s.Name.Split(Path.GetInvalidFileNameChars())).Trim(' ', '.') is { Length: > 0 } n ? n : "proje");
                 if (!Directory.Exists(inside) || !Directory.EnumerateFileSystemEntries(inside).Any())
-                    await GitAsync(folder, ["clone", "-q", "-c", "core.longpaths=true", "--", s.Repo, inside], ask: true, minutes: 60);
+                    await GitAsync(folder, ["clone", "-q", "-c", "core.longpaths=true", "-c", "core.autocrlf=false", "--", s.Repo, inside], ask: true, minutes: 60);
                 else if (!Same(await OriginAsync(inside), s.Repo)) throw new UserError(I18n.T("Bu klasörde aynı adlı başka bir klasör var:") + " " + inside);
                 folder = inside;
             }

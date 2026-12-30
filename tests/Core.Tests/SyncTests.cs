@@ -94,6 +94,30 @@ public class SyncTests : IDisposable
     }
 
     [Fact]
+    public async Task Files_that_another_pc_cannot_get_are_named_and_come_byte_for_byte()
+    {
+        var (a, b, p, _) = Start();
+        Assert.Empty(await a.Sync.UnsentAsync([p.Id])); // Without sync nobody is asked.
+        await a.Sync.ConnectAsync(_chats, "Ev");
+        Assert.Equal(["Kedi"], await a.Sync.UnsentAsync([p.Id])); // No repository yet.
+        Git(p.Path, "init", "-q", "-b", "main");
+        Git(p.Path, "remote", "add", "origin", _repo);
+        File.WriteAllText(Path.Combine(p.Path, "a.txt"), "bir\niki\n");
+        Git(p.Path, "add", "-A");
+        Git(p.Path, "commit", "-qm", "x");
+        Assert.Equal(["Kedi"], await a.Sync.UnsentAsync([p.Id])); // Not pushed.
+        Git(p.Path, "push", "-q", "origin", "main");
+        Assert.Empty(await a.Sync.UnsentAsync([p.Id]));
+        Assert.Empty(await a.Sync.UnsentAsync([]));
+        await a.Sync.NowAsync();
+        await b.Sync.ConnectAsync(_chats, "İş");
+        var (got, _) = await b.Sync.GetAsync(p.Id, b.Files); // Never handed over, so it is a plain clone.
+        Assert.Equal("bir\niki\n", File.ReadAllText(Path.Combine(got.Path, "a.txt")));
+        File.WriteAllText(Path.Combine(p.Path, "a.txt"), "üç\n");
+        Assert.Equal(["Kedi"], await a.Sync.UnsentAsync([p.Id]));
+    }
+
+    [Fact]
     public async Task A_pc_can_be_renamed_while_it_is_connected()
     {
         var (a, b, p, _) = Start();

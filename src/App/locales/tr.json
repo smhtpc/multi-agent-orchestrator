@@ -895,6 +895,8 @@
     "Bu bilgisayara al": "Bu bilgisayara al",
     "Hiçbir şey silinmez. Ayarlar > Eşitleme'den geri getirebilirsiniz.": "Hiçbir şey silinmez. Ayarlar > Eşitleme'den geri getirebilirsiniz.",
     "Listeden kaldırılan projeler": "Listeden kaldırılan projeler",
-    "Geri getir": "Geri getir"
+    "Geri getir": "Geri getir",
+    "Son dosyalar gönderilmedi. Yine de çıkılsın mı?": "Son dosyalar gönderilmedi. Yine de çıkılsın mı?",
+    "{0}: Sohbetler eşitlenir, dosyalar kendiliğinden gitmez. Öbür bilgisayarda sürdürecekseniz önce projede \"Öbür bilgisayara gönder\" düğmesine basın.": "{0}: Sohbetler eşitlenir, dosyalar kendiliğinden gitmez. Öbür bilgisayarda sürdürecekseniz önce projede \"Öbür bilgisayara gönder\" düğmesine basın."
   }
 }

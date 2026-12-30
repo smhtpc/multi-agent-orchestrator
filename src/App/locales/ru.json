@@ -895,6 +895,8 @@
     "Bu bilgisayara al": "Получить на этот ПК",
     "Hiçbir şey silinmez. Ayarlar > Eşitleme'den geri getirebilirsiniz.": "Ничего не удаляется. Вернуть можно в разделе «Настройки > Синхронизация».",
     "Listeden kaldırılan projeler": "Проекты, убранные из списка",
-    "Geri getir": "Вернуть"
+    "Geri getir": "Вернуть",
+    "Son dosyalar gönderilmedi. Yine de çıkılsın mı?": "Последние файлы не отправлены. Всё равно выйти?",
+    "{0}: Sohbetler eşitlenir, dosyalar kendiliğinden gitmez. Öbür bilgisayarda sürdürecekseniz önce projede \"Öbür bilgisayara gönder\" düğmesine basın.": "{0}: чаты синхронизируются, а файлы сами не отправляются. Чтобы продолжить на другом компьютере, сначала нажмите в проекте «Отправить на другой компьютер»."
   }
 }
