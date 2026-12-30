@@ -205,6 +205,8 @@ public class CodexProvider(string scratchDir) : IProvider
                         var said = Said(i);
                         if (said.Kind == "final" && helper is null) text = said.Text; else Report(said with { Kind = helper is null ? said.Kind : "text" });
                         break;
+                    case "imageView" when begins: Step("read", Path.GetFileName(i.Str("path") ?? ""), null); break;
+                    case "imageView": open.End(id); break;
                     case "sleep" when begins: Step("sleep", I18n.T("en geç {0}", DateTime.Now.AddMilliseconds(i.Num("durationMs") ?? 0).ToString("t", I18n.Culture)), null); break;
                     case "sleep": open.End(id); break;
                     case "subAgentActivity" when i.Str("agentThreadId") is { } thread && i.Str("kind") is { } kind:
@@ -232,6 +234,9 @@ public class CodexProvider(string scratchDir) : IProvider
                         usage += new TokenUsage((long)(u.Num("inputTokens") ?? 0), (long)(u.Num("cachedInputTokens") ?? 0), (long)(u.Num("outputTokens") ?? 0));
                         break;
                     case "account/rateLimits/updated" when p.Obj("rateLimits") is { } rl && ParseLimits(rl) is { } q: r.OnQuota?.Invoke(q); break;
+                    // Without a connection the CLI can go on trying for hours, and says so only here.
+                    case "error" when p.Bool("willRetry"): r.OnActivity?.Invoke(new("now", "", Act: "retry", Helper: helper)); break;
+                    case "model/rerouted" when p.Str("toModel") is { } other: r.OnActivity?.Invoke(new("model", other, Helper: helper)); break;
                     case "turn/completed" when helper != null: End(helper); break;
                     case "turn/completed" when p.Obj("turn") is { } tn: done.TrySetResult(tn.Clone()); break;
                 }
@@ -257,7 +262,7 @@ public class CodexProvider(string scratchDir) : IProvider
             {
                 "usageLimitExceeded" => new(Failure.Quota, msg, null, session) { Usage = usage },
                 "unauthorized" => new(Failure.Auth, msg, null, session),
-                _ => new(Failure.Other, msg, null, session) { Usage = usage },
+                _ => new(Unreachable(error) ? Failure.Offline : Failure.Other, msg, null, session) { Usage = usage },
             };
         }
         catch (Exception e) when (e is IOException or RpcException)
@@ -274,14 +279,19 @@ public class CodexProvider(string scratchDir) : IProvider
         return code == 0 && output.TrimStart().StartsWith('[') ? output : throw new IOException(I18n.T("ChatGPT bağlantı listesi okunamadı.") + " " + ActivityFeed.Trim(error, 200));
     }
 
-    /// <summary>What a message of the agent is: its reply ("final"), a remark while it works ("text"), or something it tells the user before it goes on ("message").
+    /// <summary>The turn ended because of the connection or the provider's servers, not because of the work.</summary>
+    public static bool Unreachable(JsonElement error) => error.Str("codexErrorInfo") is "serverOverloaded" or "internalServerError"
+        || error.Obj("codexErrorInfo") is { ValueKind: JsonValueKind.Object } o && o.EnumerateObject().Any(x => x.Name is "httpConnectionFailed" or "responseStreamConnectionFailed" or "responseStreamDisconnected" or "responseTooManyFailedAttempts");
+
+    /// <summary>What a message of the agent is: its reply ("final"), a remark while it works ("text"), or something it tells ("message") or asks ("ask") the user before it goes on.
     /// The last one also has the phase of a final answer, and the turn does not end with it.</summary>
     public static Activity Said(JsonElement item)
     {
         var text = item.Str("text") ?? "";
         if (item.Str("delivery") != "async") return new(item.Str("phase") == "commentary" ? "text" : "final", text);
-        var questions = item.Obj("questions") is { ValueKind: JsonValueKind.Array } q ? q.EnumerateArray().Select(x => x.Str("question")).OfType<string>().Where(x => !text.Contains(x)) : [];
-        return new("message", string.Join("\n\n", questions.Prepend(text).Where(x => x != "")));
+        var questions = (item.Obj("questions") is { ValueKind: JsonValueKind.Array } q ? q.EnumerateArray().ToList() : []).Where(x => !string.IsNullOrWhiteSpace(x.Str("title")))
+            .Select(x => new Asked(x.Str("title")!.Trim(), x.Strings("options").Where(o => o.Trim() != "").Distinct().Select(o => new Option(o.Trim(), "")).ToList() is { Count: > 1 } o ? o : null, false)).ToList();
+        return questions.Count > 0 ? new("ask", text) { Questions = questions } : new("message", text);
     }
 
     /// <summary>Most commands only look at files. The CLI says so, and that tells the user more than the command itself.</summary>

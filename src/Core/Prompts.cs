@@ -225,6 +225,10 @@ public static class Prompts
 
     public static string Steer(string message) => $"Message from the user about your current task. Take it into account and carry on, then report in the format you were given. If it makes you wait for the user, do not sleep: report \"needs_input\" and say in the question what they should do now.\n{message}";
 
+    public static string Reply(string question, string answer) => $"{Note(question, answer)}\nTake it into account and carry on, then report in the format you were given.";
+
+    public const string Reconnected = "The connection to you was lost while you worked, and it is back now. Check what is already done and finish the work from there. Reply in the format you were given before.";
+
     public static string Answered(IEnumerable<string> notes) => $"""
         {string.Join('\n', notes)}
 

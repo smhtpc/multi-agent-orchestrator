@@ -101,6 +101,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     }
 
     /// <summary>How long a question about a single step stays open before the step is left out.</summary>
+    /// <summary>How long to wait before a provider that could not be reached is tried again, and when to give up.</summary>
+    public TimeSpan OfflineWait { get; init; } = TimeSpan.FromMinutes(1);
+    public TimeSpan OfflineLimit { get; init; } = TimeSpan.FromHours(6);
     public TimeSpan StepWait { get; set; } = TimeSpan.FromMinutes(10);
 
     Run NewRun(Conversation conv, Project project)
@@ -620,10 +623,15 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             }
             if (x.Path != null) onActivity(x);
         }
-        static Activity Spoken(Activity x) => x with { Text = x.Act == "" ? x.Text : Doing.Phrase(x.Act, x.On) };
-        try
+        // The agent goes on with other work meanwhile, so the answer reaches it as a message.
+        async Task QuestionAsync(Asked q)
         {
-            res = await accounts.Providers[a.Provider].RunAsync(new(a, r.Project.Path, prompt, schema, access, S)
+            var reply = await AskUserAsync(r, a.Provider, Name(a.Provider), agentId, q.Text, taskTitle, life, asked: q);
+            Log(agentId, "user", reply);
+            await steering!.SendAsync(Prompts.Reply(q.Text, reply));
+        }
+        static Activity Spoken(Activity x) => x with { Text = x.Act == "" ? x.Text : Doing.Phrase(x.Act, x.On) };
+        Task<AgentResult> StartAsync(string prompt, string? resume) => accounts.Providers[a.Provider].RunAsync(new(a, r.Project.Path, prompt, schema, access, S)
             {
                 Model = model, Effort = effort, ResumeId = resume, Helpers = taskTitle != null, Files = store.Attachments.Folder(r.Conv.Id), Steering = steering, Tools = tools, Permit = step => TeamTools.PermitAsync(session, step), OnActivity = x =>
                 {
@@ -635,7 +643,12 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                         Shown();
                     }
                     if (x.Kind == "effort") { level = x.Text; Shown(); return; }
-                    if (x.Kind == "message")
+                    if (x is { Kind: "ask", Questions: { } asks } && steering != null)
+                    {
+                        foreach (var q in asks) { Log(agentId, "text", q.Text); Background(r, () => QuestionAsync(q)); }
+                        return;
+                    }
+                    if (x.Kind is "message" or "ask")
                     {
                         if (string.IsNullOrWhiteSpace(x.Text)) return;
                         Log(agentId, "text", x.Text);
@@ -646,7 +659,26 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                     if (x.Kind != "output") onActivity(Spoken(x));
                 }, OnQuota = q => { accounts.UpdateQuota(a, q); if (a.Quota?.Remaining(DateTimeOffset.UtcNow) <= Allocator.Low) Pulse(); },
             }, ct);
+        try
+        {
+            res = await StartAsync(prompt, resume);
+            // A lost connection is no fault of the work: it goes on in the same session as soon as the provider can be reached.
+            TokenUsage? before = null;
+            var lost = DateTimeOffset.UtcNow;
+            for (var tries = 0; res.Failure == Failure.Offline && DateTimeOffset.UtcNow - lost < OfflineLimit; tries++)
+            {
+                if (res.Usage is { } spent) before += spent;
+                Log(agentId, "output", res.Text);
+                if (tries == 0) Post(r.Conv, new ChatMessage { Kind = "notice", Provider = a.Provider, Text = I18n.T("{0} ile bağlantı koptu. Bağlantı gelince iş kaldığı yerden kendiliğinden sürecek.", Name(a.Provider)) });
+                onActivity(Spoken(new("now", "", Act: "retry")));
+                steering?.Hold();
+                await Task.Delay(OfflineWait, ct);
+                resume = res.SessionId ?? resume;
+                res = await StartAsync(resume is null ? prompt : Prompts.Reconnected, resume);
+            }
+            if (before is not null) res = res with { Usage = res.Usage is { } last ? before + last : before };
         }
+        catch (OperationCanceledException) { Log(agentId, "error", I18n.T("Durduruldu")); throw; }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { res = new(Failure.Other, e.Message); }
         finally
         {
@@ -1420,6 +1452,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 if (t.Status == "pending" && model != null) { t.ModelFallback = true; t.Warning = I18n.T("{0} ile ilk deneme başarısız oldu, aracın varsayılan modeliyle yeniden denendi.", model); }
             }
         }
+        if (res.Failure is Failure.Auth && accounts.ActiveReady().Count > 0)
+            Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} oturumu kapandı. \"{1}\" başka bir hesapla sürecek. Bu hesabı yeniden kullanmak için Hesaplar'dan giriş yapın.", account.Label, t.Title) });
         if (res.Failure is Failure.Quota)
             Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} kotası doldu. \"{1}\" uygun bir sağlayıcıya aktarılacak ya da kota sıfırlanınca sürecek.", Name(account.Provider), t.Title) });
         if (passed) Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} kotası bitmek üzere. \"{1}\" kaldığı yerden başka bir sağlayıcıyla sürüyor.", Name(account.Provider), t.Title) });

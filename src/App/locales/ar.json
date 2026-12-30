@@ -959,6 +959,8 @@
     "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "تستهلك القراءة من الذاكرة المؤقتة من حدّك أقل بكثير من المدخلات الجديدة. لا تُحتسب الخطوات الجارية والمحادثات المحذوفة.",
     "Bekliyor": "ينتظر",
     "en geç {0}": "حتى {0} على الأكثر",
-    "Modelin yanıtını bekliyor": "ينتظر رد النموذج"
+    "Modelin yanıtını bekliyor": "ينتظر رد النموذج",
+    "{0} ile bağlantı koptu. Bağlantı gelince iş kaldığı yerden kendiliğinden sürecek.": "انقطع الاتصال مع {0}. سيستمر العمل تلقائيًا من حيث توقف عند عودة الاتصال.",
+    "{0} oturumu kapandı. \"{1}\" başka bir hesapla sürecek. Bu hesabı yeniden kullanmak için Hesaplar'dan giriş yapın.": "انتهت جلسة {0}. سيستمر \"{1}\" بحساب آخر. سجّل الدخول من الحسابات لاستخدام هذا الحساب مجددًا."
   }
 }

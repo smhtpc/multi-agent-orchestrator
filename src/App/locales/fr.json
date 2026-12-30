@@ -959,6 +959,8 @@
     "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "La lecture du cache consomme bien moins de quota que les nouvelles entrées. Les étapes en cours et les conversations supprimées ne sont pas comptées.",
     "Bekliyor": "En attente",
     "en geç {0}": "jusqu'à {0} au plus tard",
-    "Modelin yanıtını bekliyor": "Attend la réponse du modèle"
+    "Modelin yanıtını bekliyor": "Attend la réponse du modèle",
+    "{0} ile bağlantı koptu. Bağlantı gelince iş kaldığı yerden kendiliğinden sürecek.": "La connexion avec {0} est perdue. Le travail reprendra tout seul là où il s'est arrêté dès son retour.",
+    "{0} oturumu kapandı. \"{1}\" başka bir hesapla sürecek. Bu hesabı yeniden kullanmak için Hesaplar'dan giriş yapın.": "{0} a été déconnecté. « {1} » continuera avec un autre compte. Connectez-vous dans Comptes pour réutiliser ce compte."
   }
 }

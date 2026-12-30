@@ -242,9 +242,9 @@ const taskRun = t => {
   return { provider, account: waits ? null : t.assignedTo, model: modelOf(t), effort: a?.effort ?? (waits && fast && provider === 'claude' ? slower[effort] ?? 'low' : effort), fast };
 };
 const taskOf = id => { for (const m of S.conv?.messages ?? []) { const i = id && m.plan ? m.plan.tasks.findIndex(t => t.agentId === id) : -1; if (i >= 0) return i + 1; } return 0; };
-const byLine = (m, note) => {
+const byLine = (m, note, title) => {
   const name = m.provider ? (m.author ? m.account || pname(m.provider) : accountOf(m)) : m.name, no = taskOf(m.agentId);
-  return `<div class="by">${mark(m.provider)}<b>${esc(name)}</b><span class="modelInfo clip">${esc(modelInfo(m))}</span>${no ? `<span class="no">${L("Görev {0}", no)}</span>` : ''}${note ? `<span class="dim">${note}</span>` : ''}${fastTag(m)}${logBtn(m.agentId, name)}</div>`;
+  return `<div class="by">${mark(m.provider)}<b>${esc(name)}</b><span class="modelInfo clip">${esc(modelInfo(m))}</span>${fastTag(m)}${no ? `<span class="no">${L("Görev {0}", no)}</span>` : ''}${note ? `<span class="dim">${note}</span>` : ''}${logBtn(m.agentId, name)}</div>${title ? `<div class="about">${esc(title)}</div>` : ''}`;
 };
 const stateIcon = s => `<span class="s" data-s="${esc(s)}" data-tip="${TASK[s] ?? esc(s)}" role="img" aria-label="${TASK[s] ?? esc(s)}">${s === 'running' ? '<span class="spin"></span>' : ic({ done: 'check', failed: 'x', asking: 'ask', waiting: 'clock', skipped: 'dash' }[s] ?? 'circle')}</span>`;
 
@@ -276,10 +276,10 @@ function taskHtml(t, edit, no) {
 const picked = new Map(); // Ticked options of open questions; the chat is redrawn while the user thinks.
 function questionHtml(m) {
   const q = m.question, open = q.state === 'open';
-  if (q.choices) return `<div class="ask" data-msg="${m.id}">${byLine(m, (open ? L("soruyor") : L("sordu")) + (q.taskTitle ? ': ' + esc(q.taskTitle) : ''))}${md(m.text)}
+  if (q.choices) return `<div class="ask" data-msg="${m.id}">${byLine(m, open ? L("soruyor") : L("sordu"), q.taskTitle)}${md(m.text)}
     ${open ? `<div class="acts">${q.choices.map((c, i) => `<button class="btn ${i ? '' : 'main'}" data-act="choose" data-id="${esc(c.id)}">${esc(c.label)}</button>`).join('')}</div>`
       : `<p class="why">${q.state === 'answered' ? (L("Yanıtınız:") + " ") + esc(q.choices.find(c => c.id === q.answer)?.label ?? q.answer) : q.state === 'skipped' ? L("Yanıt gelmediği için bu adım atlandı.") : L("Çalışma durduğu için yanıtlanmadı.")}</p>`}</div>`;
-  return `<div class="ask" data-msg="${m.id}">${byLine(m, (open ? L("soruyor") : L("sordu")) + (q.taskTitle ? ': ' + esc(q.taskTitle) : ''))}${md(m.text)}
+  return `<div class="ask" data-msg="${m.id}">${byLine(m, open ? L("soruyor") : L("sordu"), q.taskTitle)}${md(m.text)}
     ${open && q.options ? `<div class="options">${q.options.map((o, i) => { const text = `<span dir="auto">${esc(o.label)}${o.description ? `<small>${esc(o.description)}</small>` : ''}</span>`; return q.multiple ? `<label class="option"><input type="checkbox" data-i="${i}" ${picked.get(m.id)?.has(i) ? 'checked' : ''}>${text}</label>` : `<button class="option" data-act="option" data-i="${i}"><i>${i + 1}</i>${text}</button>`; }).join('')}</div>` : ''}
     ${open ? `<div class="in"><textarea dir="auto" rows="1" data-draft="${m.id}" aria-label="${L("Yanıtınız")}" placeholder="${q.multiple ? L("Eklemek istediğinizi yazın") : q.options ? L("Ya da kendi yanıtınızı yazın") : L("Yanıtınız")}"></textarea><button class="btn main" data-act="answer">${L("Yanıtla")}</button></div><div class="acts" style="margin-top:8px"><button class="textlink" data-act="decide">${L("Kararı ajana bırak")}</button></div>`
       : `<p class="why">${q.state === 'answered' ? (q.answer ? (L("Yanıtınız:") + " ") + esc(q.answer.split('\n').join(', ')) : L("Kararı ajana bıraktınız.")) : L("Çalışma durduğu için yanıtlanmadı.")}</p>`}</div>`;
@@ -374,7 +374,7 @@ function working(run) {
 const ACT = { web: 'search', find: 'search', page: 'book', read: 'file', run: 'terminal', edit: 'pen', image: 'star', skill: 'star', tool: 'plug', step: 'plug', plan: 'list', wait: 'clock', sleep: 'clock', team: 'team', compact: 'narrow', retry: 'refresh' };
 const doing = a => { const verb = a.verb || (a.act ? '' : a.text), on = a.on || ''; return (ACT[a.act] ? ic(ACT[a.act]) : '') + `<span class="clip"><b>${esc(verb)}</b>${verb && on ? ' ' : ''}${esc(on)}</span>`; };
 const taskNo = id => id ? (plan()?.plan.tasks.findIndex(t => t.id === id) ?? -1) + 1 : 0;
-const nowHtml = a => `<button class="now ${a.parent ? 'sub' : ''}" data-act="log" data-agent="${esc(a.agentId)}" data-name="${esc(a.name)}" data-tip="${esc([a.role === 'worker' || a.role === 'helper' ? a.name : '', L("Adımları göster")].filter(Boolean).join('\n'))}"><span class="spin" data-p="${esc(a.provider)}"></span><span class="who clip">${mark(a.provider)}<strong>${esc(accountOf(a))}</strong><span class="modelInfo clip">${esc(modelInfo(a))}</span>${taskNo(a.taskId) ? `<span class="no">${L("Görev {0}", taskNo(a.taskId))}</span>` : a.role === 'helper' ? `<span class="no">${L("Yardımcı")}</span>` : ''}${fastTag(a)}</span><span class="doing">${doing(a)}<time aria-hidden="true" data-since="${esc(a.since)}" data-now="${esc(a.act)}"></time></span></button>`;
+const nowHtml = a => `<button class="now ${a.parent ? 'sub' : ''}" data-act="log" data-agent="${esc(a.agentId)}" data-name="${esc(a.name)}" data-tip="${esc([a.role === 'worker' || a.role === 'helper' ? a.name : '', L("Adımları göster")].filter(Boolean).join('\n'))}"><span class="spin" data-p="${esc(a.provider)}"></span><span class="who clip">${mark(a.provider)}<strong>${esc(accountOf(a))}</strong><span class="modelInfo clip">${esc(modelInfo(a))}</span>${fastTag(a)}${taskNo(a.taskId) ? `<span class="no">${L("Görev {0}", taskNo(a.taskId))}</span>` : a.role === 'helper' ? `<span class="no">${L("Yardımcı")}</span>` : ''}</span><span class="doing">${doing(a)}<time aria-hidden="true" data-since="${esc(a.since)}" data-now="${esc(a.act)}"></time></span></button>`;
 /** How long the current step has been going on. Only the numbers change, so nothing is drawn anew. */
 function tick() {
   for (const t of document.querySelectorAll('time[data-since]')) { const s = Math.floor((Date.now() - Date.parse(t.dataset.since)) / 1000); t.textContent = s < 3 ? '' : s < 60 ? `${s} ${L("sn")}` : `${Math.floor(s / 60)} ${L("dk")} ${s % 60} ${L("sn")}`;

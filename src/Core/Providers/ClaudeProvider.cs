@@ -169,6 +169,7 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         var gate = new object();
         StreamWriter? stdin = null;
         var finished = false;
+        var background = false;
         void Ready(StreamWriter w)
         {
             lock (gate) { stdin = w; if (finished) { w.Close(); return; } }
@@ -196,7 +197,10 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
                     case "system" when e.Str("subtype") == "status" && e.Str("status") == "compacting": r.OnActivity?.Invoke(new("now", "", Act: "compact")); break;
                     case "system" when e.Str("subtype") == "api_retry": r.OnActivity?.Invoke(new("now", "", Act: "retry")); break;
                     case "system" when e.Str("subtype") == "task_notification" && e.Str("tool_use_id") is { } ended: End(ended); break;
-                    case "assistant": OnAssistant(e, r, e.Str("parent_tool_use_id") is { } by ? Helper(by) : null, steps, Helper); break;
+                    case "assistant":
+                        background |= e.Obj("message")?.Obj("content") is { ValueKind: JsonValueKind.Array } parts && parts.EnumerateArray().Any(c => c.Str("name") == "Monitor" || c.Obj("input")?.Bool("run_in_background") == true);
+                        OnAssistant(e, r, e.Str("parent_tool_use_id") is { } by ? Helper(by) : null, steps, Helper);
+                        break;
                     case "user" when e.Str("parent_tool_use_id") is { } of: OnToolResult(e, r, Helper(of), Helper(of).Steps); break;
                     case "user":
                         foreach (var id in OnToolResult(e, r, null, steps))
@@ -211,6 +215,7 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
                         if (ParseResult(e, session, blocked) is var next && (next.Ok || result is not { Ok: true })) result = next;
                         if (ParseTokens(e) is { } u) usage += u;
                         if (helpers.Values.Any(h => !h.Ended)) r.OnActivity?.Invoke(new("now", "", Act: "team"));
+                        else if (background) r.OnActivity?.Invoke(new("now", "", Act: "wait")); // The CLI may wait for its commands before it ends.
                         if (e.Num("queued_turn_count") is > 0) break;
                         lock (gate) { finished = true; try { stdin?.Close(); } catch (IOException) { } }
                         break;
@@ -239,6 +244,8 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
             return e.Obj("structured_output") is { } data ? new(Failure.None, text, data.Clone(), session) : AgentResult.FromText(text, session);
         var status = e.Num("api_error_status");
         if (blocked != null || (status == 429 && LimitText().IsMatch(text))) return new(Failure.Quota, text, null, session) { ResetsAt = blocked };
+        // The CLI gives up after a few minutes without a connection.
+        if (e.Str("terminal_reason") == "api_error" && (status >= 500 || status is null && NetworkText().IsMatch(text))) return new(Failure.Offline, text, null, session);
         return new(status is 401 or 403 ? Failure.Auth : Failure.Other, text.Length > 0 ? text : e.Str("subtype") ?? I18n.T("Bilinmeyen hata"), null, session);
     }
 
@@ -319,5 +326,6 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
 
     [GeneratedRegex(@"^Current (.+?): (\d+(?:\.\d+)?)% used(.*)$", RegexOptions.Multiline)] private static partial Regex UsageLine();
     [GeneratedRegex(@"resets (.+?) \(([^)]+)\)")] private static partial Regex ResetText();
+    [GeneratedRegex(@"connect|network|socket|timed? ?out|fetch failed|\bE(CONN|NOTFOUND|AI_AGAIN|TIMEDOUT|PIPE)", RegexOptions.IgnoreCase)] private static partial Regex NetworkText();
     [GeneratedRegex("limit", RegexOptions.IgnoreCase)] private static partial Regex LimitText();
 }

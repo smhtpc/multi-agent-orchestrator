@@ -959,6 +959,8 @@
     "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.",
     "Bekliyor": "Bekliyor",
     "en geç {0}": "en geç {0}",
-    "Modelin yanıtını bekliyor": "Modelin yanıtını bekliyor"
+    "Modelin yanıtını bekliyor": "Modelin yanıtını bekliyor",
+    "{0} ile bağlantı koptu. Bağlantı gelince iş kaldığı yerden kendiliğinden sürecek.": "{0} ile bağlantı koptu. Bağlantı gelince iş kaldığı yerden kendiliğinden sürecek.",
+    "{0} oturumu kapandı. \"{1}\" başka bir hesapla sürecek. Bu hesabı yeniden kullanmak için Hesaplar'dan giriş yapın.": "{0} oturumu kapandı. \"{1}\" başka bir hesapla sürecek. Bu hesabı yeniden kullanmak için Hesaplar'dan giriş yapın."
   }
 }

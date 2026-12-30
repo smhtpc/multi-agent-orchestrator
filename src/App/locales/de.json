@@ -959,6 +959,8 @@
     "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Aus dem Cache Gelesenes verbraucht weit weniger vom Limit als neue Eingaben. Laufende Schritte und gelöschte Chats werden nicht gezählt.",
     "Bekliyor": "Wartet",
     "en geç {0}": "spätestens bis {0}",
-    "Modelin yanıtını bekliyor": "Wartet auf die Antwort des Modells"
+    "Modelin yanıtını bekliyor": "Wartet auf die Antwort des Modells",
+    "{0} ile bağlantı koptu. Bağlantı gelince iş kaldığı yerden kendiliğinden sürecek.": "Die Verbindung zu {0} ist abgebrochen. Sobald sie wieder da ist, geht die Arbeit von selbst dort weiter, wo sie stehen blieb.",
+    "{0} oturumu kapandı. \"{1}\" başka bir hesapla sürecek. Bu hesabı yeniden kullanmak için Hesaplar'dan giriş yapın.": "{0} wurde abgemeldet. „{1}“ geht mit einem anderen Konto weiter. Melden Sie sich unter Konten an, um dieses Konto wieder zu nutzen."
   }
 }

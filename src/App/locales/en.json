@@ -959,6 +959,8 @@
     "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Cache reads use far less of your limit than new input. Steps still running and deleted chats are not counted.",
     "Bekliyor": "Waiting",
     "en geç {0}": "until {0} at the latest",
-    "Modelin yanıtını bekliyor": "Waiting for the model's reply"
+    "Modelin yanıtını bekliyor": "Waiting for the model's reply",
+    "{0} ile bağlantı koptu. Bağlantı gelince iş kaldığı yerden kendiliğinden sürecek.": "The connection to {0} was lost. The work will go on by itself where it stopped once the connection is back.",
+    "{0} oturumu kapandı. \"{1}\" başka bir hesapla sürecek. Bu hesabı yeniden kullanmak için Hesaplar'dan giriş yapın.": "{0} was signed out. \"{1}\" will go on with another account. Sign in under Accounts to use this account again."
   }
 }

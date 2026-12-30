@@ -38,6 +38,9 @@ public class ParsingTests
         Assert.Equal(Failure.Quota, R("""{"subtype":"success","is_error":true,"api_error_status":429,"result":"You've hit your session limit"}""").Failure);
         Assert.Equal(Failure.Quota, R("""{"subtype":"success","is_error":true,"result":"x"}""", Now).Failure);
         Assert.Equal(Failure.Auth, R("""{"subtype":"success","is_error":true,"api_error_status":401,"result":"x"}""").Failure);
+        Assert.Equal(Failure.Offline, R("""{"subtype":"success","is_error":true,"terminal_reason":"api_error","result":"API Error: Connection refused — a firewall or proxy may be blocking it (ECONNREFUSED)"}""").Failure);
+        Assert.Equal(Failure.Offline, R("""{"subtype":"success","is_error":true,"terminal_reason":"api_error","api_error_status":529,"result":"Overloaded"}""").Failure);
+        Assert.Equal(Failure.Other, R("""{"subtype":"success","is_error":true,"terminal_reason":"api_error","result":"API Error: the response exceeded the output token maximum"}""").Failure);
         Assert.Equal(Failure.Other, R("""{"subtype":"error_during_execution","is_error":true,"errors":["boom"]}""").Failure);
     }
 
@@ -50,6 +53,28 @@ public class ParsingTests
     {
         using var d = JsonDocument.Parse(item);
         Assert.Equal((kind, "a"), (CodexProvider.Said(d.RootElement).Kind, CodexProvider.Said(d.RootElement).Text));
+    }
+
+    [Fact]
+    public void Codex_question_on_the_way_keeps_its_options()
+    {
+        using var d = JsonDocument.Parse("""{"type":"agentMessage","text":"Which PC?\n- This\n- Other","phase":"final_answer","delivery":"async","questions":[{"title":"Which PC?","options":["This","Other"]},{"title":"Name?","options":null}]}""");
+        var a = CodexProvider.Said(d.RootElement);
+        Assert.Equal("ask", a.Kind);
+        Assert.Equal(["Which PC?", "Name?"], a.Questions!.Select(q => q.Text));
+        Assert.Equal(["This", "Other"], a.Questions![0].Options!.Select(o => o.Label));
+        Assert.Null(a.Questions[1].Options);
+    }
+
+    [Theory]
+    [InlineData("""{"message":"x","codexErrorInfo":{"responseStreamDisconnected":{"httpStatusCode":null}}}""", true)]
+    [InlineData("""{"message":"x","codexErrorInfo":"serverOverloaded"}""", true)]
+    [InlineData("""{"message":"x","codexErrorInfo":"badRequest"}""", false)]
+    [InlineData("""{"message":"x"}""", false)]
+    public void Codex_connection_errors_are_told_apart(string error, bool offline)
+    {
+        using var d = JsonDocument.Parse(error);
+        Assert.Equal(offline, CodexProvider.Unreachable(d.RootElement));
     }
 
     [Fact]
@@ -180,7 +205,7 @@ public sealed class EngineTests : IDisposable
         _accounts = new(_store, ui, [_claude, _codex]);
         _accounts.SaveSettings(new Settings { ApprovePlan = false });
         _tools = new(new Connections(_store, ui, _ => Task.FromResult(new List<Connection>())), new WebBrowser(Path.Combine(_dir, "browser"), _ => { })) { Url = "http://test" };
-        _engine = new(_store, _accounts, new ActivityFeed(), ui) { MaxWait = TimeSpan.FromMilliseconds(100), Tools = _tools, ScheduleAdded = _scheduled.Add };
+        _engine = new(_store, _accounts, new ActivityFeed(), ui) { MaxWait = TimeSpan.FromMilliseconds(100), OfflineWait = TimeSpan.FromMilliseconds(50), Tools = _tools, ScheduleAdded = _scheduled.Add };
     }
     public void Dispose()
     {
@@ -420,6 +445,46 @@ public sealed class EngineTests : IDisposable
     }
 
     static object Needs(string q) => new { status = "needs_input", summary = "", notes = "", question = q };
+
+    [Fact]
+    public async Task A_lost_connection_does_not_fail_the_task_but_goes_on_in_the_same_session()
+    {
+        await AddBoth();
+        var n = 0;
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && (r.Prompt.Contains("(t1)") || r.Prompt == Prompts.Reconnected) && n++ < 3 ? new(Failure.Offline, "no network", null, "demo-7") : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.Equal(("done", 1), (Plan.Tasks[0].Status, Plan.Tasks[0].Attempts));
+        Assert.Null(Plan.Tasks[0].Warning);
+        var again = _claude.Requests.Concat(_codex.Requests).Where(r => r.Prompt == Prompts.Reconnected).ToList();
+        Assert.Equal(3, again.Count);
+        Assert.All(again, r => Assert.Equal("demo-7", r.ResumeId));
+        Assert.Single(_conv.Messages, m => m.Kind == "notice" && m.Text.Contains("bağlantı koptu"));
+    }
+
+    [Fact]
+    public async Task A_question_on_the_way_is_shown_with_its_options_and_the_answer_reaches_the_working_agent()
+    {
+        await AddBoth();
+        var release = new TaskCompletionSource();
+        _claude.OnWork = _codex.OnWork = async r =>
+        {
+            if (!r.Prompt.Contains("(t1)")) return;
+            r.OnActivity!(new("ask", "Hangi bilgisayar?") { Questions = [new("Hangi bilgisayar?", [new("Bu", ""), new("Diğeri", "")], false)] });
+            await release.Task;
+        };
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _conv.Messages.Any(m => m.Question != null));
+        var q = _conv.Messages.Single(m => m.Question != null);
+        Assert.Equal(["Bu", "Diğeri"], q.Question!.Options!.Select(o => o.Label));
+        Assert.Equal("running", Plan.Tasks[0].Status);
+        _engine.Answer(_conv.Id, q.Id, "Bu");
+        await Until(() => _claude.Steered.Concat(_codex.Steered).Any(s => s.Contains("the user answered: Bu")));
+        release.SetResult();
+        await Done();
+        Assert.Equal("answered", q.Question.State);
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+    }
 
     [Fact]
     public async Task A_worker_can_ask_and_other_tasks_go_on_meanwhile()

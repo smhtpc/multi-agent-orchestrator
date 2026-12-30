@@ -959,6 +959,8 @@
     "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Чтение из кэша расходует лимит гораздо меньше, чем новый ввод. Текущие шаги и удалённые чаты не учитываются.",
     "Bekliyor": "Ожидает",
     "en geç {0}": "не позднее {0}",
-    "Modelin yanıtını bekliyor": "Ждёт ответа модели"
+    "Modelin yanıtını bekliyor": "Ждёт ответа модели",
+    "{0} ile bağlantı koptu. Bağlantı gelince iş kaldığı yerden kendiliğinden sürecek.": "Связь с {0} потеряна. Когда она вернётся, работа сама продолжится с того же места.",
+    "{0} oturumu kapandı. \"{1}\" başka bir hesapla sürecek. Bu hesabı yeniden kullanmak için Hesaplar'dan giriş yapın.": "Сеанс {0} завершён. «{1}» продолжится с другим аккаунтом. Чтобы снова использовать этот аккаунт, войдите в разделе «Аккаунты»."
   }
 }

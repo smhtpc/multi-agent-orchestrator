@@ -959,6 +959,8 @@
     "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "缓存读取消耗的额度远少于新输入。进行中的步骤和已删除的对话不计入。",
     "Bekliyor": "等待中",
     "en geç {0}": "最晚到 {0}",
-    "Modelin yanıtını bekliyor": "正在等待模型回复"
+    "Modelin yanıtını bekliyor": "正在等待模型回复",
+    "{0} ile bağlantı koptu. Bağlantı gelince iş kaldığı yerden kendiliğinden sürecek.": "与 {0} 的连接已断开。连接恢复后，工作会自动从中断处继续。",
+    "{0} oturumu kapandı. \"{1}\" başka bir hesapla sürecek. Bu hesabı yeniden kullanmak için Hesaplar'dan giriş yapın.": "{0} 已退出登录。\"{1}\" 将使用其他账户继续。要再次使用此账户，请在“账户”中登录。"
   }
 }
