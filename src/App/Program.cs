@@ -19,6 +19,7 @@ static class Program
     record NewConversation(string ProjectId);
     /// <param name="To">A provider that alone answers, and optionally the agent the question is about.</param>
     record NewMessage(string Text, string? Mode, List<string>? Files, string? To, string? AgentId);
+    record NewTitle(string Title);
     record Speed(bool Fast);
     record NewAnswer(string MessageId, string? Text);
     record EditTask(string Provider, string Tier, string? Model, string Effort);
@@ -62,14 +63,19 @@ static class Program
 
         ApplicationConfiguration.Initialize();
         Windows.HideCrashDialogs();
-        try { Run(data, demo, headless, show, quit, dataArg is null ? "" : $"\"--data={data}\" "); }
+        // The tray icon's program and the window's share one taskbar button and its menu.
+        var appId = "MultiAgentOrchestrator" + (demo || dataArg != null ? "." + key : "");
+        _ = SetCurrentProcessExplicitAppUserModelID(appId);
+        try { Run(data, demo, headless, show, quit, (dataArg is null ? "" : $"\"--data={data}\" ") + (demo ? "--demo " : ""), appId); }
         catch (Exception e) when (!headless)
         {
             MessageBox.Show(e.Message, "Multi-Agent Orchestrator", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
-    static void Run(string data, bool demo, bool headless, EventWaitHandle show, EventWaitHandle quit, string dataArgument)
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+
+    static void Run(string data, bool demo, bool headless, EventWaitHandle show, EventWaitHandle quit, string startArguments, string appId)
     {
         var store = new Store(data);
         var ui = new Hub();
@@ -283,7 +289,7 @@ static class Program
         });
         app.MapDelete("/api/accounts/{id}", (string id) => engine.AnyRunning ? throw new UserError(I18n.T("Çalışma sürerken hesap kaldırılamaz.")) : accounts.RemoveAsync(id));
 
-        app.MapPost("/api/projects/pick", () => PickFolder(window) is { } path ? Results.Text(Json.Write(AddFolder(path)), "application/json") : Results.NoContent());
+        app.MapPost("/api/projects/pick", async () => await PickAsync(w => w.PickFolderAsync()) is { } path ? Results.Text(Json.Write(AddFolder(path)), "application/json") : Results.NoContent());
         app.MapPost("/api/projects", (AddProject b) => Results.Text(Json.Write(AddFolder(b.Path)), "application/json"));
         app.MapPost("/api/projects/{id}/open", (string id) => { var opened = Windows.WatchExplorer(); Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { Proj(id).Path } })?.Dispose(); opened(); });
         app.MapDelete("/api/projects/{id}", (string id) =>
@@ -307,6 +313,21 @@ static class Program
             return NewChat(b.ProjectId).Id;
         });
         app.MapGet("/api/conversations/{id}", (string id) => { var c = Conv(id); store.RestoreModels(c); lock (c.Gate) return Results.Text(Json.Write(c), "application/json"); });
+        app.MapGet("/api/search", (string q) =>
+        {
+            List<Project> ps; List<Conversation> cs;
+            lock (gate) (ps, cs) = ([.. projects], [.. conversations.Values]);
+            return Results.Text(Json.Write(Search.Find(q, ps, cs)), "application/json");
+        });
+        app.MapPatch("/api/conversations/{id}", (string id, NewTitle b) =>
+        {
+            var c = Conv(id);
+            if (sync.Blocked(c.ProjectId) is { } why) throw new UserError(why);
+            if (b.Title.Trim() is not { Length: > 0 and <= 200 } title) throw new UserError(I18n.T("Sohbete bir ad verin."));
+            lock (c.Gate) c.Title = title;
+            store.Save(c);
+            ui.Publish(new { type = "status", conversationId = id, status = c.Status, title, updatedAt = c.UpdatedAt, run = c.Runs.LastOrDefault() });
+        });
         app.MapDelete("/api/conversations/{id}", (string id) =>
         {
             var c = Conv(id);
@@ -354,10 +375,10 @@ static class Program
         app.MapGet("/api/providers/{id}/session", async (string id) => { var who = await accounts.OfferSessionAsync(id); return Results.Text(Json.Write(new { found = who != null, email = who?.Email }), "application/json"); });
         app.MapPost("/api/providers/{id}/install", (string id) => { _ = installer.RunAsync(id); });
         app.MapPost("/api/providers/{id}/cancel-install", (string id) => installer.Cancel(id));
-        app.MapPost("/api/providers/{id}/pick", (string id) =>
+        app.MapPost("/api/providers/{id}/pick", async (string id) =>
         {
             if (!accounts.Providers.TryGetValue(id, out var p)) throw new UserError(I18n.T("Bilinmeyen sağlayıcı."));
-            if (PickProgram(window, p.Name) is not { } path) return;
+            if (await PickAsync(w => w.PickProgramAsync(p.Name)) is not { } path) return;
             accounts.Settings.CliPath[id] = path;
             accounts.SaveSettings(accounts.Settings);
         });
@@ -369,7 +390,7 @@ static class Program
         app.MapPost("/api/sync/now", () => sync.NowAsync());
         app.MapPost("/api/projects/{id}/hand-over", async (string id, HandOver b) => Results.Text(Json.Write(new { left = await sync.HandOverAsync(id, b.Repo, b.AllowPublic) }), "application/json"));
         app.MapPost("/api/projects/{id}/take", async (string id, Take b) => Results.Text(Json.Write(new { kept = await sync.TakeAsync(id, b.Force) }), "application/json"));
-        app.MapPost("/api/sync/pick", () => PickFolder(window) is { } path ? Results.Text(Json.Write(new { path }), "application/json") : Results.NoContent());
+        app.MapPost("/api/sync/pick", async () => await PickAsync(w => w.PickFolderAsync()) is { } path ? Results.Text(Json.Write(new { path }), "application/json") : Results.NoContent());
         app.MapPost("/api/sync/projects/{id}", async (string id, Fetch b) =>
         {
             var (p, kept) = await sync.GetAsync(id, b.Path);
@@ -502,6 +523,8 @@ static class Program
         // Quotas also change through use outside this app. Reading them costs nothing.
         using var refresh = new System.Threading.Timer(_ => { if (ui.Count > 0) _ = accounts.RefreshAllAsync(); }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
 
+        Task<string?> PickAsync(Func<AppWindow, Task<string?>> show) => window is { } w ? show(w) : Task.FromResult<string?>(null);
+
         if (headless)
         {
             File.WriteAllText(Path.Combine(data, "url.txt"), OpenUrl());
@@ -511,6 +534,8 @@ static class Program
         }
 
         using var tray = new NotifyIcon { Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "app.ico")), Text = "Multi-Agent Orchestrator", Visible = true };
+        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+        var again = false;
         void OpenWindow()
         {
             var request = Path.Combine(data, "open-project.txt");
@@ -524,12 +549,12 @@ static class Program
             }
             if (window is null)
             {
-                window = new AppWindow(data, OpenUrl, origin, url => { var opened = Windows.WatchBrowser(); Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); opened(); });
-                window.FormClosed += (_, _) => window = null;
-                window.Lost += () => { window?.Dispose(); window = null; OpenWindow(); };
-                window.Show();
+                window = new AppWindow(data, OpenUrl, origin, appId, startArguments, url => { var opened = Windows.WatchBrowser(); Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); opened(); });
+                window.Closed += lost => { window = null; if (lost || again) OpenWindow(); };
+                again = false;
             }
-            window.Front();
+            // Its program is still putting its files away. The next window opens right after that.
+            if (window.Closing) again = true; else window.Front();
         }
         var asking = false;
         var opened = DateTimeOffset.UtcNow;
@@ -548,13 +573,13 @@ static class Program
             if (engine.AnyRunning || installer.AnyRunning)
             {
                 asking = true;
-                try { if (!ConfirmQuit(window, engine.AnyRunning)) return; }
+                try { if (!ConfirmQuit(engine.AnyRunning)) return; }
                 finally { asking = false; }
             }
             else if (Unsent() is { Count: > 0 } unsent)
             {
                 asking = true;
-                try { if (!ConfirmUnsent(window, unsent)) return; }
+                try { if (!ConfirmUnsent(unsent)) return; }
                 finally { asking = false; }
             }
             Application.Exit();
@@ -569,7 +594,7 @@ static class Program
         };
         tray.DoubleClick += (_, _) => OpenWindow();
         AppWindow.ImportLook(data, () => OpenUrl() + "&look");
-        var recent = new RecentProjects(dataArgument + (demo ? "--demo " : ""));
+        var recent = new RecentProjects(startArguments);
         OpenWindow();
 
         var told = false;
@@ -588,6 +613,7 @@ static class Program
         timer.Start();
         Application.Run();
         tray.Visible = false;
+        window?.Close();
         engine.StopAllAsync().Wait(TimeSpan.FromSeconds(6));
         sync.TickAsync(wait: true).Wait(TimeSpan.FromSeconds(15));
         browser.DisposeAsync().AsTask().Wait(TimeSpan.FromSeconds(5));
@@ -710,10 +736,10 @@ static class Program
         opened();
     }
 
-    static bool ConfirmQuit(Form? window, bool agents) => ConfirmQuit(window, agents ? I18n.T("Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?") : I18n.T("Kurulum sürüyor. Yine de çıkılsın mı?"), agents ? I18n.T("Çıkarsanız süren işler durur.") : I18n.T("Çıkarsanız kurulum iptal edilir."));
-    static bool ConfirmUnsent(Form? window, List<string> projects) => ConfirmQuit(window, I18n.T("Son dosyalar gönderilmedi. Yine de çıkılsın mı?"),
+    static bool ConfirmQuit(bool agents) => ConfirmQuit(agents ? I18n.T("Ajanlar hâlâ çalışıyor. Yine de çıkılsın mı?") : I18n.T("Kurulum sürüyor. Yine de çıkılsın mı?"), agents ? I18n.T("Çıkarsanız süren işler durur.") : I18n.T("Çıkarsanız kurulum iptal edilir."));
+    static bool ConfirmUnsent(List<string> projects) => ConfirmQuit(I18n.T("Son dosyalar gönderilmedi. Yine de çıkılsın mı?"),
         I18n.T("{0}: Sohbetler eşitlenir, dosyalar kendiliğinden gitmez. Öbür bilgisayarda sürdürecekseniz önce projede \"Öbür bilgisayara gönder\" düğmesine basın.", string.Join(", ", projects)));
-    static bool ConfirmQuit(Form? window, string heading, string text)
+    static bool ConfirmQuit(string heading, string text)
     {
         var exit = new TaskDialogButton(I18n.T("Çık"));
         var stay = new TaskDialogButton(I18n.T("Vazgeç"));
@@ -725,21 +751,6 @@ static class Program
             Buttons = { exit, stay }, DefaultButton = stay,
         };
         Windows.RaiseDialog();
-        return (window != null ? TaskDialog.ShowDialog(window, page) : TaskDialog.ShowDialog(page)) == exit;
+        return TaskDialog.ShowDialog(page) == exit;
     }
-
-    static string? PickFolder(Form? window) => Pick(window, owner =>
-    {
-        using var d = new FolderBrowserDialog { Description = I18n.T("Proje klasörünü seçin"), UseDescriptionForTitle = true, ShowNewFolderButton = true };
-        return d.ShowDialog(owner) == DialogResult.OK ? d.SelectedPath : null;
-    });
-
-    static string? PickProgram(Form? window, string name) => Pick(window, owner =>
-    {
-        using var d = new OpenFileDialog { Title = I18n.T("{0} programını seçin", name), Filter = I18n.T("Program (*.exe)|*.exe"), CheckFileExists = true };
-        return d.ShowDialog(owner) == DialogResult.OK ? d.FileName : null;
-    });
-
-    /// <summary>Shows a dialog on top of the app's window.</summary>
-    static string? Pick(Form? window, Func<IWin32Window, string?> show) => window is { IsDisposed: false } ? window.Invoke(() => show(window)) : null;
 }

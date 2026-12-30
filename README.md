@@ -114,7 +114,7 @@ dotnet test tests/Core.Tests
 ```
 
 - `src/Core`: engine, providers, quota and task sharing. To add a provider, implement `IProvider` and add it to the list in `src/App/Program.cs`.
-- `src/App`: local server, window and interface (`wwwroot`).
+- `src/App`: local server, interface (`wwwroot`) and the window (`electron`). The build downloads Electron once and checks it against a fixed SHA-256.
 - `office-sim`: the pixel-art office, which reads the [live event stream](docs/EVENTS.md) (in Turkish).
 
 ## License

@@ -17,14 +17,40 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <SelfContained>false</SelfContained>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- The window. For another version, take the checksum from SHASUMS256.txt of its release. -->
+    <ElectronVersion>45.8.3</ElectronVersion>
+    <ElectronSha256>ecd177071a451c969516cc945187ea1c9dcd5c95804c852081e8d36a994c7600</ElectronSha256>
+    <ElectronCache>$(MSBuildProjectDirectory)\obj\electron\</ElectronCache>
+    <ElectronDir>$(ElectronCache)$(ElectronVersion)\</ElectronDir>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Core\Core.csproj" />
-    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4443.33" />
     <Using Include="System.IO" />
     <Using Include="System.Net.Http" />
     <Content Update="locales\*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="app.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\office-sim\**" Exclude="..\..\office-sim\**\node_modules\**" LinkBase="office-sim" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Remove="electron\**" />
+    <None Include="electron\**" Link="electron\resources\app\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- Downloads Electron from its official release once and checks it. -->
+  <Target Name="FetchElectron" BeforeTargets="AssignTargetPaths" Condition="!Exists('$(ElectronDir)ready')">
+    <PropertyGroup><ElectronZip>electron-v$(ElectronVersion)-win32-x64.zip</ElectronZip></PropertyGroup>
+    <DownloadFile SourceUrl="https://github.com/electron/electron/releases/download/v$(ElectronVersion)/$(ElectronZip)" DestinationFolder="$(ElectronCache)" Retries="3" Condition="!Exists('$(ElectronCache)$(ElectronZip)')" />
+    <VerifyFileHash File="$(ElectronCache)$(ElectronZip)" Hash="$(ElectronSha256)" />
+    <RemoveDir Directories="$(ElectronDir)" />
+    <Unzip SourceFiles="$(ElectronCache)$(ElectronZip)" DestinationFolder="$(ElectronDir)" />
+    <Move SourceFiles="$(ElectronDir)electron.exe" DestinationFiles="$(ElectronDir)MultiAgentOrchestratorWindow.exe" />
+    <Delete Files="$(ElectronDir)resources\default_app.asar;$(ElectronCache)$(ElectronZip)" />
+    <Touch Files="$(ElectronDir)ready" AlwaysCreate="true" />
+  </Target>
+  <Target Name="AddElectron" AfterTargets="FetchElectron" BeforeTargets="AssignTargetPaths">
+    <ItemGroup>
+      <ElectronFile Include="$(ElectronDir)**" Exclude="$(ElectronDir)ready;$(ElectronDir)locales\**" />
+      <!-- Of the browser's own texts, only the languages of the app. -->
+      <ElectronFile Include="$(ElectronDir)locales\tr.pak;$(ElectronDir)locales\en-US.pak;$(ElectronDir)locales\de.pak;$(ElectronDir)locales\es.pak;$(ElectronDir)locales\fr.pak;$(ElectronDir)locales\ru.pak;$(ElectronDir)locales\ar.pak;$(ElectronDir)locales\hi.pak;$(ElectronDir)locales\zh-CN.pak" InLocales="locales\" />
+      <None Include="@(ElectronFile)" TargetPath="electron\%(ElectronFile.InLocales)%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -18,6 +18,7 @@ const PATHS = {
   team: 'M9 11.500a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM3 19c.6-3 3-4.700 6-4.700s5.400 1.700 6 4.700M16 5.400a3.200 3.200 0 0 1 0 5.900M18 14.700c1.600.7 2.700 2.200 3 4.300', bolt: 'M13 3.500L5.500 13.500H12l-1 7 7.500-10H12z', circle: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', clock: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 7.500V12l3 2', ask: 'M9 9.300a3 3 0 1 1 4.300 2.700c-.9.500-1.300 1-1.300 2M12 17.500v.1', dash: 'M7 12h10',
   file: 'M13.500 4H7.500A1.500 1.500 0 0 0 6 5.500v13A1.500 1.500 0 0 0 7.500 20h9a1.500 1.500 0 0 0 1.500-1.500V8.500zM13.500 4v4.500H18', book: 'M12 6.500C10 5 7.500 4.700 4 5v13c3.500-.3 6 0 8 1.500 2-1.500 4.500-1.800 8-1.500V5c-3.500-.3-6 0-8 1.500zM12 6.500v13', star: 'M12 4l2.400 5 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.700 9.600 9z', office: 'M3 8l9-5 9 5-9 5zM3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5v4', search: 'M10.800 17a6.200 6.200 0 1 0 0-12.400 6.200 6.200 0 0 0 0 12.400zM15.500 15.500L20 20', wide: 'M14 4.500h5.500V10M19.500 4.500L13.500 10.500M10 19.500H4.500V14M4.500 19.500l6-6', narrow: 'M19.500 10H14V4.500M14 10l5.500-5.500M4.500 14H10v5.500M10 14l-5.500 5.500', pin: 'M9 4h6l-.8 6 3.300 3.500h-11L9.800 10zM12 13.500V20', play: 'M8 5.500v13l10-6.500z', plug: 'M9 4v5M15 4v5M6.500 9h11v2.500a5.500 5.500 0 0 1-11 0zM12 17v3.500',
   branch: 'M7 8.500v7M7 8.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 19.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 8.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 8.500c0 4-6 3.500-9.300 5.800', terminal: 'M4 5.500h16v13H4zM7.500 9.500l2.500 2.500-2.500 2.500M12.500 15h4',
+  copy: 'M9 8.500h9.500V20H9zM15 8.500V4.500H5.500V16H9', cut: 'M8.300 15.700L18 4.500M15.700 15.700L6 4.500M6.500 20a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5zM17.500 20a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z', paste: 'M9 5H6v15h12V5h-3M9 3.500h6v3.500H9z', select: 'M4.500 8V4.500H8M16 4.500h3.500V8M19.500 16v3.500H16M8 19.500H4.500V16M8.500 9h7M8.500 12h7M8.500 15h4', chevUp: 'M6 15l6-6 6 6',
   claude: 'M12 3.500v17M3.500 12h17M6 6l12 12M18 6L6 18', codex: 'M8.5 14.02V6.4l5.1-2.95a5.4 5.4 0 0 1 7.48 7.19', gemini: 'M12 3c.7 5.300 3.700 8.300 9 9-5.300.7-8.300 3.700-9 9-.7-5.300-3.700-8.300-9-9 5.300-.7 8.300-3.700 9-9z', other: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z',
 };
 const directionalIcons = new Set(['panel', 'chev', 'undo', 'redo']);
@@ -137,26 +138,31 @@ const accountTip = a => {
 
 // ---- menu and tooltip ----
 const menu = $('menu');
-let menuFor = null;
+let menuFor = null, menuAt = null; // Where a right click asked for it.
 function openMenu(anchor, build, side) {
-  const draw = () => {
+  const at = menuAt, draw = () => {
     const parts = build();
-    menu.innerHTML = parts.map((i, n) => typeof i === 'string' ? i : `<button class="mi ${i.danger ? 'danger' : ''}" role="menuitem" data-n="${n}">${i.icon ? ic(i.icon) : i.mark ? mark(i.mark) : '<span></span>'}<span class="clip">${esc(i.label)}</span>${i.on ? ic('check') : ''}${i.sub ? `<span class="sub">${esc(i.sub)}</span>` : ''}</button>`).join('');
+    menu.innerHTML = parts.map((i, n) => typeof i === 'string' ? i : `<button class="mi ${i.danger ? 'danger' : ''}" role="menuitem" data-n="${n}" ${i.off ? 'disabled' : ''}>${i.icon ? ic(i.icon) : i.mark ? mark(i.mark) : '<span></span>'}<span class="clip">${esc(i.label)}</span>${i.on ? ic('check') : ''}${i.sub ? `<span class="sub">${esc(i.sub)}</span>` : ''}</button>`).join('');
     menu.onclick = run(async e => { const b = e.target.closest('.mi'); if (!b) return; menu.hidePopover(); await parts[+b.dataset.n].act(); });
   };
   if (menu.matches(':popover-open')) menu.hidePopover();
-  hideTip(); draw(); menu.showPopover(); menuFor = { anchor, draw };
-  anchor.setAttribute('aria-expanded', 'true');
-  const a = anchor.getBoundingClientRect(), m = menu.getBoundingClientRect();
-  const x = (side === 'end') !== (document.documentElement.dir === 'rtl') ? a.right - m.width : a.left, y = side === 'up' || a.bottom + 6 + m.height > innerHeight ? a.top - m.height - 6 : a.bottom + 4;
-  menu.style.left = Math.max(8, Math.min(innerWidth - m.width - 8, x)) + 'px'; menu.style.top = Math.max(8, y) + 'px';
-  menu.querySelector('.mi')?.focus({ focusVisible: false });
+  // What is outside of an open dialog cannot be clicked.
+  const home = dlg.open ? dlg : document.body; if (menu.parentElement !== home) home.append(menu);
+  const place = () => {
+    const rtl = document.documentElement.dir === 'rtl', a = at ? { left: at.x, right: at.x, top: at.y + 6, bottom: at.y - 4 } : anchor.getBoundingClientRect(), m = menu.getBoundingClientRect();
+    const x = (side === 'end' && !at) !== rtl ? a.right - m.width : a.left, y = side === 'up' && !at || a.bottom + 6 + m.height > innerHeight ? a.top - m.height - 6 : a.bottom + 4;
+    menu.style.left = Math.max(8, Math.min(innerWidth - m.width - 8, x)) + 'px'; menu.style.top = Math.max(8, Math.min(innerHeight - m.height - 8, y)) + 'px';
+  };
+  hideTip(); draw(); menu.showPopover(); menuFor = { anchor, draw, place };
+  if (at) anchor.classList.add('held'); else anchor.setAttribute('aria-expanded', 'true');
+  place();
+  (at ? menu : menu.querySelector('.mi:not(:disabled)') ?? menu).focus({ focusVisible: false });
 }
-menu.addEventListener('toggle', e => { if (e.newState === 'closed') { menuFor?.anchor.setAttribute('aria-expanded', 'false'); menuFor = null; } });
+menu.addEventListener('toggle', e => { if (e.newState === 'closed') { menuFor?.anchor.classList.remove('held'); if (menuFor?.anchor.hasAttribute('aria-expanded')) menuFor.anchor.setAttribute('aria-expanded', 'false'); menuFor = null; } });
 menu.addEventListener('keydown', e => {
   if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
-  e.preventDefault(); const all = [...menu.querySelectorAll('.mi')], i = all.indexOf(document.activeElement);
-  all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
+  e.preventDefault(); const all = [...menu.querySelectorAll('.mi:not(:disabled)')], i = all.indexOf(document.activeElement);
+  all[(i < 0 && e.key === 'ArrowUp' ? all.length - 1 : i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
 });
 const tip = $('tip');
 let tipTimer;
@@ -292,7 +298,8 @@ function debateHtml(ms, planned) {
 const NOTE = { [L("Uzlaştı")]: L("uzlaştı"), [L("İtirazı var")]: L("itiraz etti"), [L("Düzeltme gerekiyor")]: L("düzeltme istedi"), [L("Açık sorunlar var")]: L("açık sorunlar var"), [L("Plan denetimi")]: L("planı denetledi") };
 // A question to one member runs beside the work; the server gives up on it after ten minutes.
 const awaited = m => !!m.target && m.author === 'user' && Date.now() - Date.parse(m.at) < 63e4 && !S.conv.messages.some(x => x.replyTo === m.id);
-function msgHtml(m) {
+const msgHtml = m => messageHtml(m).replace('<div', () => `<div data-m="${esc(m.id)}"`);
+function messageHtml(m) {
   if (m.author === 'user') return `<div class="user">${m.target ? `<span class="to">${mark(m.provider)}${esc(L("Yalnızca {0}", m.name))}</span>` : ''}${filesHtml(m)}${m.text ? `<div>${esc(m.text)}</div>` : ''}${awaited(m) ? `<span class="to"><span class="spin"></span>${esc(L("{0} yanıtlıyor", m.name))}</span>` : ''}</div>`;
   if (m.plan) return planHtml(m);
   if (m.question) return questionHtml(m);
@@ -404,7 +411,7 @@ async function setFast(on) {
 const unseen = new Set(pref('unseen').split('.').filter(Boolean));
 function badge() {
   pref('unseen', [...unseen].slice(-40).join('.')); if (document.hasFocus()) pref('seenAt', String(Date.now()));
-  window.chrome?.webview?.postMessage({ badge: S.conversations.filter(c => unseen.has(c.id) || ['approval', 'question'].includes(c.status)).length });
+  window.appWindow?.send({ badge: S.conversations.filter(c => unseen.has(c.id) || ['approval', 'question'].includes(c.status)).length });
 }
 function seen() { if (S.conv && document.hasFocus() && unseen.delete(S.conv.id)) drawProjects(); badge(); }
 function news(id) { if (S.conv?.id !== id || !document.hasFocus()) unseen.add(id); }
@@ -497,6 +504,7 @@ function connect() {
 const dlg = $('dlg'), closeBtn = `<button class="icon" data-act="close" aria-label="${L("Kapat")}">${ic('x')}</button>`;
 function dialog(html, handlers, cls) {
   S.log = null; S.member = null; S.login = null; S.install = null; S.section = null;
+  if (menu.parentElement === dlg) { document.body.append(menu); menuFor = null; }
   dlg.className = cls ?? ''; dlg.onchange = null;
   dlg.innerHTML = html;
   dlg.onclick = run(async e => { const b = e.target.closest('[data-act]'); if (e.target === dlg) return dlg.close(); if (!b) return; if (b.dataset.act === 'close') return dlg.close(); await handlers[b.dataset.act]?.(b); });
@@ -767,18 +775,12 @@ $('mode').onclick = e => openMenu(e.currentTarget, () => [...Object.entries(MODE
 $('speedBtn').onclick = run(() => setFast(!S.settings.fast));
 $('fastNote').lastElementChild.onclick = run(() => setFast(false));
 const projectMenu = (pid, b) => openMenu(b, () => [{ icon: 'edit', label: L("Yeni sohbet"), act: () => fresh(pid) }, { icon: 'open', label: L("Klasörü aç"), act: () => openFolder(pid) },
+    { icon: 'copy', label: L("Yolu kopyala"), act: () => copyText(S.projects.find(p => p.id === pid).path) }, { icon: 'book', label: L("Talimatlar"), act: () => instructionsDialog(S.projects.find(p => p.id === pid)) }, '<hr>',
     { icon: 'trash', label: L("Listeden kaldır"), danger: true, act: () => confirmDialog(L("Proje listeden kaldırılsın mı?"), L("Sohbetleri ve geri alma kayıtları silinir. Klasördeki dosyalara dokunulmaz."), L("Kaldır"), () => api('DELETE', '/api/projects/' + pid)) }]);
 const deleteChat = cid => confirmDialog(L("Sohbet silinsin mi?"), L("Geri getirilemez. Proje dosyaları etkilenmez."), L("Sil"), () => api('DELETE', '/api/conversations/' + cid));
-const chatMenu = (cid, b) => openMenu(b, () => [{ icon: 'open', label: L("Sohbeti aç"), act: () => openConv(cid) },
-  ...(live(S.conversations.find(c => c.id === cid)) ? [] : [{ icon: 'trash', label: L("Sohbeti sil"), danger: true, act: () => deleteChat(cid) }])]);
-// The browser's own menu has nothing for this app. It stays where text is typed or selected, for copy and paste.
-document.addEventListener('contextmenu', e => {
-  if (e.target.closest('input:not([type=checkbox]),textarea,.xterm') || String(getSelection())) return;
-  e.preventDefault();
-  const row = e.target.closest('.item,.acc'); if (!row) return;
-  const { project: pid, conv: cid, id, remote } = row.dataset;
-  if (remote) remoteMenu(remote, row); else if (pid) projectMenu(pid, row); else if (cid) chatMenu(cid, row); else if (id) accountMenu(id, row);
-});
+const chatMenu = (cid, b) => openMenu(b, () => [...(S.conv?.id === cid ? [] : [{ icon: 'open', label: L("Sohbeti aç"), act: () => openConv(cid) }]),
+  { icon: 'pen', label: L("Adını değiştir"), act: () => renameChat(cid) }, ...(S.conv?.id === cid ? [{ icon: 'search', label: L("Bu sohbette bul"), act: () => findInChat() }] : []),
+  ...(live(S.conversations.find(c => c.id === cid)) ? [] : ['<hr>', { icon: 'trash', label: L("Sohbeti sil"), danger: true, act: () => deleteChat(cid) }])]);
 $('projectList').onclick = run(async e => {
   const b = e.target.closest('[data-act]'), act = b?.dataset.act, pid = e.target.closest('[data-project]')?.dataset.project, cid = e.target.closest('[data-conv]')?.dataset.conv;
   if (act === 'open') await openConv(cid);

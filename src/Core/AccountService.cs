@@ -59,6 +59,7 @@ public partial class AccountService
         I18n.Select(Settings.Language);
         _accounts = store.Load<List<Account>>("accounts");
         foreach (var a in _accounts.Where(a => a.Status is "login" or "new")) a.Status = "signed_out";
+        foreach (var a in _accounts) if (a.Quota is { } q && q.Windows.Any(w => !Unnamed(w))) a.Quota = q with { Windows = [.. q.Windows.Where(w => !Unnamed(w))] };
         // Default names from before the providers were shown as Claude and ChatGPT.
         foreach (var a in _accounts) a.Label = OldLabel().Replace(a.Label, m => (m.Groups[1].Value == "Codex" ? "ChatGPT " : "Claude ") + m.Groups[2].Value);
     }
@@ -328,12 +329,15 @@ public partial class AccountService
 
     public Task RefreshAllAsync() => Task.WhenAll(All.Where(a => Providers.ContainsKey(a.Provider)).Select(a => RefreshAsync(a.Id)));
 
+    // ChatGPT's limits had these ids before they were told apart by their length. A reading always holds all of them, so an old one is never needed.
+    static bool Unnamed(QuotaWindow w) => w.Id is "primary" or "secondary";
+
     public void UpdateQuota(Account a, Quota q)
     {
         lock (_gate)
         {
             // A report about one window must not erase what is known about the others.
-            var known = a.Quota?.Windows.Where(w => q.Windows.All(n => n.Id != w.Id)) ?? [];
+            var known = a.Quota?.Windows.Where(w => q.Windows.All(n => n.Id != w.Id) && !Unnamed(w)) ?? [];
             a.Quota = q with { Windows = [.. q.Windows, .. known] };
         }
         Changed();

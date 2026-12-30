@@ -97,9 +97,9 @@ async function fileDialog(p, path) { dialog(`<header><h2 class="clip">${esc(path
 const pinFile = (p, path, on) => api('PATCH', '/api/projects/' + p.id, { pinned: on ? [...p.pinned.filter(x => x !== path), path] : p.pinned.filter(x => x !== path) });
 function fileMenu(p, path, dir, anchor) {
   const pinned = p.pinned.includes(path);
-  openMenu(anchor, () => [...(dir ? [] : [{ icon: 'pin', label: pinned ? L("Sabitlemeyi kaldır") : L("Sabitle"), act: () => pinFile(p, path, !pinned) }]),
+  openMenu(anchor, () => [{ icon: dir ? 'folder' : 'file', label: L("Aç"), act: async () => { if (!dir) return fileDialog(p, path); S.dir = path; S.fileQuery = null; drawPanel(); } }, ...(dir ? [] : [{ icon: 'pin', label: pinned ? L("Sabitlemeyi kaldır") : L("Sabitle"), act: () => pinFile(p, path, !pinned) }]),
     ...(!dir && viewable(path) ? [{ icon: 'star', label: L("Özel görünümde göster"), act: () => pinView(p, path) }] : []),
-    { icon: 'open', label: L("Klasörde göster"), act: () => api('POST', `/api/projects/${p.id}/reveal`, { path }) }], 'end');
+    '<hr>', ...pathItems(p, path)], 'end');
 }
 
 // ---- scheduled ----
@@ -124,6 +124,8 @@ function scheduleDialog(p, s) {
   });
   $('sReq').focus();
 }
+const scheduleMenu = (p, s, b) => openMenu(b, () => [{ icon: 'play', label: L("Şimdi başlat"), act: () => runSchedule(s) }, ...(S.conversations.some(c => c.id === s.lastConversationId) ? [{ icon: 'open', label: L("Son çalışmayı aç"), act: () => openConv(s.lastConversationId) }] : []),
+    { icon: 'pen', label: L("Düzenle"), act: () => scheduleDialog(p, s) }, { icon: 'trash', label: L("Sil"), danger: true, act: () => confirmDialog(L("Zamanlanmış iş silinsin mi?"), L("Önceki çalışmaların sohbetleri kalır."), L("Sil"), () => api('DELETE', '/api/schedules/' + s.id)) }], 'end');
 const runSchedule = async s => openConv(await api('POST', `/api/schedules/${s.id}/run`));
 
 // ---- pinned pages ----
@@ -178,8 +180,7 @@ $('panel').addEventListener('click', run(async e => {
   if (act === 'newSchedule') scheduleDialog(p);
   if (act === 'editSchedule') scheduleDialog(p, s);
   if (act === 'toggleSchedule') await api('PUT', '/api/schedules', { ...s, enabled: b.checked });
-  if (act === 'smenu') openMenu(b, () => [{ icon: 'play', label: L("Şimdi başlat"), act: () => runSchedule(s) }, ...(S.conversations.some(c => c.id === s.lastConversationId) ? [{ icon: 'open', label: L("Son çalışmayı aç"), act: () => openConv(s.lastConversationId) }] : []),
-    { icon: 'pen', label: L("Düzenle"), act: () => scheduleDialog(p, s) }, { icon: 'trash', label: L("Sil"), danger: true, act: () => confirmDialog(L("Zamanlanmış iş silinsin mi?"), L("Önceki çalışmaların sohbetleri kalır."), L("Sil"), () => api('DELETE', '/api/schedules/' + s.id)) }], 'end');
+  if (act === 'smenu') scheduleMenu(p, s, b);
   if (act === 'pickView') await pickView(p, b);
   if (act === 'askView') { S.wide = false; fresh(p.id); $('input').value = (L("Bu proje için özel görünümde gösterilecek bir sayfa hazırla:") + " "); $('input').dispatchEvent(new Event('input')); $('input').focus(); }
   if (act === 'views') openMenu(b, () => [...p.views.map(v => ({ icon: 'star', label: v.title, on: v.id === (S.viewId ?? p.views[0].id), act: () => { S.viewId = v.id; drawPanel(); } })), '<hr>', { icon: 'plus', label: L("Başka dosya sabitle"), act: () => pickView(p, $('tabAdd')) }]);

@@ -25,12 +25,9 @@ static class Windows
     }
     [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
 
-    /// <summary>Shows a number on a window's taskbar button, or removes it with 0.</summary>
-    public static void Badge(IntPtr window, int count, int size)
+    /// <summary>The picture of a number for a taskbar button, as PNG.</summary>
+    public static byte[] Badge(int count, int size)
     {
-        var list = (ITaskbarList3)new TaskbarList();
-        list.HrInit();
-        if (count <= 0) { list.SetOverlayIcon(window, IntPtr.Zero, null); return; }
         var text = count > 99 ? "99+" : count.ToString();
         using var bitmap = new Bitmap(size, size);
         using (var g = Graphics.FromImage(bitmap))
@@ -43,22 +40,9 @@ static class Windows
             using var middle = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             g.DrawString(text, font, Brushes.White, new RectangleF(0, 0, size, size), middle);
         }
-        var icon = bitmap.GetHicon();
-        try { list.SetOverlayIcon(window, icon, text); }
-        finally { DestroyIcon(icon); }
-    }
-    [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr icon);
-
-    [ComImport, Guid("56FDF344-FD6D-11d0-958A-006097C9A090")] class TaskbarList;
-    [ComImport, Guid("ea1afb91-9e28-4b86-90e9-9e9f8a5eefaf"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    interface ITaskbarList3
-    {
-        void HrInit(); void AddTab(IntPtr h); void DeleteTab(IntPtr h); void ActivateTab(IntPtr h); void SetActiveAlt(IntPtr h);
-        void MarkFullscreenWindow(IntPtr h, bool on);
-        void SetProgressValue(IntPtr h, ulong done, ulong total); void SetProgressState(IntPtr h, int state);
-        void RegisterTab(IntPtr tab, IntPtr h); void UnregisterTab(IntPtr tab); void SetTabOrder(IntPtr tab, IntPtr before); void SetTabActive(IntPtr tab, IntPtr h, uint reserved);
-        void ThumbBarAddButtons(IntPtr h, uint n, IntPtr buttons); void ThumbBarUpdateButtons(IntPtr h, uint n, IntPtr buttons); void ThumbBarSetImageList(IntPtr h, IntPtr images);
-        void SetOverlayIcon(IntPtr h, IntPtr icon, [MarshalAs(UnmanagedType.LPWStr)] string? description);
+        using var png = new MemoryStream();
+        bitmap.Save(png, System.Drawing.Imaging.ImageFormat.Png);
+        return png.ToArray();
     }
 
     /// <summary>Hands the right to come to the front, which this just started program has, to the one that is already open.</summary>

@@ -1,192 +1,181 @@
-using System.ComponentModel;
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
-using Microsoft.Web.WebView2.Core;
-using Microsoft.Web.WebView2.WinForms;
 using Orchestrator.Core;
 
 namespace Orchestrator.App;
 
-/// <summary>The app's window. It shows the interface with WebView2, which is part of Windows 11 and is installed when missing.</summary>
-sealed class AppWindow : Form
+/// <summary>The app's window. It is a program of its own, made with Electron (see electron/main.js), which this one starts, talks to over a pipe and takes along when it ends.
+/// Create and use it on the thread that shows the tray icon; its events come there too.</summary>
+sealed class AppWindow
 {
     record Look(int X, int Y, int Width, int Height, bool Maximized, bool Dark, string Color);
 
-    // Microsoft's permanent link to the small installer that fetches the current version.
-    const string RuntimeUrl = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
-    readonly WebView2 _web = new() { Dock = DockStyle.Fill, Visible = false };
-    readonly string _data, _origin;
+    const string Title = "Multi-Agent Orchestrator";
+    readonly Process _process;
+    readonly NamedPipeServerStream _pipe;
+    readonly SynchronizationContext _thread = SynchronizationContext.Current!;
+    readonly SemaphoreSlim _writing = new(1);
+    readonly ConcurrentDictionary<int, TaskCompletionSource<string?>> _picks = new();
     readonly Func<string> _url;
     readonly Action<string> _openOutside;
-    string LookFile => Path.Combine(_data, "window.json");
-    bool _dark;
-    string _color;
+    readonly DateTime _started = DateTime.UtcNow;
+    IntPtr _window;
+    int _pickId;
+    bool _asked;
+    string? _problem;
+
+    /// <summary>The window is closed and its program is about to end.</summary>
+    public bool Closing { get; private set; }
+    /// <summary>The window's program has ended. True when nobody closed it and a new one may be opened.</summary>
+    public event Action<bool>? Closed;
 
     /// <param name="url">Gives an address that signs the window in. Each works once.</param>
-    public AppWindow(string data, Func<string> url, string origin, Action<string> openOutside)
+    /// <param name="arguments">What the app needs to be started with, for the taskbar button when it is pinned.</param>
+    public AppWindow(string data, Func<string> url, string origin, string appId, string arguments, Action<string> openOutside)
     {
-        (_data, _url, _origin, _openOutside) = (data, url, origin, openOutside);
-        Text = "Multi-Agent Orchestrator";
-        Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "app.ico"));
-        MinimumSize = new(480, 400);
-        Look? look = null;
-        try { look = JsonSerializer.Deserialize<Look>(File.ReadAllText(LookFile)); }
-        catch (Exception e) when (e is IOException or JsonException) { }
-        var place = look is null ? Rectangle.Empty : new Rectangle(look.X, look.Y, look.Width, look.Height);
-        // A monitor that is gone must not leave the window out of reach.
-        if (look != null && Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(new(place.X + 40, place.Y, Math.Max(1, place.Width - 80), 30))))
-            (StartPosition, Bounds) = (FormStartPosition.Manual, place);
-        else
+        (_url, _openOutside) = (url, openOutside);
+        var name = "mao-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        _pipe = new(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "electron", "MultiAgentOrchestratorWindow.exe")) { UseShellExecute = false, WorkingDirectory = data };
+        info.Environment["MAO_WINDOW_PIPE"] = name;
+        // Set by programs that are made with Electron themselves, for example when the app is started from one's terminal.
+        foreach (var other in new[] { "ELECTRON_RUN_AS_NODE", "NODE_OPTIONS", "ELECTRON_ENABLE_LOGGING" }) info.Environment.Remove(other);
+        try { _process = Process.Start(info)!; }
+        catch { _pipe.Dispose(); throw; }
+        var start = new
         {
-            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            (StartPosition, Size) = (FormStartPosition.CenterScreen, new(Math.Min(area.Width, LogicalToDeviceUnits(1440)), Math.Min(area.Height, LogicalToDeviceUnits(920))));
-        }
-        if (look is { Maximized: true }) WindowState = FormWindowState.Maximized;
-        (_dark, _color) = look is null ? (SystemDark(), SystemDark() ? "#181818" : "#f7f7f7") : (look.Dark, look.Color);
-        Controls.Add(_web);
-        ApplyColors();
-    }
-
-    static bool SystemDark() => Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
-
-    /// <summary>Gives the title bar and the empty window the colour of the page.</summary>
-    void ApplyColors()
-    {
-        var c = ColorTranslator.FromHtml(_color);
-        BackColor = _web.DefaultBackgroundColor = c;
-        ForeColor = _dark ? Color.White : Color.Black;
-        int dark = _dark ? 1 : 0, caption = ColorTranslator.ToWin32(c);
-        _ = DwmSetWindowAttribute(Handle, 20, ref dark, 4);
-        _ = DwmSetWindowAttribute(Handle, 35, ref caption, 4); // Windows 11 only; earlier versions keep their own colour.
-    }
-
-    protected override async void OnShown(EventArgs e)
-    {
-        base.OnShown(e);
-        try { await StartAsync(); }
-        catch (Exception x) when (IsDisposed || Disposing) { Debug.WriteLine(x.Message); }
-        catch (Exception x) { MessageBox.Show(this, x.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Error); Close(); }
-    }
-
-    async Task StartAsync()
-    {
-        try { CoreWebView2Environment.GetAvailableBrowserVersionString(); }
-        catch (WebView2RuntimeNotFoundException) { await InstallRuntimeAsync(); }
-        var env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(_data, "window"));
-        await _web.EnsureCoreWebView2Async(env);
-        var core = _web.CoreWebView2;
-        core.Settings.IsStatusBarEnabled = core.Settings.AreDevToolsEnabled = core.Settings.AreHostObjectsAllowed = false;
-        core.Settings.IsPasswordAutosaveEnabled = core.Settings.IsGeneralAutofillEnabled = false;
-        core.NewWindowRequested += (_, a) => { a.Handled = true; Outside(a.Uri); };
-        core.NavigationStarting += (_, a) => { if (!a.Uri.StartsWith(_origin + "/")) { a.Cancel = true; Outside(a.Uri); } };
-        core.WindowCloseRequested += (_, _) => Close();
-        core.WebMessageReceived += (_, a) =>
-        {
-            using var d = JsonDocument.Parse(a.WebMessageAsJson);
-            if (!a.Source.StartsWith(_origin + "/")) return;
-            if (d.RootElement.Num("badge") is { } count) { _badge = (int)count; ShowBadge(); return; }
-            if (d.RootElement.Str("color") is not { } color) return;
-            (_dark, _color) = (d.RootElement.Bool("dark"), color);
-            ApplyColors();
+            type = "start", title = Title, origin, url = url(), appId, icon = Path.Combine(AppContext.BaseDirectory, "app.ico"), look = LookFile(data), profile = Profile(data),
+            relaunch = $"\"{Environment.ProcessPath}\" {arguments}".Trim(), buttonCreated = RegisterWindowMessage("TaskbarButtonCreated"),
         };
-        core.ProcessFailed += (_, a) =>
-        {
-            // The page can be loaded again; a lost browser process needs a new window, which the tray icon or a new start opens.
-            if (a.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) BeginInvoke(() => core.Navigate(_url()));
-            else if (a.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) BeginInvoke(() => { Lost?.Invoke(); });
-        };
-        core.Navigate(_url());
-        _web.Visible = true;
-        _web.Focus();
+        _ = Task.Run(() => TalkAsync(start));
     }
 
-    int _badge;
-    void ShowBadge()
+    static string LookFile(string data) => Path.Combine(data, "window.json");
+    static string Profile(string data) => Path.Combine(data, "electron");
+
+    async Task TalkAsync(object start)
     {
-        try { Windows.Badge(Handle, _badge, SystemInformation.SmallIconSize.Width); }
-        catch (COMException e) { Debug.WriteLine(e.Message); } // Without a taskbar there is nothing to mark.
-    }
-
-    // Windows makes a new button when Explorer restarts.
-    static readonly int ButtonCreated = RegisterWindowMessage("TaskbarButtonCreated");
-    protected override void WndProc(ref Message m)
-    {
-        base.WndProc(ref m);
-        if (m.Msg == ButtonCreated && _badge > 0) ShowBadge();
-    }
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessage(string name);
-
-    /// <summary>The browser process behind the window has ended.</summary>
-    public event Action? Lost;
-
-    void Outside(string uri) { if (Uri.TryCreate(uri, UriKind.Absolute, out var u) && u.Scheme is "http" or "https") _openOutside(uri); }
-
-    async Task InstallRuntimeAsync()
-    {
-        var text = new Label { AutoSize = true, Anchor = AnchorStyles.None, TextAlign = ContentAlignment.MiddleCenter, Font = new Font(Font.FontFamily, 11) };
-        var bar = new ProgressBar { Style = ProgressBarStyle.Marquee, Anchor = AnchorStyles.None, Width = LogicalToDeviceUnits(260), Margin = new(0, 16, 0, 0) };
-        var again = new Button { Text = I18n.T("Yeniden dene"), AutoSize = true, Anchor = AnchorStyles.None, Margin = new(0, 16, 0, 0) };
-        using var panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5 };
-        panel.RowStyles.Add(new(SizeType.Percent, 50)); panel.RowStyles.Add(new(SizeType.AutoSize)); panel.RowStyles.Add(new(SizeType.AutoSize)); panel.RowStyles.Add(new(SizeType.AutoSize)); panel.RowStyles.Add(new(SizeType.Percent, 50));
-        panel.Controls.Add(text, 0, 1); panel.Controls.Add(bar, 0, 2); panel.Controls.Add(again, 0, 3);
-        Controls.Add(panel);
-        while (true)
-        {
-            (text.Text, bar.Visible, again.Visible) = (I18n.T("Pencere için gereken Microsoft WebView2 kuruluyor…"), true, false);
-            string problem;
-            try
-            {
-                await DownloadAndInstallAsync();
-                CoreWebView2Environment.GetAvailableBrowserVersionString();
-                return;
-            }
-            catch (Exception e) when (e is HttpRequestException or IOException or TaskCanceledException or Win32Exception or InvalidOperationException or WebView2RuntimeNotFoundException) { problem = e.Message; }
-            (text.Text, bar.Visible, again.Visible) = (I18n.T("Microsoft WebView2 kurulamadı.") + "\n" + ActivityFeed.Trim(problem, 200), false, true);
-            var pressed = new TaskCompletionSource();
-            void Press(object? s, EventArgs e) => pressed.TrySetResult();
-            again.Click += Press;
-            await pressed.Task;
-            again.Click -= Press;
-        }
-    }
-
-    static async Task DownloadAndInstallAsync()
-    {
-        var dir = Directory.CreateTempSubdirectory("mao-webview2-");
         try
         {
-            var file = Path.Combine(dir.FullName, "MicrosoftEdgeWebview2Setup.exe");
-            using (var http = new HttpClient()) await File.WriteAllBytesAsync(file, await http.GetByteArrayAsync(RuntimeUrl));
-            // Without administrator rights this installs for the current user only.
-            using var p = Process.Start(new ProcessStartInfo(file, "/silent /install") { UseShellExecute = false })!;
-            await p.WaitForExitAsync();
-            if (p.ExitCode != 0) throw new InvalidOperationException($"0x{p.ExitCode:X8}");
+            using (var wait = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
+            {
+                _process.Exited += (_, _) => { try { wait.Cancel(); } catch (ObjectDisposedException) { } };
+                _process.EnableRaisingEvents = true;
+                await _pipe.WaitForConnectionAsync(wait.Token);
+            }
+            // The first message holds the address that signs in, so it goes to nobody but the program started here.
+            if (!GetNamedPipeClientProcessId(_pipe.SafePipeHandle, out var pid) || pid != _process.Id) throw new IOException("Another program answered.");
+            await SendAsync(start);
+            using var reader = new StreamReader(_pipe, new UTF8Encoding(false), false, 4096, true);
+            while (await reader.ReadLineAsync() is { } line)
+            {
+                using var d = JsonDocument.Parse(line);
+                var m = d.RootElement.Clone();
+                _thread.Post(_ => Hear(m), null);
+            }
         }
-        finally { try { dir.Delete(true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+        catch (Exception e) when (e is IOException or OperationCanceledException or JsonException or InvalidOperationException) { Debug.WriteLine(e.Message); }
+        // Without its pipe the window's program has nothing left to do.
+        using (var wait = new CancellationTokenSource(TimeSpan.FromSeconds(10)))
+            try { await _process.WaitForExitAsync(wait.Token); }
+            catch (OperationCanceledException) { Processes.Kill(_process); }
+        _thread.Post(_ => End(), null);
+    }
+
+    void End()
+    {
+        var closed = Closing || _asked;
+        Closing = true;
+        foreach (var p in _picks.Values) p.TrySetResult(null);
+        _pipe.Dispose(); _process.Dispose();
+        // One that never got as far as a window would only fail again.
+        if (_window == IntPtr.Zero && !closed) MessageBox.Show(I18n.T("Pencere açılamadı.") + (_problem is null ? "" : "\n" + _problem), Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+        Closed?.Invoke(!closed && _window != IntPtr.Zero && DateTime.UtcNow - _started > TimeSpan.FromSeconds(10));
+    }
+
+    async Task SendAsync(object message)
+    {
+        var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(message) + "\n");
+        await _writing.WaitAsync();
+        try { await _pipe.WriteAsync(bytes); }
+        catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { Debug.WriteLine(e.Message); } // It has just been closed.
+        finally { _writing.Release(); }
+    }
+
+    void Hear(JsonElement m)
+    {
+        switch (m.Str("type"))
+        {
+            case "ready":
+                _window = (IntPtr)long.Parse(m.Str("window")!);
+                ApplyColors(m);
+                Windows.Raise(_window);
+                break;
+            case "look": ApplyColors(m); break;
+            case "count":
+                var count = (int)(m.Num("count") ?? 0);
+                _ = SendAsync(new { type = "badge", png = count > 0 ? Convert.ToBase64String(Windows.Badge(count, SystemInformation.SmallIconSize.Width)) : null, text = count.ToString() });
+                break;
+            case "outside" when m.Str("url") is { } link && Uri.TryCreate(link, UriKind.Absolute, out var u) && u.Scheme is "http" or "https": _openOutside(m.Str("url")!); break;
+            case "reload": _ = SendAsync(new { type = "load", url = _url() }); break;
+            case "picked" when _picks.TryRemove((int)(m.Num("id") ?? 0), out var pick): pick.TrySetResult(m.Str("path")); break;
+            case "failed": _problem = m.Str("text"); break;
+            case "closed": Closing = true; break;
+        }
+    }
+
+    /// <summary>Gives the title bar the colour of the page.</summary>
+    void ApplyColors(JsonElement look)
+    {
+        if (look.Str("color") is not { } color || _window == IntPtr.Zero) return;
+        int dark = look.Bool("dark") ? 1 : 0, caption = ColorTranslator.ToWin32(ColorTranslator.FromHtml(color));
+        _ = DwmSetWindowAttribute(_window, 20, ref dark, 4);
+        _ = DwmSetWindowAttribute(_window, 35, ref caption, 4); // Windows 11 only; earlier versions keep their own colour.
     }
 
     public void Front()
     {
-        if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-        Activate();
-        Windows.Raise(Handle);
+        if (_window == IntPtr.Zero) return; // It comes to the front as soon as it is there.
+        _ = SendAsync(new { type = "front" });
+        Windows.Raise(_window);
     }
 
-    protected override void OnFormClosing(FormClosingEventArgs e)
+    /// <summary>Closes the window and waits until its program has ended.</summary>
+    public void Close()
     {
-        base.OnFormClosing(e);
-        var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-        try { File.WriteAllText(LookFile, JsonSerializer.Serialize(new Look(b.X, b.Y, b.Width, b.Height, WindowState == FormWindowState.Maximized, _dark, _color))); }
-        catch (IOException) { }
+        _asked = true;
+        try
+        {
+            SendAsync(new { type = "close" }).Wait(TimeSpan.FromSeconds(1));
+            if (!_process.WaitForExit(4000)) Processes.Kill(_process);
+        }
+        catch (InvalidOperationException) { } // It ended on its own.
     }
 
-    /// <summary>Earlier versions showed the interface in an Edge window with its own profile. Its cookies hold the theme and the panel layout:
+    public Task<string?> PickFolderAsync() => PickAsync(I18n.T("Proje klasörünü seçin"), true, null);
+    public Task<string?> PickProgramAsync(string name) => PickAsync(I18n.T("{0} programını seçin", name), false, I18n.T("Program (*.exe)|*.exe").Split('|')[0]);
+
+    /// <summary>Shows a dialog on top of the window. The result is null when nothing was chosen.</summary>
+    async Task<string?> PickAsync(string title, bool folder, string? filter)
+    {
+        if (Closing || _window == IntPtr.Zero) return null;
+        var id = Interlocked.Increment(ref _pickId);
+        var done = _picks[id] = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await SendAsync(new { type = "pick", id, title, folder, filter });
+        if (Closing) done.TrySetResult(null);
+        return await done.Task;
+    }
+
+    /// <summary>Earlier versions showed the interface with Edge's WebView2. The cookies of its profile hold the theme and the panel layout:
     /// one hidden visit with that profile hands them to the server, which passes them on to the new window.</summary>
     public static void ImportLook(string data, Func<string> url)
     {
-        var old = Path.Combine(data, "webview");
-        if (Directory.Exists(Path.Combine(data, "window")) || !Directory.Exists(old)) return;
+        var old = Path.Combine(data, "window", "EBWebView");
+        if (Directory.Exists(Profile(data)) || !Directory.Exists(old)) return;
         var exe = new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles }.Select(f => Path.Combine(Environment.GetFolderPath(f), @"Microsoft\Edge\Application\msedge.exe")).FirstOrDefault(File.Exists);
         if (exe is null) return;
         try
@@ -195,8 +184,10 @@ sealed class AppWindow : Form
             p.StandardOutput.ReadToEndAsync(); p.StandardError.ReadToEndAsync();
             if (!p.WaitForExit(8000)) Processes.Kill(p);
         }
-        catch (Exception e) when (e is Win32Exception or InvalidOperationException) { } // The look then starts from its defaults.
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { } // The look then starts from its defaults.
     }
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attribute, ref int value, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessage(string name);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetNamedPipeClientProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out int pid);
 }

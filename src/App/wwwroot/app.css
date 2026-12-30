@@ -202,3 +202,17 @@ button.att:hover{background:var(--hover)}.att svg{width:16px;height:16px;color:v
 .askOne{display:flex;gap:8px;align-items:flex-end;margin-top:12px;flex:none}.askOne textarea{flex:1;field-sizing:content;max-height:130px;resize:none;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:none}
 #officeQuota{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--dim);margin-inline-start:6px}.quota{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 #whip{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--warn)}
+
+/* arama */
+#newChat+.nav kbd{font:inherit;font-size:12px;color:var(--dim)}
+#findBar{align-self:flex-end;flex:none;margin:2px 16px 6px;display:flex;align-items:center;gap:2px;padding:4px 4px 4px 12px;background:var(--pop);border:1px solid var(--line);border-radius:10px}[dir=rtl] #findBar{padding:4px 12px 4px 4px}
+#findBar input{border:0;outline:0;background:none;width:200px;font-size:14px;padding:3px 0}#findCount{min-width:44px;text-align:end;padding-inline-end:6px;font-variant-numeric:tabular-nums}
+::highlight(found){background:light-dark(#ffe58a,#6b5a16);color:inherit}::highlight(foundHere){background:light-dark(#ffb74d,#b87514);color:light-dark(#171717,#fff)}
+mark{background:light-dark(#ffe58a,#6b5a16);color:inherit;border-radius:2px}
+dialog.search{width:min(640px,94vw);height:min(560px,80vh);margin-top:10vh;padding:12px;overflow:hidden}dialog.search[open]{display:flex;flex-direction:column}.search .find{flex:none}.search .find input[type=text]{flex:1;padding:9px 0;font-size:15px}
+#searchList{flex:1;min-height:0;overflow:auto;margin-top:8px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}#searchList h2{font-size:13px;font-weight:500;color:var(--dim);padding:10px 10px 4px}#searchList>p{padding:6px 10px}
+.hit{display:grid;grid-template-columns:18px minmax(0,1fr) minmax(0,auto);gap:0 10px;align-items:center;width:100%;padding:7px 10px;border-radius:8px;font-size:14px}.hit[aria-selected=true]{background:var(--hover)}.hit>svg{width:16px;height:16px;color:var(--dim)}.hit .side{font-size:13px;color:var(--dim);max-width:240px}.hit .sub{grid-column:2/4;font-size:13px;line-height:1.45;color:var(--dim);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.hit .sub b{font-weight:500}
+
+/* sağ tık */
+.item.held,.acc.held,.thread.held,.frow.held,.gfile.held,.gcommit.held,.file.held,.set1.held{background:var(--hover)}
+#menu:focus{outline:0}#menu .mi:disabled{opacity:.4;background:none}

@@ -62,7 +62,7 @@ sealed class AppTools(IDesktop desktop)
     static readonly HashSet<string> Barred = new(StringComparer.OrdinalIgnoreCase)
     {
         "cmd", "powershell", "powershell_ise", "pwsh", "wt", "WindowsTerminal", "OpenConsole", "conhost", "bash", "wsl", "mintty", "git-bash", "wscript", "cscript", "mshta", "rundll32", "regsvr32", "msiexec", "schtasks", "reg", "runas",
-        "regedit", "mmc", "taskmgr", "control", "SystemSettings", "explorer", "Code", "Cursor", "devenv", "MultiAgentOrchestrator", "msedgewebview2", "claude", "ChatGPT", "Codex",
+        "regedit", "mmc", "taskmgr", "control", "SystemSettings", "explorer", "Code", "Cursor", "devenv", "MultiAgentOrchestrator", "MultiAgentOrchestratorWindow", "claude", "ChatGPT", "Codex",
         "1Password", "Bitwarden", "KeePass", "KeePassXC", "CredentialUIBroker", "consent",
     };
     static readonly HashSet<string> Browsers = new(StringComparer.OrdinalIgnoreCase) { "msedge", "chrome", "firefox", "brave", "opera", "vivaldi", "iexplore", "arc" };
