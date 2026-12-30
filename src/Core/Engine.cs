@@ -709,7 +709,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     {
         if (l.Out) return null;
         Show(r, l, state, "");
-        S.LeadModel.TryGetValue(l.Account.Provider, out var model);
+        var model = accounts.LeadModel(l.Account.Provider);
         S.LeadEffort.TryGetValue(l.Account.Provider, out var effort);
         effort = accounts.Speed(l.Account.Provider, effort);
         for (var attempt = 0; ; attempt++)
@@ -1474,7 +1474,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             var name = accounts.Providers[a.Provider].Name;
             void Agent(string state, string text, Activity? now = null) => feed.Agent(Now(new(r.Id, r.Id + "-review", name, a.Provider, "reviewer", state, text, null) { Seat = People.Reviewer(a.Provider) }, now));
             Agent("reviewing", I18n.T("Sonucu denetliyor"));
-            S.LeadModel.TryGetValue(a.Provider, out var model);
+            var model = accounts.LeadModel(a.Provider);
             S.LeadEffort.TryGetValue(a.Provider, out var effort);
             effort = accounts.Speed(a.Provider, effort);
             var ticket = Guid.NewGuid();

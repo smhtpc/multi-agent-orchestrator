@@ -548,6 +548,16 @@ static class Program
         // Quotas also change through use outside this app. Reading them costs nothing.
         using var refresh = new System.Threading.Timer(_ => { if (ui.Count > 0) _ = accounts.RefreshAllAsync(); }, null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
 
+        // Once a day, while no agent works, the CLIs look for a newer version of themselves.
+        var looked = store.Load<Dictionary<string, DateTimeOffset>>("updates");
+        using var updates = new System.Threading.Timer(_ =>
+        {
+            if (demo || engine.AnyRunning || installer.AnyRunning || looked.GetValueOrDefault("tools") > DateTimeOffset.UtcNow.AddDays(-1)) return;
+            looked["tools"] = DateTimeOffset.UtcNow;
+            store.Save("updates", looked);
+            _ = Task.Run(async () => { await installer.UpdateAsync(); await accounts.RefreshAllAsync(); });
+        }, null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10));
+
         Task<string?> PickAsync(Func<AppWindow, Task<string?>> show) => window is { } w ? show(w) : Task.FromResult<string?>(null);
 
         if (headless)

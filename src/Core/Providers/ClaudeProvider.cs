@@ -13,11 +13,13 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
     public IReadOnlyList<string> LoginArgs => ["auth", "login"];
     public IReadOnlyList<string> LogoutArgs => ["auth", "logout"];
 
+    static readonly string Installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "bin", "claude.exe");
+    public IReadOnlyList<string>? UpdateArgs(Settings s) => Installed.Equals(FindExecutable(s), StringComparison.OrdinalIgnoreCase) ? ["update"] : null;
+
     public string? FindExecutable(Settings s)
     {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         var npm = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "npm", "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe");
-        return Cli.Find(s, Id, "claude.exe", Path.Combine(home, ".local", "bin", "claude.exe"), npm, FromDesktopApp(DesktopFolders()));
+        return Cli.Newest(s, Id, "claude.exe", Installed, npm, FromDesktopApp(DesktopFolders()));
     }
 
     /// <summary>Where the Claude desktop app keeps its own copy of Claude Code: the Store package, its older location and the classic installer.</summary>
@@ -122,11 +124,38 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
 
     static DateTimeOffset? Unix(double? s) => s is { } v ? DateTimeOffset.FromUnixTimeSeconds((long)v) : null;
 
-    // The CLI has no command that lists models. These aliases always point to the current model of each family.
+    /// <summary>Asks the CLI what the account can use. That starts no turn and spends nothing.</summary>
+    public async Task<ModelCatalog> ModelsAsync(Account a, Settings s, CancellationToken ct)
+    {
+        var (_, output, _) = await Processes.CaptureAsync(Processes.Info(this.Require(s), ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--strict-mcp-config"], scratchDir, Env(a)),
+            Json.Write(new { type = "control_request", request_id = "models", request = new { subtype = "initialize" } }) + "\n", TimeSpan.FromSeconds(60), ct);
+        foreach (var line in output.Split('\n'))
+            try
+            {
+                using var d = JsonDocument.Parse(line);
+                if (d.RootElement.Obj("response")?.Obj("response")?.Obj("models") is { ValueKind: JsonValueKind.Array } list && ParseModels(list) is { Models.Count: > 0 } found) return found;
+            }
+            catch (JsonException) { }
+        return Families;
+    }
+
+    /// <summary>The CLI lists the newest model of each family under an alias such as "opus", and earlier ones by their id.</summary>
+    public static ModelCatalog ParseModels(JsonElement list)
+    {
+        var all = list.EnumerateArray().Where(m => m.Str("value") is { Length: > 0 }).ToList();
+        var models = all.Where(m => m.Str("value") != "default").Select(m => new ModelInfo(m.Str("value")!, m.Str("displayName") ?? m.Str("value")!, m.Str("description") ?? "", [.. m.Strings("supportedEffortLevels")])
+            { Current = m.Str("resolvedModel") }).ToList();
+        var tiers = Families.Tiers.Where(t => models.Exists(m => m.Id == t.Value)).ToDictionary();
+        // The CLI's default can stay on the model before for a while. The family's alias does not.
+        if (all.Find(m => m.Str("value") == "default") is { ValueKind: JsonValueKind.Object } d && models.Find(m => (d.Str("resolvedModel") ?? "").StartsWith($"claude-{m.Id}-")) is { } usual) tiers["lead"] = usual.Id;
+        return new(models, tiers);
+    }
+
+    // Used when the CLI does not answer. The aliases always point to the current model of each family.
     static readonly List<string> Efforts = ["low", "medium", "high", "xhigh", "max"];
-    public Task<ModelCatalog> ModelsAsync(Account a, Settings s, CancellationToken ct) => Task.FromResult(new ModelCatalog(
+    static readonly ModelCatalog Families = new(
         [new("fable", "Fable", "", Efforts), new("opus", "Opus", "", Efforts), new("sonnet", "Sonnet", "", Efforts), new("haiku", "Haiku", "", Efforts)],
-        new() { ["light"] = "haiku", ["standard"] = "sonnet", ["strong"] = "opus" }));
+        new() { ["light"] = "haiku", ["standard"] = "sonnet", ["strong"] = "opus" });
 
     static string UserLine(string text) => Json.Write(new { type = "user", message = new { role = "user", content = text } });
 

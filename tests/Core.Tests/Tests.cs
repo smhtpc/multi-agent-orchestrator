@@ -85,6 +85,31 @@ public class ParsingTests
     }
 
     [Fact]
+    public void Claude_models_come_from_the_CLI_so_new_ones_need_no_new_version_of_the_app()
+    {
+        using var d = JsonDocument.Parse("""
+            [{"value":"default","resolvedModel":"claude-opus-9","displayName":"Default"},
+             {"value":"opus","resolvedModel":"claude-opus-9-1","displayName":"Opus 9.1","supportedEffortLevels":["low","high"]},
+             {"value":"claude-opus-9","resolvedModel":"claude-opus-9","displayName":"Opus 9","supportedEffortLevels":["low"]},
+             {"value":"haiku","resolvedModel":"claude-haiku-9","displayName":"Haiku 9"}]
+            """);
+        var c = ClaudeProvider.ParseModels(d.RootElement);
+        Assert.Equal(["opus", "claude-opus-9", "haiku"], c.Models.Select(m => m.Id));
+        Assert.Equal(("Opus 9.1", "claude-opus-9-1", 2), (c.Models[0].Label, c.Models[0].Current, c.Models[0].Efforts.Count));
+        Assert.Equal(["haiku", "opus", "opus"], new[] { "light", "strong", "lead" }.Select(t => c.Tiers[t]));
+        Assert.False(c.Tiers.ContainsKey("standard"));
+    }
+
+    [Fact]
+    public void The_newest_copy_of_a_CLI_is_used()
+    {
+        Dictionary<string, Version> all = new() { ["a"] = new(2, 1, 337), ["b"] = new(2, 1, 1000), ["c"] = new(2, 1, 358) };
+        Assert.Equal("b", Cli.Newest(all.Keys, p => all[p]));
+        Assert.Equal("a", Cli.Newest(["a", "A"], _ => new(1, 0))); // The first one wins when they are the same.
+        Assert.Null(Cli.Newest([], _ => new(1, 0)));
+    }
+
+    [Fact]
     public void Codex_limits_are_read()
     {
         using var d = JsonDocument.Parse("""{"limitId":"codex","primary":{"usedPercent":14,"windowDurationMins":300,"resetsAt":1798551208},"secondary":{"usedPercent":2,"windowDurationMins":10080,"resetsAt":1799138008}}""");

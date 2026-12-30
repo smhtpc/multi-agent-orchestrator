@@ -40,6 +40,18 @@ public class Installer(AccountService accounts, Hub ui)
         Set(end);
     }
 
+    /// <summary>Lets each CLI update itself, so that new models arrive without a new version of this app. Failures are left to the next day.</summary>
+    public async Task UpdateAsync(CancellationToken ct = default)
+    {
+        if (Environment.GetEnvironmentVariable("DISABLE_AUTOUPDATER") is { Length: > 0 }) return;
+        foreach (var p in accounts.Providers.Values)
+            try
+            {
+                if (p.UpdateArgs(accounts.Settings) is { } args) await Processes.CaptureAsync(Processes.Info(p.Require(accounts.Settings), args, Path.GetTempPath()), null, TimeSpan.FromMinutes(20), ct);
+            }
+            catch (Exception e) when (e is IOException or TimeoutException or System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    }
+
     async Task<Install> InstallAsync(IProvider p, CancellationToken stop)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(stop);

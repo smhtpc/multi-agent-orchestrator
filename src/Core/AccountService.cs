@@ -22,8 +22,9 @@ public partial class AccountService
     public Dictionary<string, IProvider> Providers { get; }
     public Settings Settings { get; private set; }
     public Dictionary<string, ModelCatalog> Catalogs { get; }
-    // Lists from an earlier session are used until they have been read again.
-    readonly HashSet<string> _staleModels;
+    // Lists from an earlier session are used until they have been read again. New models show up when the CLI is updated or, for ChatGPT, on its server.
+    readonly Dictionary<string, (string? Cli, DateTime Built, DateTimeOffset At)> _modelsRead = [];
+    static readonly TimeSpan ModelsAge = TimeSpan.FromHours(3);
 
     public Dictionary<string, ModelCatalog> CatalogsCopy() { lock (_gate) return new(Catalogs); }
 
@@ -34,6 +35,12 @@ public partial class AccountService
         if (t.Model != null && t.PreferredProvider == provider) return t.Model;
         if (Settings.TierModel.TryGetValue(provider + ":" + t.Tier, out var own) && own.Trim() != "") return own.Trim();
         lock (_gate) return Catalogs.GetValueOrDefault(provider)?.Tiers.GetValueOrDefault(t.Tier);
+    }
+    /// <summary>The model for the discussion and the review. Null means the CLI's default.</summary>
+    public string? LeadModel(string provider)
+    {
+        if (Settings.LeadModel.GetValueOrDefault(provider) is { Length: > 0 } own) return own;
+        lock (_gate) return Catalogs.GetValueOrDefault(provider)?.Tiers.GetValueOrDefault("lead");
     }
     /// <summary>The effort, lowered to the highest one the model supports.</summary>
     public string EffortFor(string provider, string? model, string effort)
@@ -54,7 +61,6 @@ public partial class AccountService
         Providers = providers.ToDictionary(p => p.Id);
         Settings = store.Load<Settings>("settings");
         Catalogs = store.Load<Dictionary<string, ModelCatalog>>("models");
-        _staleModels = [.. Catalogs.Keys];
         Settings.Clamp();
         I18n.Select(Settings.Language);
         _accounts = store.Load<List<Account>>("accounts");
@@ -310,16 +316,18 @@ public partial class AccountService
 
     async Task ReadModelsAsync(Account a, IProvider p, CancellationToken ct)
     {
-        lock (_gate) if (!_staleModels.Contains(p.Id) && Catalogs.ContainsKey(p.Id)) return;
         try
         {
+            var cli = p.FindExecutable(Settings);
+            var built = cli is null ? default : File.GetLastWriteTimeUtc(cli);
+            lock (_gate) if (Catalogs.ContainsKey(p.Id) && _modelsRead.TryGetValue(p.Id, out var last) && last.Cli == cli && last.Built == built && DateTimeOffset.UtcNow - last.At < ModelsAge) return;
             if (await p.ModelsAsync(a, Settings, ct) is not { Models.Count: > 0 } models) return;
             lock (_gate)
             {
                 if (Catalogs.GetValueOrDefault(p.Id) is { } old)
-                    models = models with { Models = [.. models.Models.Select(m => m with { Current = old.Models.Find(o => o.Id == m.Id)?.Current })] };
+                    models = models with { Models = [.. models.Models.Select(m => m with { Current = m.Current ?? old.Models.Find(o => o.Id == m.Id)?.Current })] };
                 Catalogs[p.Id] = models;
-                _staleModels.Remove(p.Id);
+                _modelsRead[p.Id] = (cli, built, DateTimeOffset.UtcNow);
                 _store.Save("models", Catalogs);
                 _ui.Publish(new { type = "models", provider = p.Id, catalog = models });
             }

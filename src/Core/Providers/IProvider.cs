@@ -90,6 +90,8 @@ public interface IProvider
     bool MultipleAccounts { get; }
     /// <summary>The provider's official PowerShell install script. Null when there is nothing to install.</summary>
     string? InstallScript { get; }
+    /// <summary>The CLI's own update command, when the copy in use is one that nothing else keeps up to date.</summary>
+    IReadOnlyList<string>? UpdateArgs(Settings s) => null;
     Dictionary<string, string> InstallEnv => [];
     string? FindExecutable(Settings settings);
     IReadOnlyList<string> LoginArgs { get; }
@@ -108,17 +110,31 @@ public interface IProvider
 
 public static class Cli
 {
-    public static string? Find(Settings s, string provider, string exe, params string?[] candidates)
+    public static string? Find(Settings s, string provider, string exe, params string?[] candidates) =>
+        s.CliPath.TryGetValue(provider, out var custom) && !string.IsNullOrWhiteSpace(custom) ? File.Exists(custom) ? custom : null : All(exe, candidates).FirstOrDefault();
+
+    /// <summary>The copy with the highest version. A CLI knows only the models that existed when it was built, so an old copy would hide the new ones.</summary>
+    public static string? Newest(Settings s, string provider, string exe, params string?[] candidates) =>
+        s.CliPath.TryGetValue(provider, out var custom) && !string.IsNullOrWhiteSpace(custom) ? File.Exists(custom) ? custom : null : Newest(All(exe, candidates), Version);
+
+    public static string? Newest(IEnumerable<string> paths, Func<string, Version> version) => paths.Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(version).FirstOrDefault();
+
+    static Version Version(string path)
     {
-        if (s.CliPath.TryGetValue(provider, out var custom) && !string.IsNullOrWhiteSpace(custom)) return File.Exists(custom) ? custom : null;
+        try { var v = System.Diagnostics.FileVersionInfo.GetVersionInfo(path); return new(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart); }
+        catch (IOException) { return new(0, 0); }
+    }
+
+    static IEnumerable<string> All(string exe, string?[] candidates)
+    {
         // Only real executables: npm's .cmd shims pass through cmd.exe, which mangles quoted JSON arguments.
         foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!Path.IsPathFullyQualified(dir)) continue;
             var p = Path.Combine(dir, exe);
-            if (File.Exists(p)) return p;
+            if (File.Exists(p)) yield return p;
         }
-        return candidates.FirstOrDefault(c => c != null && File.Exists(c));
+        foreach (var c in candidates) if (c != null && File.Exists(c)) yield return c;
     }
 
     public static string Require(this IProvider p, Settings s) =>
