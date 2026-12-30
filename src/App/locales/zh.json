@@ -886,6 +886,15 @@
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "更改 git 历史、远程地址或未保存的工作",
     "Varsayılan efor": "默认强度",
     "Claude daha az düşünür.": "Claude 思考更少。",
-    "ChatGPT kotası daha çabuk biter.": "ChatGPT 配额消耗更快。"
+    "ChatGPT kotası daha çabuk biter.": "ChatGPT 配额消耗更快。",
+    "Bu bilgisayardan kaldırdığınız proje. Geri almak için tıklayın.": "您从此电脑移除的项目。点击即可取回。",
+    "Klasör seçiliyor": "正在选择文件夹",
+    "Proje alınıyor": "正在获取项目",
+    "Sohbetler alınıyor": "正在获取对话",
+    "Sohbeti aç": "打开对话",
+    "Bu bilgisayara al": "获取到此电脑",
+    "Hiçbir şey silinmez. Ayarlar > Eşitleme'den geri getirebilirsiniz.": "不会删除任何内容。可在“设置 > 同步”中恢复。",
+    "Listeden kaldırılan projeler": "已从列表移除的项目",
+    "Geri getir": "恢复"
   }
 }

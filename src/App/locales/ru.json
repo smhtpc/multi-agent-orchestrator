@@ -886,6 +886,15 @@
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "изменение истории git, его адреса или несохранённой работы",
     "Varsayılan efor": "Усилие по умолчанию",
     "Claude daha az düşünür.": "Claude меньше думает.",
-    "ChatGPT kotası daha çabuk biter.": "Квота ChatGPT расходуется быстрее."
+    "ChatGPT kotası daha çabuk biter.": "Квота ChatGPT расходуется быстрее.",
+    "Bu bilgisayardan kaldırdığınız proje. Geri almak için tıklayın.": "Проект, который вы убрали с этого ПК. Нажмите, чтобы вернуть.",
+    "Klasör seçiliyor": "Выбор папки",
+    "Proje alınıyor": "Получение проекта",
+    "Sohbetler alınıyor": "Получение чатов",
+    "Sohbeti aç": "Открыть чат",
+    "Bu bilgisayara al": "Получить на этот ПК",
+    "Hiçbir şey silinmez. Ayarlar > Eşitleme'den geri getirebilirsiniz.": "Ничего не удаляется. Вернуть можно в разделе «Настройки > Синхронизация».",
+    "Listeden kaldırılan projeler": "Проекты, убранные из списка",
+    "Geri getir": "Вернуть"
   }
 }

@@ -31,10 +31,12 @@ static class Program
     record PatchProject(string? Instructions, List<string>? Pinned);
     record AddView(string Path, string? Title);
     record Connect(string Url, string? Name);
+    record PcName(string Name);
+    record Hide(bool Hidden);
     record HandOver(string? Repo, bool AllowPublic);
     record Take(bool Force);
     record Git(string? Url, string? Message, List<string>? Files, string? Name, string? Email, bool Secrets, string? Branch, bool Create);
-    record Fetch(string? Path);
+    record Fetch(string Path);
 
     [STAThread]
     static void Main(string[] args)
@@ -361,14 +363,16 @@ static class Program
         });
         // ---- other PCs ----
         app.MapPut("/api/sync", (Connect b) => sync.ConnectAsync(b.Url, b.Name));
+        app.MapPut("/api/sync/projects/{id}/hidden", (string id, Hide b) => sync.Hide(id, b.Hidden));
+        app.MapPatch("/api/sync", (PcName b) => sync.Rename(b.Name));
         app.MapDelete("/api/sync", () => sync.DisconnectAsync());
         app.MapPost("/api/sync/now", () => sync.NowAsync());
         app.MapPost("/api/projects/{id}/hand-over", async (string id, HandOver b) => Results.Text(Json.Write(new { left = await sync.HandOverAsync(id, b.Repo, b.AllowPublic) }), "application/json"));
         app.MapPost("/api/projects/{id}/take", async (string id, Take b) => Results.Text(Json.Write(new { kept = await sync.TakeAsync(id, b.Force) }), "application/json"));
+        app.MapPost("/api/sync/pick", () => PickFolder(window) is { } path ? Results.Text(Json.Write(new { path }), "application/json") : Results.NoContent());
         app.MapPost("/api/sync/projects/{id}", async (string id, Fetch b) =>
         {
-            if ((b.Path ?? PickFolder(window)) is not { } path) return Results.NoContent();
-            var (p, kept) = await sync.GetAsync(id, path);
+            var (p, kept) = await sync.GetAsync(id, b.Path);
             return Results.Text(Json.Write(new { p.Id, kept }), "application/json");
         });
         // ---- the project's own repository ----

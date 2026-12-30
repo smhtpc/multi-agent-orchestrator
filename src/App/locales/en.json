@@ -886,6 +886,15 @@
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "changing git history, its remote or unsaved work",
     "Varsayılan efor": "Default effort",
     "Claude daha az düşünür.": "Claude thinks less.",
-    "ChatGPT kotası daha çabuk biter.": "ChatGPT quota runs out sooner."
+    "ChatGPT kotası daha çabuk biter.": "ChatGPT quota runs out sooner.",
+    "Bu bilgisayardan kaldırdığınız proje. Geri almak için tıklayın.": "A project you removed from this PC. Click to get it back.",
+    "Klasör seçiliyor": "Choosing a folder",
+    "Proje alınıyor": "Getting the project",
+    "Sohbetler alınıyor": "Getting the chats",
+    "Sohbeti aç": "Open chat",
+    "Bu bilgisayara al": "Get on this PC",
+    "Hiçbir şey silinmez. Ayarlar > Eşitleme'den geri getirebilirsiniz.": "Nothing is deleted. You can bring it back in Settings > Sync.",
+    "Listeden kaldırılan projeler": "Projects removed from the list",
+    "Geri getir": "Bring back"
   }
 }

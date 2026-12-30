@@ -886,6 +886,15 @@
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "cambiar el historial de git, su remoto o trabajo sin guardar",
     "Varsayılan efor": "Esfuerzo predeterminado",
     "Claude daha az düşünür.": "Claude piensa menos.",
-    "ChatGPT kotası daha çabuk biter.": "La cuota de ChatGPT se agota antes."
+    "ChatGPT kotası daha çabuk biter.": "La cuota de ChatGPT se agota antes.",
+    "Bu bilgisayardan kaldırdığınız proje. Geri almak için tıklayın.": "Un proyecto que quitó de este PC. Haga clic para recuperarlo.",
+    "Klasör seçiliyor": "Eligiendo carpeta",
+    "Proje alınıyor": "Obteniendo el proyecto",
+    "Sohbetler alınıyor": "Obteniendo los chats",
+    "Sohbeti aç": "Abrir chat",
+    "Bu bilgisayara al": "Traer a este PC",
+    "Hiçbir şey silinmez. Ayarlar > Eşitleme'den geri getirebilirsiniz.": "No se borra nada. Puede recuperarlo en Ajustes > Sincronización.",
+    "Listeden kaldırılan projeler": "Proyectos quitados de la lista",
+    "Geri getir": "Recuperar"
   }
 }

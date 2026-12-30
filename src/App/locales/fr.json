@@ -886,6 +886,15 @@
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "modification de l'historique git, du dépôt distant ou de travail non enregistré",
     "Varsayılan efor": "Effort par défaut",
     "Claude daha az düşünür.": "Claude réfléchit moins.",
-    "ChatGPT kotası daha çabuk biter.": "Le quota ChatGPT s'épuise plus vite."
+    "ChatGPT kotası daha çabuk biter.": "Le quota ChatGPT s'épuise plus vite.",
+    "Bu bilgisayardan kaldırdığınız proje. Geri almak için tıklayın.": "Un projet que vous avez retiré de ce PC. Cliquez pour le récupérer.",
+    "Klasör seçiliyor": "Choix du dossier",
+    "Proje alınıyor": "Récupération du projet",
+    "Sohbetler alınıyor": "Récupération des discussions",
+    "Sohbeti aç": "Ouvrir la discussion",
+    "Bu bilgisayara al": "Récupérer sur ce PC",
+    "Hiçbir şey silinmez. Ayarlar > Eşitleme'den geri getirebilirsiniz.": "Rien n'est supprimé. Vous pouvez le rétablir dans Paramètres > Synchronisation.",
+    "Listeden kaldırılan projeler": "Projets retirés de la liste",
+    "Geri getir": "Rétablir"
   }
 }

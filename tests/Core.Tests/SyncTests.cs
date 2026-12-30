@@ -24,7 +24,12 @@ public class SyncTests : IDisposable
         public Task StopAsync(string id) { foreach (var c in Chats(id)) c.Settle(); return Task.CompletedTask; }
         public void Put(Conversation c) => Conversations[c.Id] = c;
         public void Remove(Conversation c) => Conversations.Remove(c.Id);
-        public void Put(Project p) { if (All.All(x => x.Id != p.Id)) All.Add(p); }
+        public void Put(Project p)
+        {
+            if (All.Any(x => x.Id == p.Id)) return;
+            if (All.Find(x => x.Path == p.Path) is { } twin) { foreach (var c in Chats(twin.Id)) c.ProjectId = p.Id; All.Remove(twin); } // As the app does.
+            All.Add(p);
+        }
     }
 
     public SyncTests()
@@ -60,6 +65,48 @@ public class SyncTests : IDisposable
         Directory.CreateDirectory(file);
         File.WriteAllText(Path.Combine(file, "resim.png"), "png");
         return (a, b, p, c);
+    }
+
+    [Theory, InlineData(true), InlineData(false)]
+    public async Task A_folder_that_is_already_a_project_joins_the_one_of_the_other_pc(bool remembered)
+    {
+        var (a, b, p, c) = Start();
+        await a.Sync.ConnectAsync(_chats, "Ev");
+        await a.Sync.HandOverAsync(p.Id, _repo, false);
+        // Cloned earlier under another name, and used here with a chat of its own.
+        var own = new Project { Name = "Eski kopya", Path = Path.Combine(b.Files, "Eski kopya") };
+        Git(b.Files, "clone", "-q", _repo, own.Path);
+        b.All.Add(own);
+        var note = new Conversation { ProjectId = own.Id, Title = "Buradaki" };
+        note.Messages.Add(new ChatMessage { Author = "user", Text = "not" });
+        if (remembered) b.Conversations[note.Id] = note;
+        await b.Sync.ConnectAsync(_chats, "İş");
+        if (remembered) await b.Sync.GetAsync(p.Id, own.Path);
+        else { b.All.Remove(own); b.All.Add(new Project { Id = p.Id, Name = p.Name, Path = own.Path }); } // Joined by an earlier version, which did not write it down.
+        await b.Sync.NowAsync();
+        Assert.Equal(p.Id, Assert.Single(b.All).Id);
+        Assert.Contains(c.Id, b.Conversations.Keys);
+        if (remembered) Assert.Equal(p.Id, b.Conversations[note.Id].ProjectId); // Not lost, although it was sent with the old project.
+        Assert.Contains("\"available\":[]", Json.Write(b.Sync.View()));
+        await a.Sync.NowAsync();
+        Assert.Contains("\"available\":[]", Json.Write(a.Sync.View()));
+        if (remembered) Assert.Contains(note.Id, a.Conversations.Keys);
+    }
+
+    [Fact]
+    public async Task A_pc_can_be_renamed_while_it_is_connected()
+    {
+        var (a, b, p, _) = Start();
+        await a.Sync.ConnectAsync(_chats, "Ev");
+        a.Sync.Rename("DF Ofis");
+        await a.Sync.NowAsync();
+        Assert.Null(a.Sync.Blocked(p.Id));
+        await b.Sync.ConnectAsync(_chats, "İş");
+        b.Sync.Hide(p.Id, true);
+        Assert.Contains("\"available\":[]", Json.Write(b.Sync.View()));
+        b.Sync.Hide(p.Id, false);
+        Assert.DoesNotContain("\"available\":[]", Json.Write(b.Sync.View()));
+        Assert.Contains("DF Ofis", Json.Write(b.Sync.View()).Replace("\\u0020", " "));
     }
 
     [Fact]

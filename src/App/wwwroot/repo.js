@@ -104,7 +104,7 @@ function connectDialog() {
   dialog(`<header><h2>${L("GitHub deposuna bağla")}</h2>${closeBtn}</header><p class="dim">${L("Var olan bir deponun adresini yazın. Bu klasördeki dosyaların üzerine yazılmaz.")}</p><input dir="ltr" type="text" id="gUrl" spellcheck="false" placeholder="https://github.com/ad/depo" aria-label="${L("Depo adresi")}" value="${esc(repoUrl(gitOf(p)?.url) ?? '')}">
     <p class="small dim">${L("Deponuz yoksa GitHub'da yeni bir tane açın, sonra adresini buraya yapıştırın. GitHub girişi istenirse açılan pencerede tamamlayın.")} <a href="https://github.com/new?name=${encodeURIComponent(name)}&visibility=private" target="_blank" rel="noopener noreferrer">${L("Yeni özel depo aç")}</a></p>
     <div class="acts"><button class="btn" data-act="close">${L("Vazgeç")}</button><button class="btn main" data-act="ok">${L("Bağla")}</button></div>`, {
-    async ok(b) { b.disabled = true; b.innerHTML = '<span class="spin"></span>'; try { await git('connect', { url: $('gUrl').value }); dlg.close(); toast(L("Klasör depoya bağlandı.")); } finally { b.disabled = false; b.textContent = L("Bağla"); } } });
+    async ok(b) { const back = showWork(b, L("Bağlanıyor")); try { await git('connect', { url: $('gUrl').value }); dlg.close(); toast(L("Klasör depoya bağlandı.")); } finally { back(); } } });
   $('gUrl').focus();
 }
 function branchDialog() {

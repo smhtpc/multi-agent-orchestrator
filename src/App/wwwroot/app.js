@@ -67,6 +67,11 @@ async function api(method, url, body) {
 }
 let toastTimer;
 function toast(m) { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 6000); }
+/** Shows on a button what it is doing. It keeps its place and never gets smaller. Returns what puts it back. */
+const showWork = (b, text) => {
+  const old = b.innerHTML; b.style.minWidth = b.offsetWidth + 'px'; b.disabled = true; b.classList.add('works'); b.innerHTML = `<span class="spin"></span>${esc(text)}`;
+  return () => { b.innerHTML = old; b.disabled = false; b.classList.remove('works'); b.style.minWidth = ''; };
+};
 const run = fn => async e => { try { await fn(e); } catch (x) { toast(x.message); } };
 // Markdown subset. Everything is escaped first, so agent output can never become markup.
 function md(src) {
@@ -637,6 +642,8 @@ function settingsDialog(tab = 'general') {
   dlg.onchange = run(async e => {
     const conn = e.target.closest('.conn');
     if (conn) return void await api('PATCH', '/api/connections/' + encodeURIComponent(conn.dataset.id), 'conn' in e.target.dataset ? { enabled: e.target.checked } : { trusted: !!e.target.value });
+    if (e.target.id === 'syncName') return void await api('PATCH', '/api/sync', { name: e.target.value });
+    if (!e.target.dataset.k) return; // Such as the address of the chat repository, which its own button sends.
     const [k, sub] = e.target.dataset.k.split(/\.(.*)/s), n = structuredClone(S.settings), v = e.target.type === 'checkbox' ? e.target.checked : e.target.value.trim();
     if (k === 'fast') return void await setFast(v);
     if (sub === undefined) n[k] = typeof n[k] === 'number' ? +v : v; else if (v) n[k][sub] = v; else delete n[k][sub];
@@ -654,7 +661,7 @@ function connectionDialog() {
   dialog(`<header><h2>${L("Bağlantı ekle")}</h2>${closeBtn}</header><label class="field">${L("Adres ya da komut")}<input dir="ltr" type="text" id="cTarget" spellcheck="false" placeholder="https://example.com/mcp"></label><label class="field">${L("Ad")}<input dir="auto" type="text" id="cName" maxlength="40"></label>
     <label class="field" id="cKeyRow">${L("Erişim anahtarı, sunucu istiyorsa")}<input type="password" id="cKey" autocomplete="off"></label><div class="acts"><button class="btn" data-act="back">${L("Vazgeç")}</button><button class="btn main" data-act="save">${L("Ekle")}</button></div>`, {
     back: () => settingsDialog('connections'),
-    async save(b) { b.disabled = true; try { await api('POST', '/api/connections', { target: $('cTarget').value, name: $('cName').value, key: $('cKey').value }); settingsDialog('connections'); } finally { b.disabled = false; } },
+    async save(b) { const back = showWork(b, L("Bağlanıyor")); try { await api('POST', '/api/connections', { target: $('cTarget').value, name: $('cName').value, key: $('cKey').value }); settingsDialog('connections'); } finally { back(); } },
   });
   const key = () => $('cKeyRow').hidden = !/^https?:/i.test($('cTarget').value.trim()); $('cTarget').oninput = key; key(); $('cTarget').focus();
 }
@@ -759,14 +766,27 @@ $('mode').onclick = e => openMenu(e.currentTarget, () => [...Object.entries(MODE
   ...new Set(onTeam())].map(x => typeof x === 'string' ? { mark: x, label: L("Yalnızca {0}", pname(x)), sub: L("Sorunuzu tek başına yanıtlar, onun kotasından gider"), on: S.mode === 'ask:' + x, act: setMode('ask:' + x) } : x), 'up');
 $('speedBtn').onclick = run(() => setFast(!S.settings.fast));
 $('fastNote').lastElementChild.onclick = run(() => setFast(false));
+const projectMenu = (pid, b) => openMenu(b, () => [{ icon: 'edit', label: L("Yeni sohbet"), act: () => fresh(pid) }, { icon: 'open', label: L("Klasörü aç"), act: () => openFolder(pid) },
+    { icon: 'trash', label: L("Listeden kaldır"), danger: true, act: () => confirmDialog(L("Proje listeden kaldırılsın mı?"), L("Sohbetleri ve geri alma kayıtları silinir. Klasördeki dosyalara dokunulmaz."), L("Kaldır"), () => api('DELETE', '/api/projects/' + pid)) }]);
+const deleteChat = cid => confirmDialog(L("Sohbet silinsin mi?"), L("Geri getirilemez. Proje dosyaları etkilenmez."), L("Sil"), () => api('DELETE', '/api/conversations/' + cid));
+const chatMenu = (cid, b) => openMenu(b, () => [{ icon: 'open', label: L("Sohbeti aç"), act: () => openConv(cid) },
+  ...(live(S.conversations.find(c => c.id === cid)) ? [] : [{ icon: 'trash', label: L("Sohbeti sil"), danger: true, act: () => deleteChat(cid) }])]);
+// The browser's own menu has nothing for this app. It stays where text is typed or selected, for copy and paste.
+document.addEventListener('contextmenu', e => {
+  if (e.target.closest('input:not([type=checkbox]),textarea,.xterm') || String(getSelection())) return;
+  e.preventDefault();
+  const row = e.target.closest('.item,.acc'); if (!row) return;
+  const { project: pid, conv: cid, id, remote } = row.dataset;
+  if (remote) remoteMenu(remote, row); else if (pid) projectMenu(pid, row); else if (cid) chatMenu(cid, row); else if (id) accountMenu(id, row);
+});
 $('projectList').onclick = run(async e => {
   const b = e.target.closest('[data-act]'), act = b?.dataset.act, pid = e.target.closest('[data-project]')?.dataset.project, cid = e.target.closest('[data-conv]')?.dataset.conv;
   if (act === 'open') await openConv(cid);
   if (act === 'new') fresh(pid);
   if (act === 'getProject') getProject(b.dataset.id);
-  if (act === 'pmenu') openMenu(b, () => [{ icon: 'edit', label: L("Yeni sohbet"), act: () => fresh(pid) }, { icon: 'open', label: L("Klasörü aç"), act: () => openFolder(pid) },
-    { icon: 'trash', label: L("Listeden kaldır"), danger: true, act: () => confirmDialog(L("Proje listeden kaldırılsın mı?"), L("Sohbetleri ve geri alma kayıtları silinir. Klasördeki dosyalara dokunulmaz."), L("Kaldır"), () => api('DELETE', '/api/projects/' + pid)) }]);
-  if (act === 'rmconv') confirmDialog(L("Sohbet silinsin mi?"), L("Geri getirilemez. Proje dosyaları etkilenmez."), L("Sil"), () => api('DELETE', '/api/conversations/' + cid));
+  if (act === 'pmenu') projectMenu(pid, b);
+  if (act === 'rmenu') remoteMenu(e.target.closest('[data-remote]').dataset.remote, b);
+  if (act === 'rmconv') deleteChat(cid);
 });
 const openLog = b => logDialog(b.dataset.agent, b.dataset.name);
 $('log').onclick = run(async e => {

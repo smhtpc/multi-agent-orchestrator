@@ -5,8 +5,9 @@ using System.Text.RegularExpressions;
 namespace Orchestrator.Core;
 
 /// <summary>Which PC works on a project. Written by that PC; another one takes over only after a hand-over or when the user insists.</summary>
+/// <param name="Joined">The project that this one became part of: the same folder was linked to it. Nobody has to get this one any more.</param>
 /// <param name="Commit">The files as they were handed over, on top of <paramref name="Base"/>, the last commit of <paramref name="Branch"/>.</param>
-public record Owner(string Device, string Name, DateTimeOffset At, bool Handed = false, string? Branch = null, string? Base = null, string? Commit = null);
+public record Owner(string Device, string Name, DateTimeOffset At, bool Handed = false, string? Branch = null, string? Base = null, string? Commit = null, string? Joined = null);
 
 /// <summary>What another PC needs to know about a project. The folder and the accounts are each PC's own.</summary>
 public record SharedProject(string Id, string Name, string? Repo, string Instructions, List<string> Pinned, List<ProjectView> Views);
@@ -24,6 +25,10 @@ public class SyncState
     /// <summary>The files of a project when they were last handed over or received.</summary>
     public Dictionary<string, string> Trees { get; set; } = [];
     public Dictionary<string, Owner> Owners { get; set; } = [];
+    /// <summary>Projects of this PC whose folder now belongs to another project, with that project.</summary>
+    public Dictionary<string, string> Joined { get; set; } = [];
+    /// <summary>Projects of other PCs that the user took off the list here. Nothing is deleted for it.</summary>
+    public HashSet<string> Hidden { get; set; } = [];
     public DateTimeOffset? Last { get; set; }
 }
 
@@ -79,7 +84,8 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
             {
                 enabled = Enabled, url = _state.Url, name = _state.Name, last = _state.Last, error = _error,
                 projects = _state.Owners.ToDictionary(x => x.Key, x => new { mine = Mine(x.Value), own = x.Value.Device == _state.Device, x.Value.Handed, x.Value.Name, x.Value.At, files = x.Value.Commit != null }),
-                available = _available.Values.Select(p => new { p.Id, p.Name, p.Repo, owner = _state.Owners.GetValueOrDefault(p.Id)?.Name, handed = _state.Owners.GetValueOrDefault(p.Id)?.Handed == true }).ToList(),
+                hidden = _available.Values.Where(p => _state.Hidden.Contains(p.Id)).Select(p => new { p.Id, p.Name }).ToList(),
+                available = _available.Values.Where(p => !_state.Hidden.Contains(p.Id)).Select(p => new { p.Id, p.Name, p.Repo, owner = _state.Owners.GetValueOrDefault(p.Id)?.Name, own = _state.Owners.GetValueOrDefault(p.Id)?.Device == _state.Device, handed = _state.Owners.GetValueOrDefault(p.Id)?.Handed == true }).ToList(),
                 moving = _moving.ToList(),
             };
     }
@@ -111,6 +117,24 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
             finally { Save(); Show(); }
         }
         finally { _gate.Release(); }
+    }
+
+    /// <summary>Takes a project of another PC off the list of this one, or puts it back.</summary>
+    public void Hide(string projectId, bool hidden)
+    {
+        lock (_state) { if (hidden) _state.Hidden.Add(projectId); else _state.Hidden.Remove(projectId); }
+        Save();
+        Show();
+    }
+
+    /// <summary>Other PCs see the new name after the next run. The PC is known by its id, so nothing else changes.</summary>
+    public void Rename(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return;
+        lock (_state) _state.Name = ActivityFeed.Trim(name.Trim(), 40);
+        Save();
+        Show();
+        _ = TickAsync(wait: true);
     }
 
     /// <summary>Nothing is deleted, here or in the repository.</summary>
@@ -191,6 +215,13 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
                 folder = inside;
             }
             var p = new Project { Id = s.Id, Name = s.Name, Path = folder, UsedAt = DateTimeOffset.UtcNow };
+            // The folder may be a project here already. Its chats join this one, and none of them may count as sent with it.
+            if (host.Projects().Find(x => x.Id != p.Id && x.Path.Equals(folder, StringComparison.OrdinalIgnoreCase)) is { } twin)
+                lock (_state)
+                {
+                    _state.Joined[twin.Id] = p.Id;
+                    foreach (var c in host.Chats(twin.Id)) _state.Seen.Remove(c.Id);
+                }
             host.Put(p);
             _available.Remove(projectId);
             string? kept = null;
@@ -208,7 +239,7 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
         if (Mine(owner)) return null;
         if (!owner.Handed && !force) throw new UserError(Blocked(p.Id) ?? "");
         var kept = owner is { Handed: true, Commit: not null } ? await UnpackAsync(p, owner) : null;
-        await CycleAsync(true, p.Id, o => o == owner ? new Owner(_state.Device, _state.Name, DateTimeOffset.UtcNow) : throw new UserError(I18n.T("Bu projeyi bu arada {0} bilgisayarı aldı.", o?.Name ?? "?")));
+        await CycleAsync(true, p.Id, o => o != null && o with { Name = owner.Name } == owner ? new Owner(_state.Device, _state.Name, DateTimeOffset.UtcNow) : throw new UserError(I18n.T("Bu projeyi bu arada {0} bilgisayarı aldı.", o?.Name ?? "?")));
         return kept;
     }
 
@@ -233,12 +264,19 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
                 if (p is null)
                 {
                     if (owner is null || Read<SharedProject>(Path.Combine(Home(id), "project.json")) is not { } shared) continue;
-                    if (Mine(owner)) Write(Path.Combine(Home(id), "owner.json"), owner = owner with { Handed = true, At = DateTimeOffset.UtcNow }); // It was removed from this PC.
-                    available[id] = shared;
+                    var found = owner;
+                    if (owner.Device == _state.Device)
+                    {
+                        if (Mine(owner)) owner = owner with { Handed = true, At = DateTimeOffset.UtcNow }; // It was removed from this PC.
+                        owner = owner with { Name = _state.Name, Joined = owner.Joined ?? await JoinedAsync(id, owner, shared, local) };
+                    }
+                    if (owner != found) Write(Path.Combine(Home(id), "owner.json"), owner);
+                    if (owner.Joined is null) available[id] = shared;
                 }
                 else
                 {
                     var before = owner;
+                    if (owner?.Device == _state.Device) owner = owner with { Name = _state.Name };
                     if (id == projectId && change != null) owner = change(owner);
                     owner ??= new Owner(_state.Device, _state.Name, DateTimeOffset.UtcNow);
                     var had = before is null || Mine(before);
@@ -272,6 +310,17 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
             }
             return;
         }
+    }
+
+    /// <summary>The project that took over the folder of one that is no longer here. One without chats also counts when its repository is that of a project here.</summary>
+    async Task<string?> JoinedAsync(string id, Owner owner, SharedProject shared, List<Project> local)
+    {
+        string? into; lock (_state) into = _state.Joined.GetValueOrDefault(id);
+        if (into != null) return into;
+        var chats = Path.Combine(Home(id), "chats");
+        if (owner.Commit != null || shared.Repo is null || Directory.Exists(chats) && Directory.EnumerateFiles(chats).Any()) return null;
+        foreach (var p in local) if (Same(await OriginAsync(p.Path), shared.Repo)) return p.Id;
+        return null;
     }
 
     async Task PullAsync(bool ask)

@@ -886,6 +886,15 @@
     "git geçmişini, adresini ya da kaydedilmemiş işi değiştirme": "git इतिहास, उसका पता या बिना सहेजा काम बदलना",
     "Varsayılan efor": "डिफ़ॉल्ट प्रयास",
     "Claude daha az düşünür.": "Claude कम सोचता है।",
-    "ChatGPT kotası daha çabuk biter.": "ChatGPT का कोटा जल्दी खत्म होता है।"
+    "ChatGPT kotası daha çabuk biter.": "ChatGPT का कोटा जल्दी खत्म होता है।",
+    "Bu bilgisayardan kaldırdığınız proje. Geri almak için tıklayın.": "इस पीसी से हटाया गया प्रोजेक्ट। वापस लाने के लिए क्लिक करें।",
+    "Klasör seçiliyor": "फ़ोल्डर चुना जा रहा है",
+    "Proje alınıyor": "प्रोजेक्ट लाया जा रहा है",
+    "Sohbetler alınıyor": "चैट लाई जा रही हैं",
+    "Sohbeti aç": "चैट खोलें",
+    "Bu bilgisayara al": "इस पीसी पर लाएं",
+    "Hiçbir şey silinmez. Ayarlar > Eşitleme'den geri getirebilirsiniz.": "कुछ नहीं हटता। सेटिंग > सिंक से वापस ला सकते हैं।",
+    "Listeden kaldırılan projeler": "सूची से हटाए गए प्रोजेक्ट",
+    "Geri getir": "वापस लाएं"
   }
 }
