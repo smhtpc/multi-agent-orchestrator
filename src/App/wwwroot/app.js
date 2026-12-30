@@ -371,13 +371,15 @@ function working(run) {
   const all = [...S.agents.values()].filter(a => a.runId === run && WORKING.includes(a.state)), of = id => all.filter(a => a.parent === id).flatMap(a => [a, ...of(a.agentId)]);
   return all.filter(a => !a.parent || !all.some(x => x.agentId === a.parent)).flatMap(a => [a, ...of(a.agentId)]);
 }
-const ACT = { web: 'search', find: 'search', page: 'book', read: 'file', run: 'terminal', edit: 'pen', image: 'star', skill: 'star', tool: 'plug', step: 'plug', plan: 'list', wait: 'clock', team: 'team', compact: 'narrow', retry: 'refresh' };
+const ACT = { web: 'search', find: 'search', page: 'book', read: 'file', run: 'terminal', edit: 'pen', image: 'star', skill: 'star', tool: 'plug', step: 'plug', plan: 'list', wait: 'clock', sleep: 'clock', team: 'team', compact: 'narrow', retry: 'refresh' };
 const doing = a => { const verb = a.verb || (a.act ? '' : a.text), on = a.on || ''; return (ACT[a.act] ? ic(ACT[a.act]) : '') + `<span class="clip"><b>${esc(verb)}</b>${verb && on ? ' ' : ''}${esc(on)}</span>`; };
 const taskNo = id => id ? (plan()?.plan.tasks.findIndex(t => t.id === id) ?? -1) + 1 : 0;
-const nowHtml = a => `<button class="now ${a.parent ? 'sub' : ''}" data-act="log" data-agent="${esc(a.agentId)}" data-name="${esc(a.name)}" data-tip="${esc([a.role === 'worker' || a.role === 'helper' ? a.name : '', L("Adımları göster")].filter(Boolean).join('\n'))}"><span class="spin" data-p="${esc(a.provider)}"></span><span class="who clip">${mark(a.provider)}<strong>${esc(accountOf(a))}</strong><span class="modelInfo clip">${esc(modelInfo(a))}</span>${taskNo(a.taskId) ? `<span class="no">${L("Görev {0}", taskNo(a.taskId))}</span>` : a.role === 'helper' ? `<span class="no">${L("Yardımcı")}</span>` : ''}${fastTag(a)}</span><span class="doing">${doing(a)}<time aria-hidden="true" data-since="${esc(a.since)}"></time></span></button>`;
+const nowHtml = a => `<button class="now ${a.parent ? 'sub' : ''}" data-act="log" data-agent="${esc(a.agentId)}" data-name="${esc(a.name)}" data-tip="${esc([a.role === 'worker' || a.role === 'helper' ? a.name : '', L("Adımları göster")].filter(Boolean).join('\n'))}"><span class="spin" data-p="${esc(a.provider)}"></span><span class="who clip">${mark(a.provider)}<strong>${esc(accountOf(a))}</strong><span class="modelInfo clip">${esc(modelInfo(a))}</span>${taskNo(a.taskId) ? `<span class="no">${L("Görev {0}", taskNo(a.taskId))}</span>` : a.role === 'helper' ? `<span class="no">${L("Yardımcı")}</span>` : ''}${fastTag(a)}</span><span class="doing">${doing(a)}<time aria-hidden="true" data-since="${esc(a.since)}" data-now="${esc(a.act)}"></time></span></button>`;
 /** How long the current step has been going on. Only the numbers change, so nothing is drawn anew. */
 function tick() {
-  for (const t of document.querySelectorAll('time[data-since]')) { const s = Math.floor((Date.now() - Date.parse(t.dataset.since)) / 1000); t.textContent = s < 3 ? '' : s < 60 ? `${s} ${L("sn")}` : `${Math.floor(s / 60)} ${L("dk")} ${s % 60} ${L("sn")}`; }
+  for (const t of document.querySelectorAll('time[data-since]')) { const s = Math.floor((Date.now() - Date.parse(t.dataset.since)) / 1000); t.textContent = s < 3 ? '' : s < 60 ? `${s} ${L("sn")}` : `${Math.floor(s / 60)} ${L("dk")} ${s % 60} ${L("sn")}`;
+    // The model has sent nothing for a while, so "thinking" would be a guess.
+    if (t.dataset.now === 'think' && s >= 120) t.previousElementSibling.firstElementChild.textContent = L("Modelin yanıtını bekliyor"); }
 }
 setInterval(tick, 1000);
 function draw() { drawProjects(); drawAccounts(); drawLog(); drawTop(); }

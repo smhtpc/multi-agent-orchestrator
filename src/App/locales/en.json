@@ -956,6 +956,9 @@
     "Yeni okunan": "Input",
     "Önbellekten okunan": "Cache read",
     "Önbelleğe yazılan": "Cache write",
-    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Cache reads use far less of your limit than new input. Steps still running and deleted chats are not counted."
+    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Cache reads use far less of your limit than new input. Steps still running and deleted chats are not counted.",
+    "Bekliyor": "Waiting",
+    "en geç {0}": "until {0} at the latest",
+    "Modelin yanıtını bekliyor": "Waiting for the model's reply"
   }
 }

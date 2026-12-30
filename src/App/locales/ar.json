@@ -956,6 +956,9 @@
     "Yeni okunan": "المُدخَل",
     "Önbellekten okunan": "قراءة من الذاكرة المؤقتة",
     "Önbelleğe yazılan": "كتابة في الذاكرة المؤقتة",
-    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "تستهلك القراءة من الذاكرة المؤقتة من حدّك أقل بكثير من المدخلات الجديدة. لا تُحتسب الخطوات الجارية والمحادثات المحذوفة."
+    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "تستهلك القراءة من الذاكرة المؤقتة من حدّك أقل بكثير من المدخلات الجديدة. لا تُحتسب الخطوات الجارية والمحادثات المحذوفة.",
+    "Bekliyor": "ينتظر",
+    "en geç {0}": "حتى {0} على الأكثر",
+    "Modelin yanıtını bekliyor": "ينتظر رد النموذج"
   }
 }

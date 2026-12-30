@@ -956,6 +956,9 @@
     "Yeni okunan": "Entrada",
     "Önbellekten okunan": "Lectura de caché",
     "Önbelleğe yazılan": "Escritura en caché",
-    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Lo leído de la caché gasta mucho menos límite que la entrada nueva. No se cuentan los pasos en curso ni los chats eliminados."
+    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Lo leído de la caché gasta mucho menos límite que la entrada nueva. No se cuentan los pasos en curso ni los chats eliminados.",
+    "Bekliyor": "Esperando",
+    "en geç {0}": "hasta las {0} como máximo",
+    "Modelin yanıtını bekliyor": "Esperando la respuesta del modelo"
   }
 }

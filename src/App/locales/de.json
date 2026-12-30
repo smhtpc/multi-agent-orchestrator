@@ -956,6 +956,9 @@
     "Yeni okunan": "Eingabe",
     "Önbellekten okunan": "Aus dem Cache gelesen",
     "Önbelleğe yazılan": "In den Cache geschrieben",
-    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Aus dem Cache Gelesenes verbraucht weit weniger vom Limit als neue Eingaben. Laufende Schritte und gelöschte Chats werden nicht gezählt."
+    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Aus dem Cache Gelesenes verbraucht weit weniger vom Limit als neue Eingaben. Laufende Schritte und gelöschte Chats werden nicht gezählt.",
+    "Bekliyor": "Wartet",
+    "en geç {0}": "spätestens bis {0}",
+    "Modelin yanıtını bekliyor": "Wartet auf die Antwort des Modells"
   }
 }

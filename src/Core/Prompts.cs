@@ -223,7 +223,7 @@ public static class Prompts
 
     public const string GoOn = "With this in mind, continue and give the reply you were asked for, in the same format as before. Ask another question only if this does not settle the matter.";
 
-    public static string Steer(string message) => $"Message from the user about your current task. Take it into account and carry on, then report in the format you were given:\n{message}";
+    public static string Steer(string message) => $"Message from the user about your current task. Take it into account and carry on, then report in the format you were given. If it makes you wait for the user, do not sleep: report \"needs_input\" and say in the question what they should do now.\n{message}";
 
     public static string Answered(IEnumerable<string> notes) => $"""
         {string.Join('\n', notes)}
@@ -261,6 +261,7 @@ public static class Prompts
         Do the task completely, with no placeholders. Do not touch files outside your list, do not run git commands that change the repository unless the task asks for exactly that, and stop every server that you start before you finish. Nobody watches while you work: when a step is refused, go on without it and say in "notes" what was left undone.
         Check your own result as far as you can. In "summary" say what you did and what the next agents need to know. Report "blocked" with the reason in "notes" if it cannot be done; never report "done" for unfinished work, and mention in "notes" any check you could not run.
         If a decision only the user can make blocks you and no sensible default exists, stop, report "needs_input" and ask in "questions". You will get the answer and can go on. {Options}
+        Never sleep or keep running in order to wait for the user. When the next step needs them to do something first, for example to restart a program, report "needs_input": put what you have done and what they should do now into the question.
         Use the status "handover" only when a message tells you that your usage limit is almost used up.
         The user may send you messages while you work. Follow them.
         {Language}

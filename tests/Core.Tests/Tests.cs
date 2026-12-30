@@ -41,6 +41,17 @@ public class ParsingTests
         Assert.Equal(Failure.Other, R("""{"subtype":"error_during_execution","is_error":true,"errors":["boom"]}""").Failure);
     }
 
+    [Theory]
+    [InlineData("""{"type":"agentMessage","text":"a","phase":"final_answer","delivery":"async"}""", "message")]
+    [InlineData("""{"type":"agentMessage","text":"a","phase":"final_answer","delivery":null}""", "final")]
+    [InlineData("""{"type":"agentMessage","text":"a"}""", "final")]
+    [InlineData("""{"type":"agentMessage","text":"a","phase":"commentary"}""", "text")]
+    public void Codex_message_that_does_not_end_the_turn_is_for_the_user(string item, string kind)
+    {
+        using var d = JsonDocument.Parse(item);
+        Assert.Equal((kind, "a"), (CodexProvider.Said(d.RootElement).Kind, CodexProvider.Said(d.RootElement).Text));
+    }
+
     [Fact]
     public void Claude_tokens_count_only_this_turn()
     {
@@ -224,6 +235,27 @@ public sealed class EngineTests : IDisposable
         Assert.Contains("İlk istek", third.Prompt);
         Assert.Contains("İkinci istek", third.Prompt);
         Assert.NotEqual("error", _conv.Messages[^1].Kind);
+    }
+
+    [Fact]
+    public async Task What_an_agent_tells_the_user_while_it_works_appears_at_once()
+    {
+        await AddBoth();
+        var asked = 0;
+        AgentResult? Work(AgentRequest r)
+        {
+            if (r.Schema == Prompts.WorkSchema && Interlocked.Increment(ref asked) == 1)
+            {
+                r.OnActivity!(new("message", "Şimdi kapatabilirsiniz."));
+                Assert.Contains(_conv.Messages, m => m is { Kind: "text", Author: "agent", Text: "Şimdi kapatabilirsiniz." } && m.AgentId == Plan.Tasks[0].AgentId);
+            }
+            return null;
+        }
+        _claude.Override = _codex.Override = Work;
+        _engine.Send(_conv, _project, "küçük iş yap", "team");
+        await Done();
+        Assert.Single(_conv.Messages, m => m.Text == "Şimdi kapatabilirsiniz.");
+        Assert.Equal("done", Plan.Tasks[0].Status);
     }
 
     [Fact]

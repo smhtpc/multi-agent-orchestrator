@@ -19,6 +19,7 @@ public static class Doing
         "tool" => I18n.T("Araç kullanıyor"),
         "plan" => I18n.T("Adımlarını planlıyor"),
         "wait" => I18n.T("Çalışan komutu bekliyor"),
+        "sleep" => I18n.T("Bekliyor"),
         "team" => I18n.T("Yardımcılarıyla çalışıyor"),
         "compact" => I18n.T("Uzun konuşmayı özetliyor"),
         "retry" => I18n.T("Bağlantıyı yeniden deniyor"),

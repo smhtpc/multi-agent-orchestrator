@@ -956,6 +956,9 @@
     "Yeni okunan": "Entrée",
     "Önbellekten okunan": "Lecture du cache",
     "Önbelleğe yazılan": "Écriture dans le cache",
-    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "La lecture du cache consomme bien moins de quota que les nouvelles entrées. Les étapes en cours et les conversations supprimées ne sont pas comptées."
+    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "La lecture du cache consomme bien moins de quota que les nouvelles entrées. Les étapes en cours et les conversations supprimées ne sont pas comptées.",
+    "Bekliyor": "En attente",
+    "en geç {0}": "jusqu'à {0} au plus tard",
+    "Modelin yanıtını bekliyor": "Attend la réponse du modèle"
   }
 }

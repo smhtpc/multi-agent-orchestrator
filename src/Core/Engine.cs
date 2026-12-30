@@ -635,6 +635,13 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                         Shown();
                     }
                     if (x.Kind == "effort") { level = x.Text; Shown(); return; }
+                    if (x.Kind == "message")
+                    {
+                        if (string.IsNullOrWhiteSpace(x.Text)) return;
+                        Log(agentId, "text", x.Text);
+                        Post(r.Conv, new ChatMessage { Author = "agent", Kind = "text", AgentId = agentId, Provider = a.Provider, Name = Name(a.Provider), Text = x.Text });
+                        return;
+                    }
                     if (x.Kind != "now") Log(agentId, x.Kind, x.Text);
                     if (x.Kind != "output") onActivity(Spoken(x));
                 }, OnQuota = q => { accounts.UpdateQuota(a, q); if (a.Quota?.Remaining(DateTimeOffset.UtcNow) <= Allocator.Low) Pulse(); },

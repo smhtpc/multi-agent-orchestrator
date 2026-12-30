@@ -956,6 +956,9 @@
     "Yeni okunan": "इनपुट",
     "Önbellekten okunan": "कैश से पढ़ा",
     "Önbelleğe yazılan": "कैश में लिखा",
-    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "कैश से पढ़ना नए इनपुट की तुलना में आपकी सीमा से बहुत कम खर्च करता है। चल रहे चरण और हटाई गई चैट नहीं गिनी जातीं।"
+    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "कैश से पढ़ना नए इनपुट की तुलना में आपकी सीमा से बहुत कम खर्च करता है। चल रहे चरण और हटाई गई चैट नहीं गिनी जातीं।",
+    "Bekliyor": "प्रतीक्षा कर रहा है",
+    "en geç {0}": "अधिकतम {0} तक",
+    "Modelin yanıtını bekliyor": "मॉडल के जवाब की प्रतीक्षा कर रहा है"
   }
 }

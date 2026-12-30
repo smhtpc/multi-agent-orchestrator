@@ -956,6 +956,9 @@
     "Yeni okunan": "Ввод",
     "Önbellekten okunan": "Чтение из кэша",
     "Önbelleğe yazılan": "Запись в кэш",
-    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Чтение из кэша расходует лимит гораздо меньше, чем новый ввод. Текущие шаги и удалённые чаты не учитываются."
+    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "Чтение из кэша расходует лимит гораздо меньше, чем новый ввод. Текущие шаги и удалённые чаты не учитываются.",
+    "Bekliyor": "Ожидает",
+    "en geç {0}": "не позднее {0}",
+    "Modelin yanıtını bekliyor": "Ждёт ответа модели"
   }
 }

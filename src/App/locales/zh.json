@@ -956,6 +956,9 @@
     "Yeni okunan": "输入",
     "Önbellekten okunan": "缓存读取",
     "Önbelleğe yazılan": "缓存写入",
-    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "缓存读取消耗的额度远少于新输入。进行中的步骤和已删除的对话不计入。"
+    "Önbellekten okunan, kotadan yeni okunandan çok daha az harcar. Süren adımlar ve silinen sohbetler sayılmaz.": "缓存读取消耗的额度远少于新输入。进行中的步骤和已删除的对话不计入。",
+    "Bekliyor": "等待中",
+    "en geç {0}": "最晚到 {0}",
+    "Modelin yanıtını bekliyor": "正在等待模型回复"
   }
 }

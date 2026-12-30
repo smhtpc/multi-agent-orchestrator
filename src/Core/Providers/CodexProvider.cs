@@ -202,9 +202,11 @@ public class CodexProvider(string scratchDir) : IProvider
                         open.End(id);
                         break;
                     case "agentMessage" when !begins:
-                        var final = i.Str("phase") != "commentary";
-                        if (final && helper is null) text = i.Str("text") ?? ""; else Report(new("text", i.Str("text") ?? ""));
+                        var said = Said(i);
+                        if (said.Kind == "final" && helper is null) text = said.Text; else Report(said with { Kind = helper is null ? said.Kind : "text" });
                         break;
+                    case "sleep" when begins: Step("sleep", I18n.T("en geç {0}", DateTime.Now.AddMilliseconds(i.Num("durationMs") ?? 0).ToString("t", I18n.Culture)), null); break;
+                    case "sleep": open.End(id); break;
                     case "subAgentActivity" when i.Str("agentThreadId") is { } thread && i.Str("kind") is { } kind:
                         if (kind is "completed" or "interrupted") End(thread);
                         else if (kind == "started") Helper(thread, (i.Str("agentPath") ?? "").Split('/')[^1].Replace('_', ' '), uses: i.Str("model"));
@@ -270,6 +272,16 @@ public class CodexProvider(string scratchDir) : IProvider
     {
         var (code, output, error) = await Processes.CaptureAsync(Processes.Info(this.Require(s), ["mcp", "list", "--json"], scratchDir, Env(a)), null, TimeSpan.FromSeconds(30), ct);
         return code == 0 && output.TrimStart().StartsWith('[') ? output : throw new IOException(I18n.T("ChatGPT bağlantı listesi okunamadı.") + " " + ActivityFeed.Trim(error, 200));
+    }
+
+    /// <summary>What a message of the agent is: its reply ("final"), a remark while it works ("text"), or something it tells the user before it goes on ("message").
+    /// The last one also has the phase of a final answer, and the turn does not end with it.</summary>
+    public static Activity Said(JsonElement item)
+    {
+        var text = item.Str("text") ?? "";
+        if (item.Str("delivery") != "async") return new(item.Str("phase") == "commentary" ? "text" : "final", text);
+        var questions = item.Obj("questions") is { ValueKind: JsonValueKind.Array } q ? q.EnumerateArray().Select(x => x.Str("question")).OfType<string>().Where(x => !text.Contains(x)) : [];
+        return new("message", string.Join("\n\n", questions.Prepend(text).Where(x => x != "")));
     }
 
     /// <summary>Most commands only look at files. The CLI says so, and that tells the user more than the command itself.</summary>
