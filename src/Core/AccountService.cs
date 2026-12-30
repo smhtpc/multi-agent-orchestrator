@@ -51,6 +51,8 @@ public partial class AccountService
     /// <summary>The effort for a task or question: the user's choice for this provider, or else the given one.</summary>
     public string EffortFor(string provider, string? model, string planned, bool chosen) =>
         EffortFor(provider, model, !chosen && Settings.TaskEffort.GetValueOrDefault(provider) is { Length: > 0 } own ? own : planned);
+    /// <summary>The effort for the discussion, the plan and the review. It is always given to the CLI, because its own default can be low and is not always reported.</summary>
+    public string LeadEffort(string provider, string? model) => Speed(provider, EffortFor(provider, model, Settings.LeadEffort.GetValueOrDefault(provider) is { Length: > 0 } own ? own : "high"))!;
     /// <summary>In fast mode Claude thinks one step less. Its own fast service is billed apart from the plan, so it is never used.</summary>
     public string? Speed(string provider, string? effort) => !Settings.Fast || provider != "claude" ? effort
         : effort switch { "max" => "xhigh", "xhigh" => "high", "high" or null => "medium", _ => "low" };

@@ -38,26 +38,40 @@ function statusLine(c) {
   const act = working(c.run).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
   return act ? `${accountOf(act)}: ${act.text || act.verb || L("çalışıyor")}` : S.runs.get(c.run)?.text ?? L("Başlıyor");
 }
-const whoRuns = t => t.provider ?? t.expectedProvider ? runsOn(taskRun(t)) : '';
-function teamHtml() {
-  const pl = plan()?.plan, run = S.conversations.find(c => c.id === S.conv.id)?.run, agents = [...S.agents.values()].filter(a => a.runId === run);
-  const row = (icon, title, text, id, sub, who) => `<button class="agent ${sub ? 'sub' : ''}" ${id ? `data-act="log" data-agent="${esc(id)}" data-name="${esc(title)}"` : 'disabled'}>${icon}<span>${esc(title)}</span>${who ? `<span class="meta">${esc(who)}</span>` : ''}${text ? `<span class="meta">${esc(text)}</span>` : ''}</button>`;
-  const spin = p => `<span class="s" data-p="${esc(p)}"><span class="spin"></span></span>`, say = a => WORKING.includes(a.state) ? a.text || a.verb : a.text || { done: L("Bitirdi"), error: L("Hata") }[a.state];
-  const helpers = id => agents.filter(a => a.parent === id).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : stateIcon('done'), L("Yardımcı"), [a.name, WORKING.includes(a.state) ? a.text || a.verb : ''].filter(Boolean).join(' · '), a.agentId, true, runsOn(a)) + helpers(a.agentId)).join('');
-  const lead = agents.filter(a => a.role !== 'worker' && !a.parent).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : mark(a.provider), accountOf(a), say(a), a.agentId, false, [modelInfo(a), a.fast && 'Fast'].filter(Boolean).join(' · ')) + helpers(a.agentId)).join('');
-  const tasks = busy() || S.conv.status === 'interrupted' ? pl?.tasks.map((t, i) => row(stateIcon(t.status), `${L("Görev {0}", i + 1)} · ${t.title}`, t.status === 'running' ? S.agents.get(t.agentId)?.text : TASK[t.status], t.agentId, false, whoRuns(t)) + (t.agentId ? helpers(t.agentId) : '')).join('') ?? '' : '';
-  return lead || tasks ? `<div class="team">${lead}${tasks}</div>` : '';
+/** The plan of the open chat: what runs now is on top, what is over is folded away. */
+function teamHtml(c) {
+  const pl = S.conv.messages.findLast(m => m.plan?.approved)?.plan, tasks = pl?.tasks ?? [], agents = [...S.agents.values()].filter(a => a.runId === c.run);
+  const no = t => L("Görev {0}", tasks.indexOf(t) + 1), of = is => tasks.filter(t => is.includes(t.status));
+  const row = (icon, title, lines, id, cls = '') => `<button class="agent ${cls}" ${id ? `data-act="log" data-agent="${esc(id)}" data-name="${esc(title)}"` : 'disabled'}>${icon}<span>${esc(title)}</span>${lines.filter(Boolean).map(x => `<span class="meta">${esc(x)}</span>`).join('')}</button>`;
+  const spin = p => `<span class="s" data-p="${esc(p)}"><span class="spin"></span></span>`, now = a => a ? [a.verb, a.on].filter(Boolean).join(' ') || a.text : '';
+  const helpers = id => agents.filter(a => a.parent === id && WORKING.includes(a.state)).map(a => row(spin(a.provider), `${L("Yardımcı")} · ${a.name}`, [runsOn(a), now(a)], a.agentId, 'sub') + helpers(a.agentId)).join('');
+  const title = t => `${no(t)} · ${t.title}`, group = (name, html) => html ? `<h3>${name}</h3>${html}` : '';
+  const leads = agents.filter(a => a.role !== 'worker' && !a.parent && WORKING.includes(a.state)).map(a => row(spin(a.provider), a.role === 'reviewer' ? L("Sonucu denetliyor") : c.status === 'running' && of(['running']).length ? L("Ekibi yönetiyor") : L("Konuyu inceliyor"), [runsOn(a), now(a)], a.agentId) + helpers(a.agentId)).join('');
+  const after = t => { const open = t.dependsOn.map(d => tasks.find(x => x.id === d)).filter(x => x && !['done', 'skipped'].includes(x.status)); return open.length ? L("Önce bitmesi gereken: {0}", open.map(no).join(', ')) : TASK[t.status]; };
+  const over = (key, name, list) => list.length ? `<details class="over" data-key="${key}" ${isOpen(key) ? 'open' : ''}><summary>${ic('chev')}${name} · ${list.length}</summary>${list.map(t => row(stateIcon(t.status), title(t), [], t.agentId, 'short')).join('')}</details>` : '';
+  const part = (is, lines) => of(is).map(t => row(t.status === 'running' ? spin(t.provider) : stateIcon(t.status), title(t), lines(t), t.agentId) + (t.agentId ? helpers(t.agentId) : '')).join('');
+  const html = group(L("Yanıtınızı bekliyor"), part(['asking'], t => [runsOn(taskRun(t))])) + group(L("Şu an çalışıyor"), part(['running'], t => [runsOn(taskRun(t)), now(S.agents.get(t.agentId))]) + leads)
+    + group(L("Tamamlanamadı"), part(['failed'], t => [t.result])) + group(L("Sırada"), part(['pending', 'waiting'], t => [after(t)]))
+    + over('over-done', L("Bitti"), of(['done']).reverse()) + over('over-skipped', L("İptal edildi"), of(['skipped']));
+  return html ? `<div class="team">${html}</div>` : '';
+}
+const KINDS = [[L("Projeler"), c => c.work?.total > 1, 'list'], [L("Tek seferlik işler"), c => c.work && c.work.total <= 1, 'check'], [L("Sohbetler"), c => !c.work, 'circle']];
+function threadHtml(c) {
+  const w = c.work, open = S.conv?.id === c.id, wait = live(c) && c.status !== 'running', kind = KINDS.find(([, is]) => is(c));
+  const icon = c.status === 'running' ? '<span class="spin"></span>' : wait ? '<span class="dot wait"></span>' : ic(c.status === 'interrupted' ? 'dash' : kind[2]);
+  const bar = w?.total > 1 ? `${w.done < w.total || live(c) ? `<span class="prog"><i style="width:${Math.round(100 * w.done / w.total)}%"></i></span>` : ''}<span class="meta">${w.done === w.total ? L("Tüm görevler bitti") : L("{0} / {1} görev bitti", w.done, w.total)}${c.status === 'interrupted' ? ' · ' + L("Yarım kaldı") : ''}</span>` : '';
+  const line = wait || !(w?.total > 1) ? `<span class="meta clip">${esc(statusLine(c))}</span>` : '';
+  return `<button class="thread" data-act="conv" data-id="${c.id}" aria-current="${open}"><span class="s" data-s="${wait ? 'asking' : ''}">${icon}</span><span class="clip">${esc(w?.total > 1 ? w.title : c.title)}</span><time>${ago(c.updatedAt)}</time>${bar}${line}</button>${open ? teamHtml(c) : ''}`;
 }
 function drawThreads(p) {
-  const q = S.query.toLocaleLowerCase(uiLocale), all = S.conversations.filter(c => c.projectId === p.id && (!q || (c.title + ' ' + (c.last ?? '')).toLocaleLowerCase(uiLocale).includes(q))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const groups = [[L("Sizi bekliyor"), c => ['approval', 'question'].includes(c.status)], [L("Çalışıyor"), c => c.status === 'running'], [L("Boşta"), c => !live(c)]];
+  const q = S.query.toLocaleLowerCase(uiLocale), all = S.conversations.filter(c => c.projectId === p.id && (!q || [c.title, c.work?.title, c.last].join(' ').toLocaleLowerCase(uiLocale).includes(q))).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const groups = [[L("Sizi bekliyor"), c => ['approval', 'question'].includes(c.status)], [L("Şu an"), c => c.status === 'running'], ...KINDS.map(([name, is]) => [name, c => !live(c) && is(c)])];
   if (!$('threadList')) put('threads', `<label class="find">${ic('search')}<input dir="auto" type="text" id="threadFind" placeholder="${L("İşlerde ara")}" aria-label="${L("İşlerde ara")}"></label><div id="threadList"></div>`, 'frame');
-  const html = groups.map(([name, is]) => {
-    const list = all.filter(is); if (!list.length) return '';
-    return `<h2>${name} · ${list.length}</h2>` + list.map(c => `<button class="thread" data-act="conv" data-id="${c.id}" aria-current="${S.conv?.id === c.id}"><span class="s" data-s="${live(c) && c.status !== 'running' ? 'asking' : ''}">${c.status === 'running' ? '<span class="spin"></span>' : live(c) ? '<span class="dot wait"></span>' : ic(c.status === 'interrupted' ? 'dash' : 'circle')}</span><span class="clip">${esc(c.title)}</span><time>${ago(c.updatedAt)}</time><span class="meta clip">${esc(statusLine(c))}</span></button>${S.conv?.id === c.id ? teamHtml() : ''}`).join('');
-  }).join('') || (q ? `<p class="dim small">${L("Eşleşen iş yok.")}</p>` : empty('list', L("Bu projede henüz iş yok"), L("Yazdığınız her istek burada bir iş olarak görünür.")));
+  const html = groups.map(([name, is]) => { const list = all.filter(is); return list.length ? `<h2>${name}</h2>` + list.map(threadHtml).join('') : ''; }).join('')
+    || (q ? `<p class="dim small">${L("Eşleşen iş yok.")}</p>` : empty('list', L("Bu projede henüz iş yok"), L("Yazdığınız her istek burada bir iş olarak görünür.")));
   if (S.threadHtml !== html || !$('threadList').innerHTML) { S.threadHtml = html; $('threadList').innerHTML = html; }
 }
+$('panel').addEventListener('click', e => { const d = e.target.closest('summary')?.parentElement; if (d?.dataset.key) S.toggled.set(d.dataset.key, !d.open); });
 
 // ---- context ----
 const size = n => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : (n / 1048576).toLocaleString(uiLocale, { maximumFractionDigits: 1 }) + ' MB';

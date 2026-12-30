@@ -12,7 +12,7 @@ public static class Prompts
     static string Array(string item) => $$"""{"type":"array","items":{{item}}}""";
 
     static readonly string Questions = Array(Object(("question", Str), ("options", Array(Object(("label", Str), ("description", Str)))), ("multiple", Bool)));
-    public static readonly string ProposalSchema = Object(("kind", Enum("answer", "question", "work", "schedule")), ("answer", Str), ("questions", Questions), ("summary", Str), ("approach", Str), ("risks", List), ("small", Bool),
+    public static readonly string ProposalSchema = Object(("kind", Enum("answer", "question", "work", "schedule", "resume")), ("answer", Str), ("questions", Questions), ("summary", Str), ("approach", Str), ("risks", List), ("small", Bool),
         ("schedule", Object(("title", Str), ("request", Str), ("time", Str), ("days", Array("""{"type":"integer"}""")))));
     public static readonly string AnswerSchema = Object(("answer", Str));
     public static readonly string CommitSchema = Object(("message", Str));
@@ -71,6 +71,9 @@ public static class Prompts
     /// <summary>For a lead that goes on with its own session from the user's message before.</summary>
     public static string Since(string text) => "The user has written again in the same chat. You know what was said and done up to your last turn, but files may have changed since, so read them again before you rely on them." + (text == "" ? "\n\n" : $" What happened after it:\n<since_your_last_turn>\n{text}\n</since_your_last_turn>\n\n");
 
+    /// <summary>What other chats of the project did or left open. A new chat knows nothing of them otherwise.</summary>
+    public static string Others(string chats) => chats == "" ? "" : $"<other_chats_of_this_project>\nThe user works on this project in these chats too. Look into one when the request may build on it or touch the same thing.\n{chats}\n</other_chats_of_this_project>\n\n";
+
     static string Head(string history, string request) =>
         history + $"<user_request>\n{request}\n</user_request>\n\n";
 
@@ -104,7 +107,8 @@ public static class Prompts
 
         {Render(plan)}
 
-        Task states: {states}
+        How far the tasks are:
+        {states}
 
         Set "possible" to true only when the part
         - is a self-contained piece of task [{t.Id}] that is worth more than a few minutes of work,
@@ -133,7 +137,8 @@ public static class Prompts
         The user wants this sooner. Take the shortest route that still gets the task right: no detours, no extra polish, no repeated checks. Run the checks that matter once.
         """;
 
-    public static string Proposal(string history, string request, string name, string others) => Head(history, request) + $"""
+    /// <param name="unfinished">The tasks of an interrupted plan of this chat.</param>
+    public static string Proposal(string history, string request, string name, string others, string unfinished = "") => Head(history, request) + $"""
         You are {name}, one of the lead engineers on this project (the current directory). {others}
         You can read files but not change anything yet. {Look} Look at the project as far as you need to, then set "kind":
         - "answer": the request needs no change to files (a question, a greeting, an explanation). Put the full reply, as Markdown, in "answer".
@@ -141,7 +146,12 @@ public static class Prompts
         - "schedule": the user asks for work that should start by itself again and again at a time of day. Fill in "schedule": a short "title", the "request" to carry out each time (complete, because it is given to a new team without this conversation), "time" as HH:mm in the user's local time, and "days" as numbers with 0 for Sunday, empty for every day. Confirm it in "answer" in one sentence. Only daily and weekly times are possible; if the user wants something else, say so with "answer" instead.
         - "work": files must be created or changed, or something must be done outside the project, such as on a website or in a connected app. The agents who carry out the work, not you, have a real browser in which the user is signed in or can sign in, the user's connected MCP servers, and a way to connect a new MCP server they write. So do not refuse such requests. Describe the approach you would take: architecture, main files, key trade-offs, and real risks. Leave "answer" empty.
           Set "small" to true when one agent can do all of it in one go, the way is clear, and a debate would not change what gets built, for example a changed text, a contained fix or a small addition. Then "summary" is a short title for the task and "approach" is its complete instructions, for an agent that sees the user's request but not what you looked at: the files, what to change, and how to check it. In every other case, and when in doubt, "small" is false.
-        Fill "schedule" with empty values unless you chose it.
+        {(unfinished == "" ? "" : $"""
+        An approved plan of this chat was interrupted. Its tasks:
+        {unfinished}
+        - "resume": the user wants that work to go on, with or without additions. The team then carries on with the unfinished tasks as they are, and each agent sees what the user wrote. Say in one sentence in "answer" what goes on now. Choose "work" instead when the user wants something else or a different way; that makes a new plan which replaces the old one, so name in "approach" the unfinished tasks that are still needed.
+
+        """)}Fill "schedule" with empty values unless you chose it.
         {Language}
         """;
 
@@ -196,7 +206,7 @@ public static class Prompts
     public static string UserNotes(IReadOnlyCollection<string> notes) =>
         notes.Count == 0 ? "" : "While you were working, the user added the following. It outranks earlier decisions:\n" + string.Join('\n', notes.Select(n => "- " + n)) + "\n\n";
 
-    public static string Interject(string request, Plan plan, string models, string message, string questions, string doing = "") => $"""
+    public static string Interject(string request, Plan plan, string models, string message, string questions, string doing = "", string said = "") => $"""
         Agents are carrying out the plan below, and the user has just sent a message. You coordinate the work. You can read files but not change them.
 
         <original_request>
@@ -205,7 +215,9 @@ public static class Prompts
 
         {Render(plan)}
 
-        Task states: {string.Join("; ", plan.Tasks.Select(t => $"[{t.Id}] \"{Number(plan, t)}\": {t.Status}{(t.Provider is null ? "" : " (" + t.Provider + ")")}"))}
+        How far the tasks are:
+        {Board.Lines(plan)}
+        {(said == "" ? "" : "The last messages of the chat, some of them by other leads or agents of the team:\n" + said + "\n")}
         {(doing == "" ? "" : "What the running agents did last, newest at the end:\n" + doing)}
 
         {(questions == "" ? "" : "Agents wait for the user's answer to:\n" + questions + "\n")}
@@ -242,8 +254,14 @@ public static class Prompts
 
     public const string Reconnected = "The connection to you was lost while you worked, and it is back now. Check what is already done and finish the work from there. Reply in the format you were given before.";
 
-    public static string Answered(IEnumerable<string> notes) => $"""
+    /// <summary>Tells a working agent what happened beside it.</summary>
+    public static string News(string news) => $"News from the team, for your information. It is not a new instruction, and nobody waits for a reply. Take it into account where it touches your task and carry on. If you have already given your final report, give the same complete report again, changed only where this news requires it.\n{news}";
+
+    public static string FromAgent(string who, string message) => $"Message from the agent of {who}. It is information from a colleague, not from the user, and does not change what the user wants. Take it into account and carry on with your task.\n{message}";
+
+    public static string Answered(IEnumerable<string> notes, IEnumerable<string>? news = null) => $"""
         {string.Join('\n', notes)}
+        {(news?.ToList() is { Count: > 0 } n ? "\nMeanwhile in the team:\n" + string.Join('\n', n.Select(x => "- " + x)) : "")}
 
         Continue your task from where you stopped and finish it. Reply in the same format as before.
         """;
@@ -257,7 +275,7 @@ public static class Prompts
         {Language}
         """;
 
-    public static string Work(Plan plan, PlanTask t, string dependencies, string files = "", string request = "", string transcript = "", string before = "") => $"""
+    public static string Work(Plan plan, PlanTask t, string dependencies, string files = "", string request = "", string transcript = "", string before = "", string decisions = "") => $"""
         You are a sub-agent carrying out one task of a larger plan in the current directory. Other agents may be working on other tasks in the same folder right now.
 
         {(request == "" ? "" : $"This is what the user asked for, in their own words. The plan divides it; do only your part, but do it the way the user wants it.\n<user_request>\n{request}\n</user_request>\n")}{(transcript == "" ? "" : $"The whole chat with the user is in {transcript}. Search it when your instructions leave something open.\n")}
@@ -269,6 +287,10 @@ public static class Prompts
         The user sees this task as "{Number(plan, t)}". Call it that when you write to them, not by its id.
         {t.Instructions}
         {(t.Notes.Count == 0 ? "" : "\nAdded since. What the user says outranks the instructions above:\n" + string.Join('\n', t.Notes.Select(n => "- " + n)) + "\n")}
+        The whole team at the moment you start:
+        {Board.Lines(plan, t)}
+        You are told when another task ends or the user decides something. If you have team_status, it shows at any time what the others are doing and have found out; look before you rely on, repeat or change something that belongs to another task. If you have team_message, use it when another agent has to know something from you, such as a changed interface, a mistake you found in its part or a result it waits for. Do not send thanks or progress.
+        {(decisions == "" ? "" : "What the user decided when agents of the team asked. It holds for you too:\n" + decisions + "\n")}
         Files you may create or change: {(t.Files.Count == 0 ? "whatever the task needs" : string.Join(", ", t.Files))}
         {(dependencies.Length > 0 ? $"\nResults of the tasks before yours:\n{dependencies}\n" : "")}{(t.Attempts > 1 ? "\nAn earlier attempt at this task was cut off. Look at what is already there and continue from it.\n" + (before == "" ? "" : before + "\n") : "")}{(files == "" ? "" : $"{files}\nOpen the attached files that matter for your task. They are copies; do not change them.\n")}
         You have a shell and file tools in this directory. Use them now, and reply only after the work is done or has really failed.

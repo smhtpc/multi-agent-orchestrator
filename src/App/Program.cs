@@ -210,12 +210,15 @@ static class Program
             ProjectsChanged();
             return p;
         }
+        // How far the plan of a chat is. A chat without one is only a conversation.
+        static object? Work(Conversation c) => c.Messages.FindLast(m => m.Plan is { Approved: true })?.Plan is not { } p ? null
+            : new { p.Title, total = p.Tasks.Count(t => t.Status != "skipped"), done = p.Tasks.Count(t => t.Status == "done") };
         object Summary(Conversation c)
         {
             lock (c.Gate)
             {
                 var last = c.Messages.FindLast(m => m.Kind is not ("notice" or "changes") && m.Author != "user" && m.Text != "");
-                return new { c.Id, c.ProjectId, c.Title, c.Status, c.UpdatedAt, run = c.Runs.LastOrDefault(), last = ActivityFeed.Trim(last?.Text.Replace("**", ""), 160) };
+                return new { c.Id, c.ProjectId, c.Title, c.Status, c.UpdatedAt, run = c.Runs.LastOrDefault(), work = Work(c), last = ActivityFeed.Trim(last?.Text.Replace("**", ""), 160) };
             }
         }
 

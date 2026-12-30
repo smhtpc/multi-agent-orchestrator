@@ -366,6 +366,9 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
             lock (c.Gate) { if (c.Messages.Count == 0) continue; text = Json.Write(c); }
             var copy = Json.Read<Conversation>(text)!;
             copy.Settle(); // What runs here does not run there.
+            // The logs stay on this PC, but whoever goes on there has to know what was done.
+            foreach (var t in copy.Messages.Where(m => m.Plan is { Approved: true }).SelectMany(m => m.Plan!.Tasks).Where(t => !t.Finished && t.AgentId != null))
+                if (Past.Steps(store.ReadLog(t.AgentId!)) is { Length: > 0 } steps) t.Trail = steps;
             text = Travel(Json.Write(copy), p, home: false);
             WriteText(Path.Combine(chats, c.Id + ".json"), text);
             sent[c.Id] = Mark(copy) + ":" + Hash(text);

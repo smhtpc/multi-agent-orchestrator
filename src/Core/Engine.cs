@@ -71,6 +71,12 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         /// <summary>User messages and answers since the request, and how many of them the outcome covers.</summary>
         public readonly List<string> Notes = [];
         public int Handled;
+        /// <summary>What happened in the team during the build, for agents that could not be told at that moment.</summary>
+        public readonly ConcurrentQueue<string> News = new();
+        /// <summary>How many messages each agent has sent to others.</summary>
+        public readonly ConcurrentDictionary<string, int> Told = new();
+        /// <summary>The other chats of the project. Read once.</summary>
+        public string? Others;
         /// <summary>User messages sent during the build.</summary>
         public readonly List<string> Later = [];
         public int Triaging;
@@ -97,6 +103,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         /// <summary>Scheduled work that the user lets start without approving the plan.</summary>
         public bool Auto;
 
+        /// <summary>What the agents of a plan are told of the user's words: the request, and what was written since.</summary>
+        public string Words(Plan plan) { lock (this) return string.Join("\n", [plan.Request ?? Request, .. Later.TakeLast(30).Select(n => "Later, from the user: " + ActivityFeed.Trim(n, 1500))]); }
         public string FullRequest { get { lock (this) return string.Join("\n", [Request, .. Notes.Concat(Later).Select(n => "Later, from the user: " + n)]); } }
     }
 
@@ -174,6 +182,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         if (task != null) about = $"You speak for the agent that has this task of the team's plan: {(conv.Messages.Select(m => m.Plan).FirstOrDefault(p => p?.Tasks.Contains(task) == true) is { } its ? $"\"{Prompts.Number(its, task)}\", " : "")}{task.Title} (state: {task.Status})\n{ActivityFeed.Trim(task.Instructions, 1500)}\n{(task.Result is null ? "" : "Result: " + ActivityFeed.Trim(task.Result, 800) + "\n")}";
         if (agentId != null && store.ReadLog(agentId).Where(e => e.Kind is "text" or "tool" or "edit").TakeLast(15).Select(e => "- " + ActivityFeed.Trim(e.Text, 300)).ToList() is { Count: > 0 } steps)
             about += $"Its latest steps:\n{string.Join('\n', steps)}\n";
+        if (_runs.TryGetValue(conv.Id, out var working) && working.PlanMessage?.Plan is { } current)
+            about += $"The team is working right now. How far the tasks are:\n{Board.Lines(current)}\n{StepsNow(current)}\n";
         if (about != "") about += "\n";
 
         var target = agentId ?? provider;
@@ -257,32 +267,43 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     /// <summary>Continues an unfinished plan with the tasks that are not done.</summary>
     public void Resume(Conversation conv, Project project)
     {
-        ChatMessage? msg;
-        var request = "";
-        List<string> later = [];
-        lock (conv.Gate)
-        {
-            var at = conv.Messages.FindLastIndex(m => m.Plan is { Approved: true });
-            msg = at < 0 ? null : conv.Messages[at];
-            List<string> Said(IEnumerable<ChatMessage> part) => [.. part.Where(m => m.Author == "user" && m.Target is null).Select(m => m.Text + store.Attachments.Note(conv.Id, m.Files))];
-            if (msg != null)
-            {
-                // Plans of earlier versions do not hold the request; then it is what the user wrote since the plan before.
-                var before = conv.Messages.FindLastIndex(at, m => m != msg && m.Plan is { Approved: true });
-                request = msg.Plan!.Request ?? string.Join("\n\n", Said(conv.Messages.Skip(before + 1).Take(at - before - 1)));
-                later = Said(conv.Messages.Skip(at + 1));
-            }
-        }
-        if (msg?.Plan is null || msg.Plan.Tasks.All(t => t.Finished)) throw new UserError(I18n.T("Devam edilecek bir plan yok."));
+        if (Unfinished(conv) is not { } msg) throw new UserError(I18n.T("Devam edilecek bir plan yok."));
         var run = Begin(conv, project);
-        run.Request = request;
-        run.Later.AddRange(later);
-        lock (conv.Gate)
-            foreach (var m in conv.Messages.Where(conv.Waits))
-                foreach (var t in msg.Plan.Tasks.Where(t => t.AgentId == m.AgentId)) t.Notes.Add(Prompts.Late(m.Text, m.Question!.Options, null));
-        foreach (var t in msg.Plan.Tasks.Where(t => !t.Finished)) (t.Status, t.Result) = ("pending", null);
+        Reopen(run, msg);
         Post(conv, new ChatMessage { Kind = "notice", Text = I18n.T("Kalan görevlere devam ediliyor.") });
         Launch(run, async () => { run.Leads = MakeLeads(run); await BuildAsync(run, msg); });
+    }
+
+    /// <summary>The last approved plan of a chat if some of its tasks are not done.</summary>
+    static ChatMessage? Unfinished(Conversation conv) => Current(conv) is { } m && m.Plan!.Tasks.Any(t => !t.Finished) ? m : null;
+    static ChatMessage? Current(Conversation conv) { lock (conv.Gate) return conv.Messages.FindLast(m => m.Plan is { Approved: true }); }
+
+    /// <summary>Puts the unfinished tasks of a plan back in the queue and gives the run what the user has said about them.</summary>
+    void Reopen(Run run, ChatMessage msg)
+    {
+        var conv = run.Conv;
+        string request;
+        List<string> later;
+        lock (conv.Gate)
+        {
+            var at = conv.Messages.IndexOf(msg);
+            List<string> Said(IEnumerable<ChatMessage> part) => [.. part.Where(m => m.Author == "user" && m.Target is null).Select(m => m.Text + store.Attachments.Note(conv.Id, m.Files))];
+            // Plans of earlier versions do not hold the request; then it is what the user wrote since the plan before.
+            var before = conv.Messages.FindLastIndex(at, m => m != msg && m.Plan is { Approved: true });
+            request = msg.Plan!.Request ?? string.Join("\n\n", Said(conv.Messages.Skip(before + 1).Take(at - before - 1)));
+            later = Said(conv.Messages.Skip(at + 1));
+            foreach (var t in msg.Plan.Tasks.Where(t => !t.Finished))
+            {
+                foreach (var m in conv.Messages.Where(m => m.Question is { State: "closed", Choices: null } && m.AgentId != null && m.AgentId == t.AgentId)) t.Notes.Add(Prompts.Late(m.Text, m.Question!.Options, null));
+                (t.Status, t.Result) = ("pending", null);
+            }
+        }
+        lock (run)
+        {
+            run.Request = request;
+            run.Later.AddRange([.. later, .. run.Notes.Where(n => !later.Contains(n))]);
+            (run.Handled, run.PlanMessage, run.Phase) = (run.Notes.Count, msg, "build");
+        }
     }
 
     /// <summary>Takes a message sent while the run is going on. False when the run is already ending.</summary>
@@ -613,6 +634,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             ReadOnly = access != Access.Write, By = a.Provider, Unattended = r.Auto, Files = store.Attachments.Folder(r.Conv.Id),
             Ask = (text, choices) => AskAsync(text, choices, StepWait), AskLong = (text, choices) => AskAsync(text, choices, null), AskUntil = (text, choices, other) => AskAsync(text, choices, StepWait, other), Skipped = r.Skipped.Enqueue,
             Log = (kind, text) => { Log(agentId, kind, text); if (kind != "output") onActivity(new(kind, text)); },
+            Team = Current(r.Conv) is null ? null : task => About(r.Conv, Current(r.Conv)!.Plan!, task),
+            Tell = taskTitle != null && r.PlanMessage is { } common ? (task, text) => MessageAsync(r, common, agentId, task, text) : null,
             Remember = change =>
             {
                 lock (r.Project.Views) r.Project.Memory = change(r.Project.Memory);
@@ -730,8 +753,70 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     }
 
     /// <summary>What a lead has to be told about the chat before the request.</summary>
-    string Before(Run r, Lead l) => l.Session is null ? Prompts.History(store.History(r.Conv, r.Before))
+    string Before(Run r, Lead l) => l.Session is null ? Prompts.Others(r.Others ??= OtherChats(r)) + Prompts.History(store.History(r.Conv, r.Before))
         : l.Told || l.Earlier is null ? "" : Prompts.Project(r.Project, l.Account.Provider) + Prompts.Since(store.History(r.Conv, r.Before, l.Earlier.Upto, l.Earlier.AgentId));
+
+    string OtherChats(Run r)
+    {
+        var chats = store.LoadConversations().Where(c => c.ProjectId == r.Project.Id && c.Id != r.Conv.Id && c.Messages.Count > 0).OrderByDescending(c => c.UpdatedAt).Take(8).ToList();
+        return Board.Chats(chats.Select(c => (c, store.Transcript(c))));
+    }
+
+    /// <summary>The last steps of the agents that work now.</summary>
+    string StepsNow(Plan plan, int steps = 12)
+    {
+        var now = plan.Tasks.Where(t => t is { Status: "running" or "asking", AgentId: not null }).Select(t => $"[{t.Id}] \"{Prompts.Number(plan, t)}\":\n{Board.Steps(store.ReadLog(t.AgentId!), steps)}").ToList();
+        return now.Count == 0 ? "" : "What the running agents did last, newest at the end:\n" + string.Join('\n', now);
+    }
+
+    /// <summary>Answers an agent that looks at the team.</summary>
+    string About(Conversation conv, Plan plan, string task)
+    {
+        if (task.Trim() == "") lock (conv.Gate) return $"{plan.Title}\n{Board.Lines(plan)}\n{StepsNow(plan, 6)}";
+        if (Board.Find(plan, task) is not { } t) return "There is no such task. Leave \"task\" empty to see all of them.";
+        var log = t.AgentId is { } id ? Board.Steps(store.ReadLog(id), 40) : "";
+        lock (conv.Gate) return $"[{t.Id}] \"{Prompts.Number(plan, t)}\": {t.Title}\nState: {t.Status}{(t.Provider is null ? "" : $" ({t.Provider})")}\nFiles: {(t.Files.Count == 0 ? "unknown" : string.Join(", ", t.Files))}\nInstructions: {t.Instructions}"
+            + (t.Notes.Count == 0 ? "" : "\nAdded since:\n" + string.Join('\n', t.Notes.Select(n => "- " + n))) + (t.Result is { Length: > 0 } r ? "\nResult: " + r : "") + (log == "" ? "" : "\nLatest steps, newest at the end:\n" + log);
+    }
+
+    /// <summary>Carries a message from one agent to another and shows it to the user.</summary>
+    async Task<string> MessageAsync(Run r, ChatMessage msg, string from, string task, string text)
+    {
+        var plan = msg.Plan!;
+        Steering? steering = null;
+        string sender;
+        PlanTask? to;
+        lock (r.Conv.Gate)
+        {
+            var own = plan.Tasks.Find(t => t.AgentId == from);
+            to = Board.Find(plan, task);
+            if (to is null) return "There is no such task. team_status shows all of them.";
+            if (to == own) return "This is your own task.";
+            if (to.Status == "skipped") return "This task was cancelled, so nobody works on it.";
+            if (to.Status == "done") return "This task is already done, so nobody reads the message. If its result has to change, say so in \"notes\". Its result: " + to.Result;
+            if (r.Told.AddOrUpdate(from, 1, (_, n) => n + 1) > 15) return "You have sent too many messages. Put the rest into your report.";
+            sender = own is null ? "another task" : $"\"{Prompts.Number(plan, own)}\" ({own.Title})";
+            if (to.Status == "running") r.Steer.TryGetValue(to.Id, out steering);
+            else to.Notes.Add($"From the agent of {sender}, not from the user: {text}");
+        }
+        var now = steering != null && await steering.SendAsync(Prompts.FromAgent(sender, text));
+        if (now && to.AgentId is { } id) Log(id, "text", I18n.T("{0} yazdı: {1}", sender, text));
+        else if (steering != null) lock (r.Conv.Gate)
+        {
+            if (to.Finished) return "The task ended at this moment, so the message was not read. Say it in \"notes\".";
+            to.Notes.Add($"From the agent of {sender}, not from the user: {text}");
+        }
+        Post(r.Conv, new ChatMessage { Kind = "notice", Text = I18n.T("{0}, {1} için not bıraktı: {2}", plan.Tasks.Find(t => t.AgentId == from) is { } by ? Prompts.Number(plan, by) : "?", Prompts.Number(plan, to), ActivityFeed.Trim(text, 400)) });
+        return now ? "Delivered. The agent reads it at its next step." : "Noted. The agent reads it when it starts or goes on.";
+    }
+
+    /// <summary>Tells the agents that work now what happened beside them. Those that wait or start later read it then.</summary>
+    void Tell(Run r, Plan plan, PlanTask? about, string news)
+    {
+        r.News.Enqueue(news);
+        foreach (var t in plan.Tasks.Where(t => t.Status == "running" && t != about))
+            if (r.Steer.TryGetValue(t.Id, out var steering)) Background(r, () => TellAsync(steering, t, Prompts.News(news)));
+    }
 
     Task<JsonElement?> AskLeadAsync(Run r, Lead l, string state, string prompt, string schema, CancellationToken ct) => AskLeadAsync(r, l, state, () => prompt, schema, ct);
     /// <param name="prompt">Made again when the lead has to start over with a new session.</param>
@@ -740,8 +825,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         if (l.Out) return null;
         Show(r, l, state, "");
         var model = accounts.LeadModel(l.Account.Provider);
-        S.LeadEffort.TryGetValue(l.Account.Provider, out var effort);
-        effort = accounts.Speed(l.Account.Provider, effort);
+        var effort = accounts.LeadEffort(l.Account.Provider, model);
         for (var attempt = 0; ; attempt++)
         {
             string notes;
@@ -808,6 +892,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     {
         r.Leads = MakeLeads(r);
         if (await ProposeAsync(r)) return;
+        if (r.PlanMessage is { } resumed && r.Phase == "build") { await BuildAsync(r, resumed); return; }
         if (r.Small is null) await DebateAsync(r);
         var plan = await PlanAsync(r);
         if (plan != null) await BuildAsync(r, plan);
@@ -820,10 +905,11 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         while (true)
         {
             using var others = CancellationTokenSource.CreateLinkedTokenSource(r.Ct);
+            var open = Unfinished(r.Conv);
             string Prompt(Lead l)
             {
                 var names = r.Leads.Where(x => x != l).Select(x => x.Name).ToList();
-                return Prompts.Proposal(Before(r, l), r.Request, l.Name, names.Count == 0 ? "You work alone on this one." : $"You will debate with {string.Join(" and ", names)} afterwards.");
+                return Prompts.Proposal(Before(r, l), r.Request, l.Name, names.Count == 0 ? "You work alone on this one." : $"You will debate with {string.Join(" and ", names)} afterwards.", open is null ? "" : Board.Lines(open.Plan!));
             }
             var calls = r.Leads.Where(l => !l.Out).Select(l => (Lead: l, Task: new Box(AskLeadAsync(r, l, "thinking", () => Prompt(l), Prompts.ProposalSchema, others.Token)))).ToList();
             // The lead with the most quota decides whether this is a question or work; for a question the others need not finish.
@@ -846,6 +932,14 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                         Title = ActivityFeed.Trim(title, 80), Summary = ActivityFeed.Trim(instructions, 400), Decision = I18n.T("Küçük iş: tartışma yapılmadı, tek ajan yapıyor."),
                         Tasks = [new() { Id = "t1", Title = ActivityFeed.Trim(title, 80), Instructions = instructions, Size = "S", Tier = "strong", Effort = "medium", Why = I18n.T("Tek ajanın bitirebileceği net bir iş.") }],
                     });
+                    return false;
+                }
+                if (d.Str("kind") == "resume" && open != null)
+                {
+                    await Alone();
+                    if (d.Str("answer") is { Length: > 0 } word) Say(r, l, "text", word);
+                    Show(r, l, "idle", "");
+                    Reopen(r, open);
                     return false;
                 }
                 if (d.Str("kind") is "answer" or "schedule" && !string.IsNullOrWhiteSpace(d.Str("answer")))
@@ -1136,27 +1230,32 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             lock (r.Conv.Gate) return string.Join('\n', r.Conv.Messages.Where(m => m.Question is { State: "open", Choices: null } && r.Asked.ContainsKey(m.Id)).Select(m => $"- task [{plan.Tasks.Find(t => t.AgentId == m.AgentId)?.Id}]: {m.Text}{(m.Question!.Options is { } o ? $" (offered: {string.Join(" | ", o.Select(x => x.Label))})" : "")}"));
         }
-        // The lead answers "how is it going?" from what the agents do now, not only from their last results.
-        string Steps() => string.Join('\n', plan.Tasks.Where(t => t is { Status: "running" or "asking", AgentId: not null }).Select(t =>
-            $"[{t.Id}] \"{Prompts.Number(plan, t)}\":\n" + string.Join('\n', store.ReadLog(t.AgentId!).Where(e => e.Kind is "text" or "tool" or "edit").TakeLast(12).Select(e => $"- {e.At.ToLocalTime():HH:mm} {ActivityFeed.Trim(e.Text.Replace('\n', ' '), 300)}"))));
+        // The leads take turns, so each is told what the others have said to the user since.
+        string Recent() { lock (r.Conv.Gate) return Board.Said([.. r.Conv.Messages.SkipWhile(m => m != msg)], 14); }
         string? problem = null;
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var (lead, d) = await AskAnyAsync(r, "thinking",
-                _ => People.Note(accounts.ActiveReady().Select(x => x.Provider), plan) + Prompts.Interject(r.Request, plan, Models(), text, OpenQuestions(), Steps()) + (problem is null ? "" : "\nYour previous reply was rejected for this reason: " + problem),
+                _ => People.Note(accounts.ActiveReady().Select(x => x.Provider), plan) + Prompts.Interject(r.Request, plan, Models(), text, OpenQuestions(), StepsNow(plan), Recent()) + (problem is null ? "" : "\nYour previous reply was rejected for this reason: " + problem),
                 Prompts.InterjectSchema(accounts.ActiveReady().Select(a => a.Provider)));
             var added = d.Obj("newTasks")?.Deserialize<List<PlanTask>>(Json.Options) ?? [];
             foreach (var t in added) t.Files = [.. t.Files.Select(f => Relative(r.Project.Path, f))];
             if (added.Count > 0 && Allocator.Validate(new Plan { Tasks = [.. plan.Tasks, .. added] }) is { } bad) { problem = bad; continue; }
 
             var cancel = d.Strings("cancel");
+            List<PlanTask> gone;
             lock (r.Conv.Gate)
-                foreach (var t in plan.Tasks.Where(t => cancel.Contains(t.Id) && !t.Finished))
+            {
+                gone = [.. plan.Tasks.Where(t => cancel.Contains(t.Id) && !t.Finished)];
+                foreach (var t in gone)
                 {
                     (t.Status, t.Result) = ("skipped", I18n.T("İsteğiniz üzerine iptal edildi."));
                     if (r.TaskCts.TryGetValue(t.Id, out var cts)) cts.Cancel();
                 }
+            }
             AddTasks(r, plan, added);
+            if (gone.Count + added.Count > 0)
+                Tell(r, plan, null, "The user changed the plan." + string.Concat(gone.Select(t => $" Cancelled: \"{Prompts.Number(plan, t)}\" ({t.Title}).")) + string.Concat(added.Select(t => $" New: \"{Prompts.Number(plan, t)}\" ({t.Title}).")));
             foreach (var a in d.Obj("answers")?.EnumerateArray().ToList() ?? [])
             {
                 string? open;
@@ -1316,7 +1415,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         try
         {
             var model = accounts.ModelFor(helper.Provider, new PlanTask());
-            var states = string.Join("; ", plan.Tasks.Select(x => $"{x.Id}: {x.Status}"));
+            var states = Board.Lines(plan) + "\n" + StepsNow(plan);
             var res = await CallAsync(r, agentId, helper, Prompts.Split(plan, t, states, Models()), Prompts.SplitSchema, Access.ReadOnly, model,
                 accounts.Speed(helper.Provider, accounts.EffortFor(helper.Provider, model, "medium", chosen: false)), null, a => { if (a.Kind != "model") Agent("thinking", a.Text, a); }, ct);
             if (!res.Ok || res.Data is not { } d || !d.Bool("possible") || d.Str("title") is not { Length: > 0 } title || d.Str("instructions") is not { Length: > 0 } instructions) return;
@@ -1403,18 +1502,20 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         AgentResult res;
         string? session = null;
         var told = 0;
-        var earlier = t.Before is { } b ? Past.Steps(store.ReadLog(b)) : "";
+        var earlier = t.Before is { } b ? Past.Steps(store.ReadLog(b)) is { Length: > 0 } here ? here : t.Trail ?? "" : "";
+        var heard = r.News.Count;
         var transcript = store.Transcript(r.Conv);
         try
         {
             while (true)
             {
                 string prompt;
+                var words = r.Words(plan);
                 lock (r.Conv.Gate)
                 {
                     prompt = session is null
-                        ? Prompts.Work(plan, t, string.Join('\n', plan.Tasks.Where(x => t.DependsOn.Contains(x.Id)).Select(x => $"- [{x.Id}] {x.Title}: {x.Result}")), store.Attachments.Note(r.Conv.Id, r.Conv.Messages.SelectMany(m => m.Files ?? [])), plan.Request ?? "", transcript, earlier)
-                        : Prompts.Answered(t.Notes.Skip(told));
+                        ? Prompts.Work(plan, t, string.Join('\n', plan.Tasks.Where(x => t.DependsOn.Contains(x.Id)).Select(x => $"- [{x.Id}] {x.Title}: {x.Result}")), store.Attachments.Note(r.Conv.Id, r.Conv.Messages.SelectMany(m => m.Files ?? [])), words, transcript, earlier, Board.Decisions(r.Conv.Messages, plan))
+                        : Prompts.Answered(t.Notes.Skip(told), r.News.Skip(heard));
                     told = t.Notes.Count;
                 }
                 res = await CallAsync(r, agentId, account, prompt, Prompts.WorkSchema, Access.Write, model, effort, session, OnActivity, ct, r.Steer[t.Id], t.Title, Pause, t.UsedFast);
@@ -1423,6 +1524,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
 
                 // Waiting for a person can take hours, so the slot goes to other tasks meanwhile.
                 session = res.SessionId;
+                heard = r.News.Count;
                 lock (r.Conv.Gate) { ct.ThrowIfCancellationRequested(); t.Status = "asking"; t.Questions++; }
                 _load.TryRemove(ticket, out _);
                 Agent("idle", I18n.T("Yanıtınızı bekliyor"));
@@ -1436,6 +1538,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                     t.Status = "running";
                     r.Steer[t.Id] = new();
                 }
+                if (questions.Zip(answers).Where(x => x.Second != "").Select(x => $"The user decided something that an agent asked. Question: {ActivityFeed.Trim(x.First.Text, 500)} Answer: {ActivityFeed.Trim(x.Second, 700)}").ToList() is { Count: > 0 } decided) Tell(r, plan, t, string.Join('\n', decided));
                 _load[ticket] = (account.Id, t.Size);
                 Agent("coding", t.Title);
                 Post(r.Conv, msg);
@@ -1457,6 +1560,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             else if (res.Ok && res.Data?.Str("status") == "done")
             {
                 t.Status = "done";
+                t.Trail = null;
                 t.Result = res.Data?.Str("summary") + (res.Data?.Str("notes") is { Length: > 0 } n ? "\nNot: " + n : "");
             }
             else if (res.Ok && res.Data?.Str("status") == "handover" && r.HandedOver.ContainsKey($"{t.Id}/{t.Attempts}"))
@@ -1485,6 +1589,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 if (t.Status == "pending" && model != null) { t.ModelFallback = true; t.Warning = I18n.T("{0} ile ilk deneme başarısız oldu, aracın varsayılan modeliyle yeniden denendi.", model); }
             }
         }
+        if (t.Status is "done" or "failed") Tell(r, plan, t, $"\"{Prompts.Number(plan, t)}\" ({t.Title}) {(t.Status == "done" ? "is done" : "could not be completed")}. {ActivityFeed.Trim(t.Result, 500)}{(t.Warning is null ? "" : " " + t.Warning)}");
         if (res.Failure is Failure.Auth && accounts.ActiveReady().Count > 0)
             Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} oturumu kapandı. \"{1}\" başka bir hesapla sürecek. Bu hesabı yeniden kullanmak için Hesaplar'dan giriş yapın.", account.Label, t.Title) });
         if (res.Failure is Failure.Quota)
@@ -1497,10 +1602,12 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         Post(r.Conv, msg);
     }
 
+    static string Decided(Run r, Plan plan) { lock (r.Conv.Gate) return Board.Decisions(r.Conv.Messages, plan); }
+
     async Task<(Account Account, JsonElement Data)?> ReviewAsync(Run r, Plan plan, List<string> changed)
     {
-        var results = string.Join('\n', plan.Tasks.Select(t => $"- [{t.Id}] \"{Prompts.Number(plan, t)}\": {t.Title} ({t.Provider}): {t.Result}{(t.Warning is null ? "" : " WARNING: " + t.Warning)}"));
-        var prompt = Prompts.Review(r.FullRequest, plan, results, changed.Count == 0 ? "(none)" : string.Join('\n', changed.Take(200)));
+        var results = string.Join('\n', plan.Tasks.Select(t => $"- [{t.Id}] \"{Prompts.Number(plan, t)}\": {t.Title} ({t.Status}, {t.Provider}): {t.Result}{(t.Warning is null ? "" : " WARNING: " + t.Warning)}"));
+        var prompt = Prompts.Review(r.FullRequest + (Decided(r, plan) is { Length: > 0 } decided ? "\nWhat the user decided when agents asked:\n" + decided : ""), plan, results, changed.Count == 0 ? "(none)" : string.Join('\n', changed.Take(200)));
         var now = DateTimeOffset.UtcNow;
         // Prefer whoever wrote the least of it: a different model catches more than the author does.
         var order = accounts.ActiveReady().Where(a => a.Quota?.Exhausted(now) != true)
@@ -1511,8 +1618,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             void Agent(string state, string text, Activity? now = null) => feed.Agent(Now(new(r.Id, r.Id + "-review", name, a.Provider, "reviewer", state, text, null) { Seat = People.Reviewer(a.Provider) }, now));
             Agent("reviewing", I18n.T("Sonucu denetliyor"));
             var model = accounts.LeadModel(a.Provider);
-            S.LeadEffort.TryGetValue(a.Provider, out var effort);
-            effort = accounts.Speed(a.Provider, effort);
+            var effort = accounts.LeadEffort(a.Provider, model);
             var ticket = Guid.NewGuid();
             _load[ticket] = (a.Id, "M");
             try

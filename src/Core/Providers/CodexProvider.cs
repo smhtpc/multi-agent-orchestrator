@@ -82,7 +82,7 @@ public class CodexProvider(string scratchDir) : IProvider
     {
         var all = data.EnumerateArray().Where(m => !m.Bool("hidden") && m.Str("model") != null).ToList();
         var models = all.Select(m => new ModelInfo(m.Str("model")!, m.Str("displayName") ?? m.Str("model")!, m.Str("description") ?? "",
-            m.Obj("supportedReasoningEfforts")?.EnumerateArray().Select(e => e.Str("reasoningEffort")!).ToList() ?? [])).ToList();
+            m.Obj("supportedReasoningEfforts")?.EnumerateArray().Select(e => e.Str("reasoningEffort")!).ToList() ?? []) { DefaultEffort = m.Str("defaultReasoningEffort") }).ToList();
         // The list has no tier field, only descriptions such as "Fast and affordable model for easier tasks". Settings can override the match.
         string? Match(params string[] words) => models.FirstOrDefault(m => words.Any(w => m.Description.Contains(w, StringComparison.OrdinalIgnoreCase))
             && !m.Description.StartsWith("Previous") && !m.Description.StartsWith("Legacy"))?.Id;

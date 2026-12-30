@@ -121,7 +121,7 @@ public static partial class Allocator
     public static string? Validate(Plan plan)
     {
         if (plan.Tasks.Count == 0) return I18n.T("Planda görev yok.");
-        if (plan.Tasks.Count > 24) return I18n.T("Planda 24'ten fazla görev var. Küçük görevleri birleştirin.");
+        if (plan.Tasks.Count(t => !t.Finished) > 24) return I18n.T("Planda 24'ten fazla görev var. Küçük görevleri birleştirin.");
         if (plan.Tasks.GroupBy(t => t.Id).FirstOrDefault(g => g.Count() > 1 || g.Key == "") is { } dup) return I18n.T("Görev kimliği '{0}' boş veya tekrarlanmış.", dup.Key);
         if (plan.Tasks.Find(t => !TaskId().IsMatch(t.Id)) is { } odd) return I18n.T("Görev kimliği '{0}' 1–24 karakter olmalı. Harf, rakam, '-' ve '_' kullanılabilir.", odd.Id);
         var ids = plan.Tasks.Select(t => t.Id).ToHashSet();

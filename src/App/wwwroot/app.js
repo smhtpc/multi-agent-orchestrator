@@ -234,6 +234,7 @@ function drawProjects() {
 
 // ---- conversation ----
 const project = () => S.projects.find(p => p.id === (S.conv?.projectId ?? S.projectId));
+const workOf = p => ({ title: p.title, total: p.tasks.filter(t => t.status !== 'skipped').length, done: p.tasks.filter(t => t.status === 'done').length });
 const plan = () => S.conv?.messages.findLast(m => m.plan);
 const logBtn = (id, name) => id ? `<button class="icon" data-act="log" data-agent="${esc(id)}" data-name="${esc(name)}" data-tip="${L("Adımları göster")}" aria-label="${esc(name)}: ${L("adımları göster")}">${ic('list')}</button>` : '';
 const isOpen = (key, auto) => S.toggled.get(key) ?? auto;
@@ -245,8 +246,10 @@ const supportedEfforts = (id, model) => {
   return levels.size ? [...levels] : ['low', 'medium', 'high'];
 };
 const effortNames = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra' };
-const effortLabel = e => e === 'default' ? L("Varsayılan efor") : effortNames[e] ?? e;
-const modelInfo = m => [m.model && mname(m.provider, m.model), effortLabel(m.effort)].filter(Boolean).join(' · ');
+const effortLabel = e => effortNames[e] ?? e;
+/** Earlier versions left the effort to the provider and stored "default". Then its own default for the model was in use. */
+const usedEffort = m => m.effort === 'default' ? S.models[m.provider]?.models.find(x => x.id === m.model)?.defaultEffort ?? '' : m.effort;
+const modelInfo = m => [m.model && mname(m.provider, m.model), effortLabel(usedEffort(m))].filter(Boolean).join(' · ');
 /** The account that works, such as "Claude 1". What does not say follows the account in use. */
 const accountOf = m => m.account || S.accounts.find(a => a.active && a.provider === m.provider)?.label || pname(m.provider);
 const fastTag = m => m.fast ? '<span class="fast">Fast</span>' : '';
@@ -284,7 +287,7 @@ const effortOf = t => t.usedEffort || !t.chosenByUser && S.settings.taskEffort?.
 const modelOf = t => { const p = t.provider ?? t.expectedProvider; return ['pending', 'waiting'].includes(t.status) && !t.chosenByUser && p && tierModel(p, t.tier) || t.usedModel; };
 function taskHtml(t, edit, no) {
   const by = t.provider ?? t.expectedProvider, line = (label, v) => v ? `<p><strong>${label}</strong> ${esc(v)}</p>` : '';
-  const meta = by ? runsOn(taskRun(t)) : effortLabel(effortOf(t));
+  const meta = t.status === 'skipped' ? TASK.skipped : by ? runsOn(taskRun(t)) : effortLabel(effortOf(t));
   return `<div class="task">${stateIcon(t.status)}<div><details data-key="${esc('t' + t.id)}" ${isOpen('t' + t.id) ? 'open' : ''}><summary><b><span class="no">${L("Görev {0}", no)}</span> ${esc(t.title)}</b>${edit ? '' : `<div class="meta">${esc(meta)}</div>`}</summary>
     <div class="body"><p>${esc(t.result || t.instructions)}</p>${t.result ? line(L("Talimat:"), t.instructions) : ''}${t.warning ? `<p class="warnt">${esc(t.warning)}</p>` : ''}${line(L("Model ve efor:"), t.why)}${line(L("Ajan:"), t.assignReason)}${line(L("Sonradan gelen:"), (t.notes ?? []).join(' '))}
     ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
@@ -468,6 +471,7 @@ function onUi(e) {
     const c = S.conversations.find(c => c.id === m.conversationId);
     if (c) { c.title = m.title; if (m.status && live(c) && !live(m) || m.message?.replyTo) news(c.id); if (m.status) c.status = m.status; if (m.updatedAt) c.updatedAt = m.updatedAt; if (m.run) c.run = m.run;
       const t = m.message; if (t && t.author !== 'user' && !['notice', 'changes'].includes(t.kind) && t.text) c.last = t.text.replaceAll('**', '').replace(/\s+/g, ' ').slice(0, 160);
+      if (t?.plan?.approved) c.work = workOf(t.plan);
       if (m.status && !live(c)) S.fileStamp++;
       drawProjects(); drawPanel(); badge(); }
     if (S.conv?.id !== m.conversationId) return;
@@ -643,8 +647,8 @@ function settingsDialog(tab = 'general') {
       `<div class="acts" style="justify-content:flex-start"><button class="btn" data-act="addConn">${L("Bağlantı ekle")}</button><button class="btn" data-act="scanConn">${L("Yeniden tara")}</button></div>`,
     models: () => `<p class="small dim" style="margin:6px 0 0">${L("Plan her görev için bir seviye seçer. Seviyelerin hangi modeli kullanacağını buradan değiştirebilirsiniz.")}</p>` + here.map(p => `<h3>${mark(p.id)}${esc(p.name)}</h3>` +
       Object.entries(TIER).map(([k, l]) => line(l, '', sel(`tierModel.${p.id}:${k}`, `${p.name}, ${l}`, [['', L("Otomatik") + (S.models[p.id]?.tiers[k] ? ` (${mname(p.id, S.models[p.id].tiers[k])})` : '')], ...models(p)], s.tierModel[p.id + ':' + k]))).join('') +
-      line(L("Tartışma ve denetim"), '', sel(`leadModel.${p.id}`, `${p.name}${L(", tartışma modeli")}`, [['', L("Aracın varsayılanı")], ...models(p)], s.leadModel[p.id])) +
-      line(L("Tartışma eforu"), '', sel(`leadEffort.${p.id}`, `${p.name}${L(", tartışma eforu")}`, [['', L("Aracın varsayılanı")], ...supportedEfforts(p.id, s.leadModel[p.id]).map(e => [e, effortLabel(e)])], s.leadEffort[p.id])) +
+      line(L("Tartışma ve denetim"), '', sel(`leadModel.${p.id}`, `${p.name}${L(", tartışma modeli")}`, [['', L("Otomatik") + (S.models[p.id]?.tiers.lead ?? S.models[p.id]?.tiers.strong ? ` (${mname(p.id, S.models[p.id].tiers.lead ?? S.models[p.id].tiers.strong)})` : '')], ...models(p)], s.leadModel[p.id])) +
+      line(L("Tartışma eforu"), '', sel(`leadEffort.${p.id}`, `${p.name}${L(", tartışma eforu")}`, [['', L("Otomatik") + ' (High)'], ...supportedEfforts(p.id, s.leadModel[p.id]).map(e => [e, effortLabel(e)])], s.leadEffort[p.id])) +
       line(L("Görev eforu"), '', sel(`taskEffort.${p.id}`, `${p.name}${L(", görev eforu")}`, [['', L("Otomatik")], ...supportedEfforts(p.id).map(e => [e, effortLabel(e)])], s.taskEffort?.[p.id]))).join(''),
     team: () => level('debateRounds', L("Plan öncesi tartışma"), L("Ajanlar plandan önce birbirinin fikrini eleştirir. Anlaşırlarsa erken biter."), [L("Tartışmasınlar"), ...[1, 2, 3, 4, 5].map(n => `${L("En çok")} ${n} ${L("tur")}`)]) +
       level('reviewRounds', L("Biten işi denetleme"), L("Bir ajan sonucu denetler, sorun bulursa düzelttirir. Her düzeltme biraz daha kota harcar."), [L("Denetlemesinler"), ...[1, 2, 3].map(n => `${L("En çok")} ${n} ${L("düzeltme")}`)]) +

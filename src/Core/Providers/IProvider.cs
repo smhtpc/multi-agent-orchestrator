@@ -15,6 +15,8 @@ public record Activity(string Kind, string Text, string? Path = null, string Act
 /// <param name="Efforts">Empty when the model takes no effort setting.</param>
 public record ModelInfo(string Id, string Label, string Description, List<string> Efforts)
 {
+    /// <summary>The effort that the provider uses when none is given, if it says so.</summary>
+    public string? DefaultEffort { get; init; }
     /// <summary>For an alias such as "sonnet": the model that it last stood for.</summary>
     public string? Current { get; init; }
 }

@@ -16,7 +16,9 @@ public static class Past
     /// <param name="own">The agent that is told. It knows its own replies.</param>
     public static string Text(IReadOnlyList<ChatMessage> messages, string transcript, Func<ChatMessage, string> files, DateTimeOffset? after = null, string? own = null)
     {
-        var all = messages.Where(m => Counts(m) && (after is not { } t || m.At > t && !(own != null && m.AgentId == own && m.Kind == "text"))).ToList();
+        // A plan is written once and changes while the work goes on, so its state is news although the message is old.
+        var plan = after is null ? null : messages.LastOrDefault(m => m.Plan is { Approved: true } p && p.Tasks.Any(t => !t.Finished || t.FinishedAt > after));
+        var all = messages.Where(m => Counts(m) && (after is not { } t || m == plan || m.At > t && !(own != null && m.AgentId == own && m.Kind == "text"))).ToList();
         var lines = new List<string>();
         int full = Recent, rest = Older, left = 0;
         var cut = false;

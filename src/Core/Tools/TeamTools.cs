@@ -31,6 +31,10 @@ public sealed class ToolSession
     public required Action<ProjectView> Pin { get; init; }
     /// <summary>Changes the notes of the project that later chats start with. Null where there is nothing to remember.</summary>
     public Action<Func<List<MemoryNote>, List<MemoryNote>>>? Remember { get; init; }
+    /// <summary>What the team is doing, or what is known of one task. Null where there is no plan.</summary>
+    public Func<string, string>? Team { get; init; }
+    /// <summary>Gives the agent of another task a message. Returns what became of it.</summary>
+    public Func<string, string, Task<string>>? Tell { get; init; }
     /// <summary>The provider of the agent.</summary>
     public string By { get; init; } = "";
     /// <summary>False for a reviewer, which checks the work and adds nothing.</summary>
@@ -111,6 +115,9 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
             Schema($""" "text":{Text},"replaces":{Text} """, "text", "replaces")),
         ("memory_remove", "Removes a note from the project's memory because it is wrong or no longer holds.", Schema($""" "id":{Text} """, "id")),
     ];
+    static readonly (string Name, string Description, string Schema)
+        TeamStatus = ("team_status", "Shows the tasks of the team's plan as they are now: who works on what, since when, the last steps of the running agents, and results. With a \"task\" (its number or id), shows everything about that one: instructions, complete result and latest steps. Leave \"task\" empty for the whole team.", Schema($""" "task":{Text} """, "task")),
+        TeamMessage = ("team_message", "Gives a message to the agent of another task. A running agent gets it at its next step, one that has not started reads it when it starts. The user sees the message in the chat, so write it in the user's language. Use it only for what the other agent has to know.", Schema($""" "task":{Text},"message":{Text} """, "task", "message"));
     public const int MaxNotes = 80, MaxNote = 600;
     static JsonObject Remember(ToolSession s, string name, JsonElement a)
     {
@@ -180,6 +187,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
         };
         JsonObject[] ask = [Tool(FolderAsk.Name, FolderAsk.Description, JsonNode.Parse(FolderAsk.Schema)!)];
         var memory = (s.Remember is null ? [] : MemoryTools).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!));
+        memory = [.. memory, .. s.Team is null ? [] : new[] { TeamStatus }.Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)), .. s.Tell is null ? [] : new[] { TeamMessage }.Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!))];
         if (s.ReadOnly)
             return [.. memory, .. Archives.All.Where(t => !t.Writes).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
                 .. offered.Where(o => o.Tool.ReadOnly).Select(o => Tool(o.Name, $"[{o.Connection.Name}] {o.Tool.Description}", JsonNode.Parse(o.Tool.Schema.GetRawText())!))];
@@ -226,6 +234,13 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
         if (name == FolderAsk.Name)
             return Content(await s.Folders.AllowAsync(s, [Arg(a, "path")], why: a.Str("why")) ? "You may use this folder." : "The user did not allow this folder. Go on without it and say in your result what is missing.");
         if (MemoryTools.Any(t => t.Name == name)) return Remember(s, name, a);
+        if (name == TeamStatus.Name) return Content((s.Team ?? throw new McpException("This tool is not available to you."))(a.Str("task") ?? ""));
+        if (name == TeamMessage.Name)
+        {
+            var (task, message) = (Arg(a, "task"), Arg(a, "message").Trim());
+            if (message.Length > 2000) throw new McpException("A message can have at most 2000 characters. Put the rest into a file and name it.");
+            return Content(await (s.Tell ?? throw new McpException("This tool is not available to you."))(task, message));
+        }
         if (Archives.All.FirstOrDefault(t => t.Name == name) is { Name: not null } archive)
         {
             if (s.ReadOnly && archive.Writes) throw new McpException("Nothing can be changed now.");

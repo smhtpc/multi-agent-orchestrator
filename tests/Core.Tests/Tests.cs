@@ -631,6 +631,83 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public async Task Agents_see_each_other_and_can_leave_messages()
+    {
+        await AddBoth();
+        var status = "";
+        async Task<string> Call(AgentRequest r, string name, object args) =>
+            (await _tools.HandleAsync(_tools.Find(r.Tools!.Token)!, JsonSerializer.SerializeToElement(new { id = 1, method = "tools/call", @params = new { name, arguments = args } }), default))!["result"]!["content"]![0]!["text"]!.ToString();
+        _claude.OnWork = _codex.OnWork = async r =>
+        {
+            if (r.Prompt.Contains("Your task (t1)"))
+            {
+                await Until(() => Plan.Tasks[1].Status == "running" && _claude.Requests.Concat(_codex.Requests).Any(x => x.Prompt.Contains("Your task (t2)")));
+                status = await Call(r, "team_status", new { task = "" });
+                Assert.StartsWith("Noted", await Call(r, "team_message", new { task = "3", message = "Alan adı: kayitNo" }));
+                Assert.StartsWith("Delivered", await Call(r, "team_message", new { task = "Görev 2", message = "Liste sıralı gelir" }));
+                Assert.StartsWith("This is your own", await Call(r, "team_message", new { task = "t1", message = "x" }));
+                Assert.Contains("no such task", await Call(r, "team_status", new { task = "9" }));
+            }
+            if (r.Prompt.Contains("Your task (t2)")) await Until(() => Plan.Tasks[0].Status == "done" && _claude.Steered.Concat(_codex.Steered).Any(s => s.Contains("\"Görev 1\"") && s.Contains("is done")));
+        };
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+        Assert.Contains("[t2] \"Görev 2\": running", status);
+        Assert.Contains(_claude.Steered.Concat(_codex.Steered), s => s.Contains("Liste sıralı gelir"));
+        var last = _claude.Requests.Concat(_codex.Requests).Single(r => r.Prompt.Contains("Your task (t3)")).Prompt;
+        Assert.Contains("From the agent of \"Görev 1\"", last);
+        Assert.Contains("kayitNo", last);
+        Assert.Contains("[t1] \"Görev 1\": done", last);
+        Assert.Equal(2, _conv.Messages.Count(m => m.Kind == "notice" && m.Text.Contains("not bıraktı")));
+    }
+
+    [Fact]
+    public async Task Writing_to_go_on_resumes_the_interrupted_plan()
+    {
+        await AddBoth();
+        var stop = true;
+        _claude.Override = _codex.Override = r =>
+        {
+            if (r.Schema == Prompts.WorkSchema && r.Prompt.Contains("Your task (t3)") && stop) { stop = false; _engine.Stop(_conv.Id); }
+            if (r.Schema == Prompts.ProposalSchema && r.Prompt.Contains("- \"resume\"")) return Reply(new { kind = "resume", answer = "Kalan görev sürüyor." });
+            return null;
+        };
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.Equal("interrupted", _conv.Status);
+        _engine.Send(_conv, _project, "Devam et, renk mavi olsun", "team");
+        await Done();
+        Assert.Single(_conv.Messages, m => m.Plan != null);
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+        Assert.Equal([1, 1, 2], Plan.Tasks.Select(t => t.Attempts));
+        Assert.Contains("renk mavi olsun", _claude.Requests.Concat(_codex.Requests).Last(r => r.Prompt.Contains("Your task (t3)")).Prompt);
+    }
+
+    [Fact]
+    public async Task A_new_chat_knows_the_other_chats_of_the_project()
+    {
+        await AddBoth();
+        _conv.ProjectId = _project.Id;
+        _engine.Send(_conv, _project, "Giriş ekranı yap", "team");
+        await Done();
+        var other = new Conversation { ProjectId = _project.Id };
+        _engine.Send(other, _project, "Ne durumda?", "quick");
+        await Until(() => !_engine.AnyRunning);
+        var asked = _claude.Requests.Concat(_codex.Requests).Last(r => r.Schema == Prompts.AnswerSchema).Prompt;
+        Assert.Contains("<other_chats_of_this_project>", asked);
+        Assert.Contains("Giriş ekranı yap", asked);
+    }
+
+    [Fact]
+    public void A_long_plan_still_takes_new_tasks()
+    {
+        List<PlanTask> Tasks(int n, string status) => [.. Enumerable.Range(1, n).Select(i => new PlanTask { Id = status[..1] + i, Title = "T", Status = status })];
+        Assert.Null(Allocator.Validate(new Plan { Tasks = [.. Tasks(23, "done"), .. Tasks(5, "pending")] }));
+        Assert.NotNull(Allocator.Validate(new Plan { Tasks = Tasks(25, "pending") }));
+    }
+
+    [Fact]
     public async Task Each_finished_task_tells_the_user_how_it_went()
     {
         await AddBoth();
@@ -702,10 +779,11 @@ public sealed class EngineTests : IDisposable
         _engine.Send(_conv, _project, "Uygulama yap", "team");
         await Until(() => _conv.Messages.Any(m => m.Plan != null) && Plan.Tasks[1].Status == "running");
         _engine.Send(_conv, _project, "Mavi olsun, t3 gerekmez", "team");
-        await Until(() => _claude.Steered.Concat(_codex.Steered).Any());
+        await Until(() => _claude.Steered.Concat(_codex.Steered).Any(s => s.Contains("Mavi olsun")));
         hold = false;
         await Done();
-        Assert.Contains("Mavi olsun", _claude.Steered.Concat(_codex.Steered).Single());
+        Assert.Single(_claude.Steered.Concat(_codex.Steered), s => s.Contains("Mavi olsun"));
+        Assert.Contains(_claude.Steered.Concat(_codex.Steered), s => s.Contains("Cancelled: \"Görev 3\""));
         Assert.Equal(["done", "done", "skipped", "done"], Plan.Tasks.Select(t => t.Status));
         Assert.Equal("idle", _conv.Status);
     }

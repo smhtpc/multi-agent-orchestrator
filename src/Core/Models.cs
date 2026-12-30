@@ -221,6 +221,8 @@ public class PlanTask
     public int Attempts { get; set; }
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
+    /// <summary>What the agent did before the work moved to another PC, where its log does not exist.</summary>
+    public string? Trail { get; set; }
     /// <summary>The agent of the attempt before this one.</summary>
     [JsonIgnore] public string? Before { get; set; }
     [JsonIgnore] public bool Finished => Status is "done" or "skipped";
