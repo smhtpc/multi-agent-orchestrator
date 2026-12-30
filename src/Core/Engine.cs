@@ -171,7 +171,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             if (agentId != null && !conv.Runs.Any(id => agentId.StartsWith(id + "-"))) agentId = null;
         }
         var about = "";
-        if (task != null) about = $"You speak for the agent that has this task of the team's plan: {task.Title} (state: {task.Status})\n{ActivityFeed.Trim(task.Instructions, 1500)}\n{(task.Result is null ? "" : "Result: " + ActivityFeed.Trim(task.Result, 800) + "\n")}";
+        if (task != null) about = $"You speak for the agent that has this task of the team's plan: {(conv.Messages.Select(m => m.Plan).FirstOrDefault(p => p?.Tasks.Contains(task) == true) is { } its ? $"\"{Prompts.Number(its, task)}\", " : "")}{task.Title} (state: {task.Status})\n{ActivityFeed.Trim(task.Instructions, 1500)}\n{(task.Result is null ? "" : "Result: " + ActivityFeed.Trim(task.Result, 800) + "\n")}";
         if (agentId != null && store.ReadLog(agentId).Where(e => e.Kind is "text" or "tool" or "edit").TakeLast(15).Select(e => "- " + ActivityFeed.Trim(e.Text, 300)).ToList() is { Count: > 0 } steps)
             about += $"Its latest steps:\n{string.Join('\n', steps)}\n";
         if (about != "") about += "\n";
@@ -584,6 +584,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         Action<Activity> onActivity, CancellationToken ct, Steering? steering = null, string? taskTitle = null, Func<Func<Task<string>>, Task<string>>? pause = null, bool? fast = null)
     {
         if (resume is null) prompt = Prompts.Project(r.Project, a.Provider) + (taskTitle is null ? People.Note(accounts.ActiveReady().Select(x => x.Provider)) : "") + prompt;
+        prompt += Prompts.Clock(DateTimeOffset.Now);
         // Shown beside the agent's name: account, model, effort and speed.
         var (used, level, quick) = (model, effort ?? "default", fast ?? S.Fast);
         void Shown() { r.Invocations[agentId] = (used, level, a.Label, quick); feed.SetModel(agentId, used, level, a.Label, quick); }
@@ -1133,13 +1134,16 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         foreach (var l in r.Leads) if (l.Account.Status == "ready" && l.Account.Quota?.Exhausted(DateTimeOffset.UtcNow) != true) l.Out = false;
         string OpenQuestions()
         {
-            lock (r.Conv.Gate) return string.Join('\n', r.Conv.Messages.Where(m => m.Question is { State: "open", Choices: null } && r.Asked.ContainsKey(m.Id)).Select(m => $"- task {plan.Tasks.Find(t => t.AgentId == m.AgentId)?.Id}: {m.Text}{(m.Question!.Options is { } o ? $" (offered: {string.Join(" | ", o.Select(x => x.Label))})" : "")}"));
+            lock (r.Conv.Gate) return string.Join('\n', r.Conv.Messages.Where(m => m.Question is { State: "open", Choices: null } && r.Asked.ContainsKey(m.Id)).Select(m => $"- task [{plan.Tasks.Find(t => t.AgentId == m.AgentId)?.Id}]: {m.Text}{(m.Question!.Options is { } o ? $" (offered: {string.Join(" | ", o.Select(x => x.Label))})" : "")}"));
         }
+        // The lead answers "how is it going?" from what the agents do now, not only from their last results.
+        string Steps() => string.Join('\n', plan.Tasks.Where(t => t is { Status: "running" or "asking", AgentId: not null }).Select(t =>
+            $"[{t.Id}] \"{Prompts.Number(plan, t)}\":\n" + string.Join('\n', store.ReadLog(t.AgentId!).Where(e => e.Kind is "text" or "tool" or "edit").TakeLast(12).Select(e => $"- {e.At.ToLocalTime():HH:mm} {ActivityFeed.Trim(e.Text.Replace('\n', ' '), 300)}"))));
         string? problem = null;
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var (lead, d) = await AskAnyAsync(r, "thinking",
-                _ => People.Note(accounts.ActiveReady().Select(x => x.Provider), plan) + Prompts.Interject(r.Request, plan, Models(), text, OpenQuestions()) + (problem is null ? "" : "\nYour previous reply was rejected for this reason: " + problem),
+                _ => People.Note(accounts.ActiveReady().Select(x => x.Provider), plan) + Prompts.Interject(r.Request, plan, Models(), text, OpenQuestions(), Steps()) + (problem is null ? "" : "\nYour previous reply was rejected for this reason: " + problem),
                 Prompts.InterjectSchema(accounts.ActiveReady().Select(a => a.Provider)));
             var added = d.Obj("newTasks")?.Deserialize<List<PlanTask>>(Json.Options) ?? [];
             foreach (var t in added) t.Files = [.. t.Files.Select(f => Relative(r.Project.Path, f))];
@@ -1495,7 +1499,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
 
     async Task<(Account Account, JsonElement Data)?> ReviewAsync(Run r, Plan plan, List<string> changed)
     {
-        var results = string.Join('\n', plan.Tasks.Select(t => $"- [{t.Id}] {t.Title} ({t.Provider}): {t.Result}{(t.Warning is null ? "" : " WARNING: " + t.Warning)}"));
+        var results = string.Join('\n', plan.Tasks.Select(t => $"- [{t.Id}] \"{Prompts.Number(plan, t)}\": {t.Title} ({t.Provider}): {t.Result}{(t.Warning is null ? "" : " WARNING: " + t.Warning)}"));
         var prompt = Prompts.Review(r.FullRequest, plan, results, changed.Count == 0 ? "(none)" : string.Join('\n', changed.Take(200)));
         var now = DateTimeOffset.UtcNow;
         // Prefer whoever wrote the least of it: a different model catches more than the author does.

@@ -47,7 +47,7 @@ public static class Past
         if (m.Plan is { } p)
         {
             s.Append($"[plan{(p.Approved ? "" : ", not approved")}] {p.Title}: {p.Summary}\nDecision: {p.Decision}");
-            foreach (var t in p.Tasks) s.Append($"\n- {t.Title} ({t.Status}{(t.Provider is null ? "" : ", " + t.Provider)}){(t.Result is { Length: > 0 } r ? ": " + ActivityFeed.Trim(r, 900) : "")}");
+            foreach (var t in p.Tasks) s.Append($"\n- \"{Prompts.Number(p, t)}\": {t.Title} ({t.Status}{(t.Provider is null ? "" : ", " + t.Provider)}){(t.Result is { Length: > 0 } r ? ": " + ActivityFeed.Trim(r, 900) : "")}");
         }
         else s.Append(m.Text);
         if (m.Question is { } q) s.Append(q.Answer is { Length: > 0 } a ? "\nThe user answered: " + (q.Choices?.Find(c => c.Id == a)?.Label ?? a) : "\n(no answer)");

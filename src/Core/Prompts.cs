@@ -34,6 +34,13 @@ public static class Prompts
     const string Helpers = "You may call helpers of your own (the Agent tool, or spawn_agent) when your task has several large, independent parts that they can do at the same time, for example studying many files or writing separate modules. This paragraph is the user's permission for it. Each helper uses up the same quota, so do small or connected work yourself, and use a cheaper model for simple parts. Give every helper complete instructions and the files that are its own, within your list; your rules hold for helpers too. Wait for all of them and check their work before you reply.";
     const string Language = "Write every text field in the language the user writes in. Be concrete and brief.";
 
+    /// <summary>What a task is called on the screen: by its place in the plan. Ids can differ from that, because tasks are added later.</summary>
+    public static string Number(Plan p, PlanTask t) => I18n.T("Görev {0}", p.Tasks.IndexOf(t) + 1);
+    const string Numbers = "The user sees only the numbers in quotes, never the ids in brackets, and the two often differ. When the user names a task by number, they mean the number in quotes. Call tasks by that number and their title in everything the user reads, and use ids only in fields that ask for ids.";
+
+    /// <summary>Agents would otherwise guess the time zone from the files and logs they read.</summary>
+    public static string Clock(DateTimeOffset now) => $"\n\nIt is now {now:yyyy-MM-dd HH:mm} on the user's PC (UTC{now:zzz}). Give the user times in this time zone; files and logs often hold UTC.";
+
     /// <summary>What the user set for the project. Every new agent session starts with it.</summary>
     public static string Project(Project p, string provider) =>
         Rules(p.Path, provider) +
@@ -189,7 +196,7 @@ public static class Prompts
     public static string UserNotes(IReadOnlyCollection<string> notes) =>
         notes.Count == 0 ? "" : "While you were working, the user added the following. It outranks earlier decisions:\n" + string.Join('\n', notes.Select(n => "- " + n)) + "\n\n";
 
-    public static string Interject(string request, Plan plan, string models, string message, string questions) => $"""
+    public static string Interject(string request, Plan plan, string models, string message, string questions, string doing = "") => $"""
         Agents are carrying out the plan below, and the user has just sent a message. You coordinate the work. You can read files but not change them.
 
         <original_request>
@@ -198,7 +205,8 @@ public static class Prompts
 
         {Render(plan)}
 
-        Task states: {string.Join("; ", plan.Tasks.Select(t => $"{t.Id}: {t.Status}{(t.Provider is null ? "" : " (" + t.Provider + ")")}"))}
+        Task states: {string.Join("; ", plan.Tasks.Select(t => $"[{t.Id}] \"{Number(plan, t)}\": {t.Status}{(t.Provider is null ? "" : " (" + t.Provider + ")")}"))}
+        {(doing == "" ? "" : "What the running agents did last, newest at the end:\n" + doing)}
 
         {(questions == "" ? "" : "Agents wait for the user's answer to:\n" + questions + "\n")}
         <user_message>
@@ -258,6 +266,7 @@ public static class Prompts
         Decision: {plan.Decision}
 
         Your task ({t.Id}): {t.Title}
+        The user sees this task as "{Number(plan, t)}". Call it that when you write to them, not by its id.
         {t.Instructions}
         {(t.Notes.Count == 0 ? "" : "\nAdded since. What the user says outranks the instructions above:\n" + string.Join('\n', t.Notes.Select(n => "- " + n)) + "\n")}
         Files you may create or change: {(t.Files.Count == 0 ? "whatever the task needs" : string.Join(", ", t.Files))}
@@ -287,6 +296,7 @@ public static class Prompts
         Plan: {plan.Title}
         {plan.Summary}
 
+        {Numbers}
         Task results as reported by the agents:
         {results}
 
@@ -304,9 +314,9 @@ public static class Prompts
 
     public static string Render(Plan p)
     {
-        var sb = new StringBuilder($"{p.Title}\n{p.Summary}\nDecision: {p.Decision}\n");
+        var sb = new StringBuilder($"{p.Title}\n{p.Summary}\nDecision: {p.Decision}\n\n{Numbers}\n");
         foreach (var t in p.Tasks)
-            sb.Append($"\n[{t.Id}] {t.Title} (size {t.Size}, {t.Tier} model, {t.Effort} effort, agent {t.PreferredProvider}, after: {(t.DependsOn.Count == 0 ? "-" : string.Join(", ", t.DependsOn))}, files: {(t.Files.Count == 0 ? "unknown" : string.Join(", ", t.Files))})\n{t.Instructions}\n");
+            sb.Append($"\n[{t.Id}] \"{Number(p, t)}\": {t.Title} (size {t.Size}, {t.Tier} model, {t.Effort} effort, agent {t.PreferredProvider}, after: {(t.DependsOn.Count == 0 ? "-" : string.Join(", ", t.DependsOn))}, files: {(t.Files.Count == 0 ? "unknown" : string.Join(", ", t.Files))})\n{t.Instructions}\n");
         return sb.Append("\nVerification: " + string.Join("; ", p.Verification)).ToString();
     }
 }

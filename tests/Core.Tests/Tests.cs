@@ -621,6 +621,16 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public void Agents_know_the_task_numbers_that_the_user_sees()
+    {
+        var plan = new Plan { Tasks = [new() { Id = "t1", Title = "A" }, new() { Id = "yrd-t1", Title = "B" }, new() { Id = "t2", Title = "C", Status = "running" }] };
+        Assert.Contains("[t2] \"Görev 3\": C", Prompts.Render(plan));
+        Assert.Contains("[t2] \"Görev 3\": running", Prompts.Interject("", plan, "", "Görev 3 nasıl?", ""));
+        Assert.Contains("\"Görev 3\"", Prompts.Work(plan, plan.Tasks[2], ""));
+        Assert.Contains("17:52 on the user's PC (UTC+05:00)", Prompts.Clock(new(2026, 12, 30, 17, 52, 0, TimeSpan.FromHours(5))));
+    }
+
+    [Fact]
     public async Task Each_finished_task_tells_the_user_how_it_went()
     {
         await AddBoth();
