@@ -75,12 +75,18 @@ const showWork = (b, text) => {
   return () => { b.innerHTML = old; b.disabled = false; b.classList.remove('works'); b.style.minWidth = ''; };
 };
 const run = fn => async e => { try { await fn(e); } catch (x) { toast(x.message); } };
+// A web address opens in the browser; a file of the project is opened by the app itself.
+const link = (all, text, angled, plain) => {
+  const to = angled ?? plain;
+  return /^https?:\/\//.test(to) ? `<a href="${to}" target="_blank" rel="noopener noreferrer">${text}</a>`
+    : /^([A-Za-z]:[\\/]|[^:#&]+$)/.test(to) ? `<a href="#" data-file="${to}" title="${to}">${text}</a>` : all;
+};
 // Markdown subset. Everything is escaped first, so agent output can never become markup.
 function md(src) {
   const blocks = [];
   let s = esc(src).replace(/```[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, c) => '\n\u0001' + (blocks.push(`<pre><code>${c.replace(/\n$/, '')}</code></pre>`) - 1) + '\u0001\n');
   const inline = t => t.split(/(`[^`]+`)/).map(p => p.startsWith('`') && p.length > 2 ? `<code>${p.slice(1, -1)}</code>`
-    : p.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')).join('');
+    : p.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\((?:&lt;(.+?)&gt;|([^\s)]+|[A-Za-z]:[\\/][^)]*))\)/g, link)).join('');
   const out = [];
   let list = null, para = [];
   const flush = () => { if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; if (list) out.push(`<${list.t}>${list.i.map(x => `<li>${inline(x)}</li>`).join('')}</${list.t}>`); list = null; };
@@ -849,6 +855,12 @@ $('log').onchange = run(async e => {
 });
 $('log').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.dataset.draft) { e.preventDefault(); e.target.closest('.ask').querySelector('[data-act=answer]').click(); } };
 // Only the person's own clicks count: the browser also reports a block that was drawn open.
+document.addEventListener('click', run(async e => {
+  const a = e.target.closest('a[data-file]');
+  if (!a) return;
+  e.preventDefault();
+  await api('POST', `/api/projects/${project().id}/reveal`, { path: a.dataset.file.replace(/(:\d+)+$/, ''), open: true });
+}));
 $('msgs').addEventListener('click', e => { const d = e.target.closest('summary')?.parentElement; if (d?.dataset.key) S.toggled.set(d.dataset.key, !d.open); });
 $('composer').onsubmit = run(async e => {
   e.preventDefault();

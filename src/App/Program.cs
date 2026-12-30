@@ -39,6 +39,7 @@ static class Program
     record Take(bool Force);
     record Git(string? Url, string? Message, List<string>? Files, string? Name, string? Email, bool Secrets, string? Branch, bool Create, string? Keep = null);
     record Fetch(string Path);
+    record Show(string Path, bool Open);
 
     [STAThread]
     static void Main(string[] args)
@@ -468,10 +469,13 @@ static class Program
             return Results.Text(Json.Write(UsageReport.Of(store, Proj(id), chats, chat != null)), "application/json");
         });
         app.MapGet("/api/projects/{id}/files", (string id, string? path, string? q) => { var p = Proj(id); return Results.Text(Json.Write(string.IsNullOrWhiteSpace(q) ? ProjectFiles.List(p.Path, path ?? "") : ProjectFiles.Search(p.Path, q.Trim())), "application/json"); });
-        app.MapPost("/api/projects/{id}/reveal", (string id, AddProject b) =>
+        app.MapPost("/api/projects/{id}/reveal", (string id, Show b) =>
         {
             if (ProjectFiles.Resolve(Proj(id).Path, b.Path) is not { } full || !Path.Exists(full)) throw new UserError(I18n.T("Dosya bulunamadı."));
-            Reveal(full);
+            // Only films and pictures are opened; anything that could run is shown in its folder.
+            if (b.Open && File.Exists(full) && Path.GetExtension(full).ToLowerInvariant() is ".webm" or ".mp4" or ".gif" or ".png" or ".jpg" or ".jpeg" or ".webp" or ".pdf")
+                Process.Start(new ProcessStartInfo(full) { UseShellExecute = true })?.Dispose();
+            else Reveal(full);
         });
         app.MapGet("/api/projects/{id}/text", (string id, string path) =>
         {

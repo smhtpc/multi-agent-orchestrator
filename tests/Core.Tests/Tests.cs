@@ -530,6 +530,23 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public async Task A_user_who_answers_is_asked_as_often_as_the_work_needs()
+    {
+        await AddBoth();
+        var n = 0;
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && (r.Prompt.Contains("(t1)") || r.ResumeId != null) && n < 5 ? Reply(Needs($"Deneme {++n}?")) : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        for (var i = 1; i <= 5; i++)
+        {
+            await Until(() => _conv.Messages.Count(m => m.Question != null) == i);
+            _engine.Answer(_conv.Id, _conv.Messages.Last(m => m.Question != null).Id, "Başlat");
+        }
+        await Done();
+        Assert.Equal(5, _conv.Messages.Count(m => m.Question != null));
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+    }
+
+    [Fact]
     public async Task A_question_about_a_step_holds_only_its_own_task_and_is_skipped_when_nobody_answers()
     {
         await AddBoth();

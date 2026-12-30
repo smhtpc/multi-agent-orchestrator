@@ -103,7 +103,7 @@ document.addEventListener('contextmenu', e => {
     if (at('.changes .file')) return show(at('.file'), changedFileItems(at('.file')));
     if (at('.gfile')) return show(at('.gfile'), repoFileItems(at('.gfile')));
     if (at('.gcommit')) return show(at('.gcommit'), commitItems(at('.gcommit')));
-    const a = at('a[href]'), pre = at('pre'), m = S.conv?.messages.find(m => m.id === at('[data-m]')?.dataset.m), att = at('.files .att');
+    const a = at('a[href]:not([data-file])'), pre = at('pre'), m = S.conv?.messages.find(m => m.id === at('[data-m]')?.dataset.m), att = at('.files .att');
     const items = [...(a ? linkItems(a) : []), ...(pre ? [{ icon: 'copy', label: pre.closest('.md') ? L("Kodu kopyala") : L("Kopyala"), act: () => copyText(pre.textContent) }] : []),
       ...(att ? [{ icon: 'open', label: L("Aç"), act: () => openAttachment(att) }, { icon: 'folder', label: L("Klasörde göster"), act: () => api('POST', attachmentUrl({ id: att.dataset.id }) + '/reveal') }] : [])];
     if (at('#log')) return show(e.target, [...items, '<hr>', ...(m ? messageItems(m) : []), '<hr>', findItem()]);

@@ -295,7 +295,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             foreach (var t in msg.Plan.Tasks.Where(t => !t.Finished))
             {
                 foreach (var m in conv.Messages.Where(m => m.Question is { State: "closed", Choices: null } && m.AgentId != null && m.AgentId == t.AgentId)) t.Notes.Add(Prompts.Late(m.Text, m.Question!.Options, null));
-                (t.Status, t.Result) = ("pending", null);
+                (t.Status, t.Result, t.Questions) = ("pending", null, 0);
             }
         }
         lock (run)
@@ -1539,6 +1539,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                     ct.ThrowIfCancellationRequested();
                     t.Notes.AddRange(questions.Zip(answers, (q, a) => Prompts.Note(q.Text, a)));
                     t.Status = "running";
+                    // The limit is for an agent that keeps asking while nobody decides; a user who answers may be asked again.
+                    if (answers.Any(a => a != "")) t.Questions = 0;
                     r.Steer[t.Id] = new();
                 }
                 if (questions.Zip(answers).Where(x => x.Second != "").Select(x => $"The user decided something that an agent asked. Question: {ActivityFeed.Trim(x.First.Text, 500)} Answer: {ActivityFeed.Trim(x.Second, 700)}").ToList() is { Count: > 0 } decided) Tell(r, plan, t, string.Join('\n', decided));
@@ -1581,7 +1583,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 if (t.Effort == "low") t.Effort = "medium";
                 t.Warning = I18n.T("İlk deneme tamamlanamadı, bir üst model seviyesiyle yeniden denendi.");
             }
-            else if (res.Ok) { t.Status = "failed"; t.Result = new[] { res.Data?.Str("notes"), res.Data?.Str("question"), res.Data?.Str("summary") }.FirstOrDefault(x => !string.IsNullOrEmpty(x)); }
+            else if (res.Ok) { t.Status = "failed"; t.Result = new[] { res.Data?.Str("status") == "needs_input" ? string.Join('\n', Asked.From(res.Data, res.Data?.Str("question")).Select(q => q.Text)) : null, res.Data?.Str("notes"), res.Data?.Str("question"), res.Data?.Str("summary") }.FirstOrDefault(x => !string.IsNullOrEmpty(x)); }
             // Quota and sign-in problems belong to the account, so the task goes back to the queue for another provider.
             else if (res.Failure is Failure.Quota or Failure.Auth) { t.Status = "pending"; t.Result = null; }
             else
