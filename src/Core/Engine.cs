@@ -481,11 +481,12 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     }
 
     /// <summary>Shows a question in the chat and waits for the answer. Empty means that the agent should decide.</summary>
-    async Task<string> AskUserAsync(Run r, string provider, string name, string agentId, string text, string? taskTitle, CancellationToken ct, IReadOnlyList<Choice>? choices = null, Asked? asked = null, TimeSpan? wait = null)
+    async Task<string> AskUserAsync(Run r, string provider, string name, string agentId, string text, string? taskTitle, CancellationToken ct, IReadOnlyList<Choice>? choices = null, Asked? asked = null, TimeSpan? wait = null, Task<string>? other = null)
     {
         var m = new ChatMessage { Author = "agent", Kind = "question", Provider = provider, Name = name, AgentId = agentId, Text = text, Question = new Question { TaskTitle = taskTitle, Choices = choices?.ToList(), Options = asked?.Options, Multiple = asked?.Multiple ?? false } };
         var answer = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (r) r.Asked[m.Id] = answer;
+        _ = other?.ContinueWith(t => answer.TrySetResult(t.Result), CancellationToken.None, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
         Post(r.Conv, m);
         SetStatus(r.Conv, "question");
         try
@@ -548,14 +549,14 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         // A question of an agent that has ended must not stay open.
         using var asking = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var life = asking.Token;
-        async Task<string> AskAsync(string text, IReadOnlyList<Choice> choices, TimeSpan? wait)
+        async Task<string> AskAsync(string text, IReadOnlyList<Choice> choices, TimeSpan? wait, Task<string>? other = null)
         {
             // A question to one member runs beside the work and must not change the state of the chat.
             if (!_runs.TryGetValue(r.Conv.Id, out var live) || live != r) return "no";
             void Skip() { r.Skipped.Enqueue(ActivityFeed.Trim(text.Split("\n\n")[0].Replace('\n', ' '), 200)); Log(agentId, "user", I18n.T("Yanıt gelmedi, adım atlandı.")); }
             if (wait != null && r.Away) { Skip(); return ""; }
             onActivity(new("text", I18n.T("Yanıtınızı bekliyor")));
-            Task<string> Put() => AskUserAsync(r, a.Provider, Name(a.Provider), agentId, text, taskTitle, life, choices, wait: wait);
+            Task<string> Put() => AskUserAsync(r, a.Provider, Name(a.Provider), agentId, text, taskTitle, life, choices, wait: wait, other: other);
             var answer = await (pause is null ? Put() : pause(Put));
             if (answer == "") Skip(); else Log(agentId, "user", choices.FirstOrDefault(c => c.Id == answer)?.Label ?? answer);
             return answer;
@@ -565,7 +566,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             Project = r.Project, Allowed = r.Allowed, Folders = r.Folders, Ct = life, CanAdd = taskTitle != null, Desktop = S.Desktop,
             ReadOnly = access != Access.Write, Unattended = r.Auto, Files = store.Attachments.Folder(r.Conv.Id),
-            Ask = (text, choices) => AskAsync(text, choices, StepWait), AskLong = (text, choices) => AskAsync(text, choices, null), Skipped = r.Skipped.Enqueue,
+            Ask = (text, choices) => AskAsync(text, choices, StepWait), AskLong = (text, choices) => AskAsync(text, choices, null), AskUntil = (text, choices, other) => AskAsync(text, choices, StepWait, other), Skipped = r.Skipped.Enqueue,
             Log = (kind, text) => { Log(agentId, kind, text); if (kind != "output") onActivity(new(kind, text)); },
             Pin = v =>
             {
@@ -590,7 +591,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 {
                     case "helper":
                         h = h with { Name = x.Text };
-                        Log(agentId, "tool", I18n.T("Yardımcı çağırdı: {0}, {1}", h.Person, x.Text));
+                        Log(agentId, "tool", I18n.T("Yardımcı çağırdı:") + " " + x.Text);
                         if (x.On != "") Log(h.AgentId, "prompt", x.On);
                         break;
                     case "model": h = h with { Model = x.Text }; Log(h.AgentId, x.Kind, x.Text); break;

@@ -31,6 +31,8 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
     static volatile bool _ask;
     /// <summary>The current request mentions a permission.</summary>
     public static bool Permission { get; private set; }
+    /// <summary>The current request mentions a password.</summary>
+    public static bool Secret { get; private set; }
     static readonly List<string> Efforts = ["low", "medium", "high"];
     public Task<ModelCatalog> ModelsAsync(Account a, Settings s, CancellationToken ct) => Task.FromResult(new ModelCatalog(
         [new(id + "-small", I18n.T("Küçük"), "", Efforts), new(id + "-medium", I18n.T("Orta"), "", Efforts), new(id + "-large", I18n.T("Büyük"), "", Efforts)],
@@ -43,7 +45,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
         r.OnActivity?.Invoke(new("model", r.Model ?? id + "-medium"));
         r.Steering?.Open(m => { lock (Steered) Steered.Add(m); return Task.FromResult(true); });
         if (r.Schema == Prompts.ProposalSchema && r.ResumeId is null)
-            (_ask, Permission) = (r.Prompt.Contains("soru sor", StringComparison.OrdinalIgnoreCase), r.Prompt.Contains("izin iste", StringComparison.OrdinalIgnoreCase));
+            (_ask, Secret, Permission) = (r.Prompt.Contains("soru sor", StringComparison.OrdinalIgnoreCase), r.Prompt.Contains("parola iste", StringComparison.OrdinalIgnoreCase), r.Prompt.Contains("izin iste", StringComparison.OrdinalIgnoreCase));
         var work = r.Schema == Prompts.WorkSchema;
         foreach (var (kind, act, on) in work
             ? new[] { ("tool", "read", "README.md"), ("text", "say", I18n.T("Proje dosyalarını okuyor")), ("tool", "run", "npm test") }

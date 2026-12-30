@@ -1,16 +1,16 @@
 'use strict';
 // The changes tab: the project's GitHub repository, as in an editor, and what the agents changed in this chat.
-S.gitStamp = 0; S.unpicked = new Set(); S.commitText = ''; S.log = null; S.logCount = 30; S.openCommits = new Map();
+S.gitStamp = 0; S.unpicked = new Set(); S.commitText = ''; S.commits = null; S.logCount = 30; S.openCommits = new Map();
 const repoUrl = u => u?.replace(/^git@github\.com:/, 'https://github.com/').replace(/\.git$/, '');
 const gitOf = p => S.git?.project === p?.id ? S.git.state : null;
-const FILE = { A: ['add', L("yeni")], M: ['warnt', L("değişti")], D: ['del', L("silindi")], C: ['del', L("çakışma")] };
+const FILE = { A: ['add', L("yeni")], M: ['mod', L("değişti")], D: ['del', L("silindi")], C: ['del', L("çakışma")] };
 let gitFor = '', gitBusy = false, writing = false;
 
 async function drawChanges(p) {
   const want = [p.id, S.fileStamp, S.gitStamp].join('|');
   if (gitFor !== want) {
     gitFor = want;
-    if (S.git?.project !== p.id) { S.git = { project: p.id, state: null }; S.unpicked.clear(); S.commitText = ''; S.log = null; S.logCount = 30; S.openCommits.clear(); }
+    if (S.git?.project !== p.id) { S.git = { project: p.id, state: null }; S.unpicked.clear(); S.commitText = ''; S.commits = null; S.logCount = 30; S.openCommits.clear(); }
     showChanges(p);
     await readGit(p, false);
     // The network answers later; the list of files must not wait for it.
@@ -22,18 +22,18 @@ async function drawChanges(p) {
 async function readGit(p, look) {
   try { const state = await api('GET', `/api/projects/${p.id}/git${look ? '?look=true' : ''}`); if (S.git.project === p.id && !gitBusy) S.git = { project: p.id, state }; }
   catch (x) { if (S.git.project === p.id && !gitBusy) S.git = { project: p.id, state: { failed: x.message } }; }
-  if (gitOf(p)?.commits) await readLog(p); else if (S.git.project === p.id) S.log = null;
+  if (gitOf(p)?.commits) await readLog(p); else if (S.git.project === p.id) S.commits = null;
   if (project()?.id === p.id) drawPanel();
 }
 async function readLog(p) {
-  try { const log = await api('GET', `/api/projects/${p.id}/git/log?count=${S.logCount}`); if (S.git.project === p.id) S.log = log; } catch { /* The list of files is worth showing without it. */ }
+  try { const log = await api('GET', `/api/projects/${p.id}/git/log?count=${S.logCount}`); if (S.git.project === p.id) S.commits = log; } catch { /* The list of files is worth showing without it. */ }
 }
 /** The history as VS Code draws it: a lane for each line of work, a dot for each commit. */
 function graphHtml(g) {
-  if (!S.log?.length) return '';
+  if (!S.commits?.length) return '';
   const W = 11, H = 24, x = i => 8 + i * W, tone = n => `var(--${['gemini', 'claude', 'codex', 'other'][n % 4]})`;
   let lanes = [], used = 0;
-  const rows = S.log.map(c => {
+  const rows = S.commits.map(c => {
     let at = lanes.findIndex(l => l.hash === c.hash); const start = at < 0;
     const before = lanes; if (start) { at = lanes.length; }
     const mine = start ? used++ : before[at].tone, after = [], parts = [], [first, ...others] = c.parents;
@@ -50,9 +50,9 @@ function graphHtml(g) {
     const files = S.openCommits.get(c.hash), tip = `${c.subject}\n${c.author}, ${new Date(c.at).toLocaleString(uiLocale, { dateStyle: 'medium', timeStyle: 'short' })}\n${c.hash.slice(0, 7)}`;
     return `<button class="gcommit" data-act="gCommitOpen" data-id="${c.hash}" aria-expanded="${!!files}" data-tip="${esc(tip)}"><svg style="width:${width}px;height:${H}px" aria-hidden="true">${parts.join('')}<circle cx="${x(at)}" cy="${H / 2}" r="${head ? 4 : 3.2}" fill="${head ? 'var(--bg)' : tone(mine)}" stroke="${tone(mine)}"/></svg><span class="clip ${head ? 'here' : ''}" dir="auto">${esc(c.subject)}</span>${refs ? `<span class="refs">${refs}</span>` : ''}<time>${ago(c.at)}</time></button>${files ? `<div class="gcfiles" style="padding-left:${x(after.length) + 6}px">${after.map((l, i) => `<i style="left:${x(i) - .8}px;background:${tone(l.tone)}"></i>`).join('')}${files.map((f, i) => fileRow(f, `data-act="gCommitDiff" data-id="${c.hash}" data-i="${i}"`)).join('') || `<p class="dim small">${L("Dosya değişikliği yok.")}</p>`}</div>` : ''}`;
   }).join('');
-  return `<h2 class="agentsHead">${L("Geçmiş")}</h2><div class="graph" id="gGraph">${rows}${S.log.length >= S.logCount ? `<button class="textlink small" data-act="gMore">${L("Daha fazla göster")}</button>` : ''}</div>`;
+  return `<h2 class="agentsHead">${L("Geçmiş")}</h2><div class="graph" id="gGraph">${rows}${S.commits.length >= S.logCount ? `<button class="textlink small" data-act="gMore">${L("Daha fazla göster")}</button>` : ''}</div>`;
 }
-const fileRow = (f, act, pick = '') => `<div class="gfile">${pick}<button class="clip" ${act} dir="ltr" data-tip="${esc(f.path)}">${esc(f.path.split('/').pop())} <span class="dim">${esc(f.path.split('/').slice(0, -1).join('/'))}</span></button><span class="kind ${FILE[f.kind]?.[0] || 'dim'}" data-tip="${FILE[f.kind]?.[1] ?? ''}">${f.kind === 'C' ? '!' : f.kind}</span></div>`;
+const fileRow = (f, act, pick = '') => `<div class="gfile ${FILE[f.kind]?.[0] ?? ''} ${f.kind === 'D' ? 'gone' : ''}">${pick}<button class="clip" ${act} dir="ltr" data-tip="${esc(f.path)}">${esc(f.path.split('/').pop())} <span class="dim">${esc(f.path.split('/').slice(0, -1).join('/'))}</span></button><span class="kind" data-tip="${FILE[f.kind]?.[1] ?? ''}">${f.kind === 'C' ? '!' : f.kind}</span></div>`;
 const chosenFiles = g => (g?.files ?? []).filter(f => !S.unpicked.has(f.path)).map(f => f.path);
 function repoHtml(p) {
   const g = gitOf(p), off = gitBusy ? 'disabled' : '';

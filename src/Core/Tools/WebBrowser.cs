@@ -275,17 +275,13 @@ public sealed partial class BrowserTab(WebBrowser browser, Func<string, Task<boo
 
     static PageElement Element(JsonElement e) => new(e.Str("kind") ?? "", e.Str("label") ?? "", e.Str("type") ?? "", e.Bool("submit"), e.Bool("secret"), e.Str("href") ?? "");
 
-    /// <summary>Why a press needs the user's permission, or null when it does not.</summary>
-    public static string? Consequence(PageElement e, bool enter = false)
+    /// <summary>Why a press needs the user's permission, or null when it does not. Only what cannot be taken back counts: paying, deleting, and sending something to others.</summary>
+    public static string? Consequence(PageElement e)
     {
         var label = Plain(e.Label);
         if (Pays().IsMatch(label)) return I18n.T("ödeme ya da satın alma");
         if (Deletes().IsMatch(label)) return I18n.T("silme ya da iptal");
         if (Sends().IsMatch(label)) return I18n.T("gönderme ya da yayınlama");
-        if (Agrees().IsMatch(label)) return I18n.T("onaylama ya da kaydetme");
-        if (e.Submit) return I18n.T("form gönderme");
-        if (enter && e.Kind == "field") return I18n.T("Enter ile gönderme");
-        if (e.Kind == "button" && e.Label == "") return I18n.T("ne yaptığı yazmayan bir düğme");
         return null;
     }
 
@@ -294,7 +290,7 @@ public sealed partial class BrowserTab(WebBrowser browser, Func<string, Task<boo
     async Task PermitAsync(PageElement e, string? why, string declared, CancellationToken ct)
     {
         _allowed = default; // An earlier permission does not cover this step.
-        why ??= declared switch { "sends" => I18n.T("gönderme"), "deletes" => I18n.T("silme"), "pays" => I18n.T("ödeme"), "changes" => I18n.T("değişiklik"), _ => null };
+        why ??= declared switch { "sends" => I18n.T("gönderme"), "deletes" => I18n.T("silme"), "pays" => I18n.T("ödeme"), _ => null };
         if (why is null) return;
         // A page that this PC serves is the work itself.
         if (Uri.TryCreate((await EvalAsync("location.href", ct)).GetString(), UriKind.Absolute, out var at) && at.IsLoopback && declared is "none" or "changes") return;
@@ -351,7 +347,7 @@ public sealed partial class BrowserTab(WebBrowser browser, Func<string, Task<boo
         {
             var f = await EvalAsync("__team.focused()", ct);
             var e = f.ValueKind == JsonValueKind.Object ? Element(f) : new("other", "", "", false, false, "");
-            await PermitAsync(e, Consequence(e, f.Bool("enter")), effect, ct);
+            await PermitAsync(e, Consequence(e), effect, ct);
             if (f.ValueKind == JsonValueKind.Object && await EvalAsync("__team.focused()", ct) is var now && (now.ValueKind != JsonValueKind.Object || Element(now) != e)) throw new McpException("The focus moved in the meantime. Read the page again.");
         }
         await KeyAsync(key, code, ct);
@@ -369,13 +365,13 @@ public sealed partial class BrowserTab(WebBrowser browser, Func<string, Task<boo
 
     public async Task ShowAsync(CancellationToken ct) { await Send("Page.bringToFront", new { }, ct); browser.Show(); }
 
-    /// <summary>Answers a dialog of the page itself. "confirm" is a question to the user unless they have just allowed the press that led to it.</summary>
+    /// <summary>Answers a dialog of the page itself. A dangerous one is a question to the user unless they have just allowed the press that led to it.</summary>
     internal async Task OnDialogAsync(JsonElement p)
     {
         var yes = true;
         try
         {
-            if (p.Str("type") is "confirm" or "prompt" && DateTime.UtcNow - _allowed > TimeSpan.FromSeconds(15)) yes = await ask(I18n.T("Sayfa soruyor: **{0}**", ActivityFeed.Trim((p.Str("message") ?? "").Replace("*", ""), 300)));
+            if (p.Str("type") is "confirm" or "prompt" && Plain(p.Str("message") ?? "") is var said && (Pays().IsMatch(said) || Deletes().IsMatch(said) || Sends().IsMatch(said) || Doubts().IsMatch(said)) && DateTime.UtcNow - _allowed > TimeSpan.FromSeconds(15)) yes = await ask(I18n.T("Sayfa soruyor: **{0}**", ActivityFeed.Trim((p.Str("message") ?? "").Replace("*", ""), 300)));
         }
         catch (Exception e) when (e is McpException or OperationCanceledException) { yes = false; }
         try { await Send("Page.handleJavaScriptDialog", new { accept = yes }, default); } catch (McpException) { }
@@ -385,8 +381,8 @@ public sealed partial class BrowserTab(WebBrowser browser, Func<string, Task<boo
     static string Plain(string label) => label.Replace('İ', 'i').Replace('ı', 'i').ToLowerInvariant();
 
     const RegexOptions I = RegexOptions.CultureInvariant;
-    [GeneratedRegex(@"\b(öde|satin al|sipariş|bağiş|abone ol|pay|buy|purchase|checkout|check out|order|donate|subscribe|upgrade|transfer|withdraw|bid)|купить|оплат|заказ|перевести|sotib|to.?lov|kaufen|bezahlen", I)] private static partial Regex Pays();
-    [GeneratedRegex(@"\b(sil|kaldir|iptal et|iptali|çöp|temizle|boşalt|ayril|delete|remove|discard|trash|cancel \w|erase|clear|empty|unsubscribe|leave|revoke|deactivate|close account)|удал|отмен|o.?chir|löschen", I)] private static partial Regex Deletes();
-    [GeneratedRegex(@"\b(gönder|paylaş|yayinla|yayimla|yanitla|ilet|davet|başvur|send|submit|post|publish|share|reply|tweet|invite|apply|comment|upload|yükle)|отправ|опублик|yubor|senden", I)] private static partial Regex Sends();
-    [GeneratedRegex(@"\b(onayla|kabul|kaydet|izin ver|oluştur|etkinleştir|imzala|indir|confirm|accept|agree|approve|allow|authorize|save|create|sign (?!in)|enable|install|download|merge|deploy|book|reserve|rezervasyon|kaydol|register|continue with|ile devam)|подтверд|принять|сохран|saqla|tasdiq", I)] private static partial Regex Agrees();
+    [GeneratedRegex(@"\b(öde\b|öde(me)?yi (yap|tamamla|onayla)|satin al|siparişi? (ver|tamamla|onayla)|bağiş yap|abone ol|pay\b(?! ?ment)|buy\b|purchase\b|(place|complete|confirm|submit)( your| the)? (order|payment|purchase)|order now|donate\b|subscribe\b|transfer\b|withdraw\b|place bid)|купить|оплатить|заказать|перевести|sotib|to.?lov|kaufen|bezahlen|bestellen", I)] private static partial Regex Pays();
+    [GeneratedRegex(@"\b(sil\b|sil(in)?(mesini|meyi)|kalici olarak|kaldir\b|iptal et|çöpe at|çöp kutusunu boşalt|delete|remove\b|erase\b|trash\b|cancel (subscription|order|booking|plan|membership|account)|empty (trash|bin)|unsubscribe|revoke\b|deactivate|close account)|удалить|o.?chirish|löschen", I)] private static partial Regex Deletes();
+    [GeneratedRegex(@"\b(gönder\b|gönderi paylaş|paylaş\b|yayinla\b|yayimla\b|yanitla\b|davet et|send\b(?! me\b)|post\b|publish\b|share\b|reply\b|tweet\b|invite\b|submit (application|review|comment))|отправить|опубликовать|yuborish|senden|veröffentlichen", I)] private static partial Regex Sends();
+    [GeneratedRegex(@"\b(emin misin|geri alinamaz|are you sure|cannot be undone|can.t be undone|sind sie sicher|permanently)|вы уверены", I)] private static partial Regex Doubts();
 }

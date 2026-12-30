@@ -43,6 +43,9 @@ public static class Processes
         return p;
     }
 
+    /// <summary>Takes in a process that was started another way.</summary>
+    internal static void Adopt(Process p) => Job.Add(p);
+
     public static void Kill(Process p)
     {
         try { if (!p.HasExited) p.Kill(entireProcessTree: true); }

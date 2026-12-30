@@ -25,6 +25,8 @@ static class Program
     record Apply(string MessageId, List<string>? Paths, bool Undo);
     record Decision(bool Ok, string? Feedback);
     record AddConnection(string? Name, string Target, string? Key);
+    record Keys(string? Text);
+    record Size(int Columns, int Rows);
     record PatchConnection(bool? Enabled, bool? Trusted);
     record PatchProject(string? Instructions, List<string>? Pinned);
     record AddView(string Path, string? Title);
@@ -80,7 +82,8 @@ static class Program
         var projects = store.Load<List<Project>>("projects");
         var connections = new Connections(store, ui, demo ? _ => Task.FromResult(new List<Connection>()) : ct => FindServersAsync(accounts, ct));
         var browser = new Core.Tools.WebBrowser(Path.Combine(data, "browser"), Windows.RaiseProcess);
-        var tools = new TeamTools(connections, browser, new Desktop());
+        var terminals = new Terminals(ui);
+        var tools = new TeamTools(connections, browser, new Desktop(), terminals);
         Action projectsChanged = () => { };
         AppWindow? window = null;
         string? openProject = null; // Shown by the window at its next load.
@@ -291,6 +294,7 @@ static class Program
                 projects.Remove(p);
             }
             schedules.Remove(s => s.ProjectId == id);
+            terminals.CloseAll(id);
             ProjectsChanged();
             engine.Snapshots.Delete(p);
         });
@@ -453,6 +457,14 @@ static class Program
         app.MapDelete("/api/connections/{id}", (string id) => connections.DeleteAsync(id));
         app.MapPost("/api/browser/show", () => browser.Show());
 
+        app.MapGet("/api/terminals", () => Results.Text(Json.Write(terminals.All), "application/json"));
+        app.MapPost("/api/projects/{id}/terminals", (string id) => { var p = Proj(id); return new { terminals.Open(p.Id, p.Path).Id }; });
+        app.MapGet("/api/terminals/{id}", (string id) => { var (text, at) = Term(id).Shown; return Results.Text(Json.Write(new { text, at }), "application/json"); });
+        app.MapPost("/api/terminals/{id}/keys", (string id, Keys b) => Term(id).Type(b.Text ?? "", true));
+        app.MapPost("/api/terminals/{id}/size", (string id, Size b) => Term(id).Resize(b.Columns, b.Rows));
+        app.MapDelete("/api/terminals/{id}", (string id) => terminals.Close(id));
+        Terminal Term(string id) => terminals.Find(id) ?? throw new UserError(I18n.T("Bu terminal kapanmış."));
+
         app.MapPut("/api/settings", (Settings s) => accounts.SaveSettings(s));
 
         app.Start();
@@ -464,11 +476,18 @@ static class Program
             foreach (var p in providers.Where(p => accounts.All.All(a => a.Provider != p.Id))) accounts.Add(p.Id, null, false);
         }
         tools.Url = origin + "/mcp";
-        // The demo can show how a permission looks: it is asked for when the request mentions one.
+        // The demo can show how a permission looks: it is asked for when the request mentions one. The same goes for a password in the terminal.
         if (demo) foreach (var p in providers.OfType<DemoProvider>()) p.OnWork = async r =>
         {
-            if (r.Prompt.Contains("(t2)") && DemoProvider.Permission && r.Tools is { } t && tools.Find(t.Token) is { } s)
-                await s.Ask(I18n.T("example.com sayfasında **Randevu al** seçilecek (form gönderme)."), [new("yes", I18n.T("İzin ver")), new("no", I18n.T("Reddet"))]);
+            if (!r.Prompt.Contains("(t2)") || r.Tools is not { } t || tools.Find(t.Token) is not { } s) return;
+            async Task<string> Call(string name, object args) => (await tools.HandleAsync(s, System.Text.Json.JsonSerializer.SerializeToElement(new { id = 1, method = "tools/call", @params = new { name, arguments = args } }), default))!["result"]!["content"]![0]!["text"]!.GetValue<string>();
+            if (DemoProvider.Secret)
+            {
+                var shown = await Call("terminal_run", new { command = "$p = Read-Host 'deploy@example.com password' -AsSecureString; 'OK'", title = "ssh", wait = 20, keep = false });
+                await Call("terminal_ask_user", new { terminal = shown.Split(' ')[1].TrimEnd('.'), what = "deploy@example.com" });
+            }
+            if (DemoProvider.Permission)
+                await s.Ask(I18n.T("{0} sayfasında {1} seçilecek ({2}).", "example.com", "**Buy now**", I18n.T("ödeme ya da satın alma")), [new("yes", I18n.T("İzin ver")), new("no", I18n.T("Reddet"))]);
         };
         _ = accounts.RefreshAllAsync();
         _ = Task.Run(async () => { try { await connections.RefreshAsync(); } catch (Exception e) { ui.Publish(new { type = "toast", text = I18n.T("Bağlantılar okunamadı:") + " " + e.Message }); } });

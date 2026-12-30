@@ -20,6 +20,8 @@ public sealed class ToolSession
     public required Action<string, string> Log { get; init; }
     /// <summary>Like Ask, for a question that waits as long as the user needs. Ask gives up after a while and answers "no".</summary>
     public Func<string, IReadOnlyList<Choice>, Task<string>>? AskLong { get; init; }
+    /// <summary>Like Ask, but the second task can answer too, for example when the user has done what was asked for.</summary>
+    public Func<string, IReadOnlyList<Choice>, Task<string>, Task<string>>? AskUntil { get; init; }
     /// <summary>Notes a step that was left out, for the report at the end.</summary>
     public Action<string>? Skipped { get; init; }
     /// <summary>The places outside the project that may be used. Shared by the agents of a run.</summary>
@@ -43,12 +45,13 @@ public sealed class ToolSession
     internal BrowserTab? Tab;
     internal readonly Dictionary<long, DesktopView> Seen = [];
     internal readonly List<(int Pid, long Started)> Started = [];
+    internal readonly ConcurrentDictionary<string, bool> Terminals = [];
     internal Dictionary<string, Connections.Offered> Offered = [];
 }
 
 /// <summary>The MCP server that this app offers to its own agents: the browser, the user's connections and a few project tools.
 /// Both CLIs reach it over HTTP on this PC with a key that is valid for one agent and one run.</summary>
-public sealed class TeamTools(Connections connections, WebBrowser browser, IDesktop? desktop = null)
+public sealed class TeamTools(Connections connections, WebBrowser browser, IDesktop? desktop = null, Terminals? terminals = null)
 {
     readonly AppTools? _apps = desktop is null ? null : new(desktop);
     readonly ConcurrentDictionary<string, ToolSession> _sessions = new();
@@ -62,7 +65,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
         _sessions[token] = s;
         return new(Url, token);
     }
-    public void Close(ToolAccess? a) { if (a != null && _sessions.TryRemove(a.Token, out var s)) _apps?.Close(s); }
+    public void Close(ToolAccess? a) { if (a != null && _sessions.TryRemove(a.Token, out var s)) { _apps?.Close(s); CloseTerminals(s); } }
     public ToolSession? Find(string? token) => token != null && _sessions.TryGetValue(token, out var s) ? s : null;
 
     const string Effect = """{"type":"string","enum":["none","sends","deletes","pays","changes"],"description":"What this step does to anything outside the page. Be honest: 'none' only for looking around, filling in or navigating."}""";
@@ -73,7 +76,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
         ("browser_open", "Opens a web address in your own tab of a real browser window that the user can see, and returns the page: its text and its elements with numbers. The user's sign-ins from earlier runs are kept in this browser.",
             Schema("""  "url":{"type":"string"}  """, "url"), false),
         ("browser_read", "Returns the current page again: address, text, and the elements with numbers. Numbers are valid until the next reading.", Schema(""), false),
-        ("browser_click", "Clicks an element by its number and returns the page after it. The user is asked first when the click may send, delete, buy, publish or confirm something.",
+        ("browser_click", "Clicks an element by its number and returns the page after it. The user is asked first only when the click pays, deletes, or sends or publishes something.",
             Schema($""" "element":{Element},"effect":{Effect} """, "element", "effect"), false),
         ("browser_fill", "Replaces the text of a field, or chooses the option with this text in a list. Never sends anything by itself. Passwords, codes and card details can only be filled in by the user.",
             Schema($""" "element":{Element},"text":{Text} """, "element", "text"), false),
@@ -85,12 +88,20 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
         ("connection_add", "Connects an MCP server that you wrote and tested, so that every later task can use its tools. Put the server and all it needs into a folder of its own in the project; it is copied from there. It must speak MCP over stdio. Set the readOnlyHint annotation on tools that change nothing. The user is asked for permission. After it is connected, call its tools with connection_call.",
             Schema($""" "name":{Text},"description":{Text},"folder":{Text},"command":{Text},"args":{Texts} """, "name", "description", "folder", "command", "args"), true),
         ("connection_call", "Calls a tool of a connection that was added after you started.", Schema($$""" "tool":{{Text}},"arguments":{"type":"object"} """, "tool", "arguments"), true),
+        ("terminal_run", "Opens a terminal in the user's side panel and runs a PowerShell command in it, outside your sandbox. Returns what it shows when the command has ended, asks something, or after \"wait\" seconds (at most 120). Use it when the user has to see or type something, such as a password, a sign-in or a confirmation, or should have the program running in front of them. For everything else use your own shell. With \"keep\" a command that still runs goes on after your task, such as a server the user wants to use.",
+            Schema($""" "command":{Text},"title":{Text},"wait":{Whole},"keep":{Flag} """, "command", "title", "wait", "keep"), true),
+        ("terminal_read", "Returns the last output of a terminal you opened. Waits up to \"wait\" seconds for the command to end or to ask something.", Schema($""" "terminal":{Text},"wait":{Whole} """, "terminal", "wait"), true),
+        ("terminal_type", "Types a line into a terminal you opened and presses Enter; an empty line is just Enter. Never passwords or codes: only the user types those.", Schema($""" "terminal":{Text},"text":{Text} """, "terminal", "text"), true),
+        ("terminal_ask_user", "Shows a terminal you opened to the user and waits until they have typed what only they can, such as a password. You do not see what they type unless the program shows it. Say exactly what is needed, in the user's language.",
+            Schema($""" "terminal":{Text},"what":{Text} """, "terminal", "what"), true),
+        ("terminal_close", "Closes a terminal you opened and stops what runs in it.", Schema($""" "terminal":{Text} """, "terminal"), true),
         ("view_pin", "Shows a file of the project, such as a dashboard, a checklist or a report you made, in the user's side panel. HTML must be a single self-contained file, because it is shown without network access. Also: md, txt, csv, png, jpg, svg, webp.",
             Schema($""" "path":{Text},"title":{Text} """, "path", "title"), true),
     ];
     static readonly (string Name, string Description, string Schema) FolderAsk =
-        ("folder_ask", "Asks the user whether you may use a folder outside the project that the user did not name. Call it before you look into such a folder in any way, and go on only when the answer is yes.",
+        ("folder_ask", "Asks the user whether you may write to a folder outside the project that the user did not name. Call it before you create, change or delete anything there, and go on only when the answer is yes. Reading there needs no question, except on a network share.",
             Schema($""" "path":{Text},"why":{Text} """, "path", "why"));
+    const string Whole = """{"type":"integer"}""", Flag = """{"type":"boolean"}""";
     const string Text = """{"type":"string"}""", Texts = """{"type":"array","items":{"type":"string"}}""", Element = """{"type":"integer","description":"Number from the last reading"}""";
 
     static JsonObject Content(string text, bool error = false) =>
@@ -136,31 +147,44 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
         };
         JsonObject[] ask = [Tool(FolderAsk.Name, FolderAsk.Description, JsonNode.Parse(FolderAsk.Schema)!)];
         if (s.ReadOnly)
-            return [.. ask, .. Archives.All.Where(t => !t.Writes).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
+            return [.. Archives.All.Where(t => !t.Writes).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
                 .. offered.Where(o => o.Tool.ReadOnly).Select(o => Tool(o.Name, $"[{o.Connection.Name}] {o.Tool.Description}", JsonNode.Parse(o.Tool.Schema.GetRawText())!))];
-        return [.. ask, .. Archives.All.Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)), .. Own.Where(t => s.CanAdd || !t.Add).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
+        return [.. ask, .. Archives.All.Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)), .. Own.Where(t => (s.CanAdd || !t.Add) && (terminals != null || !t.Name.StartsWith("terminal_"))).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
             .. (_apps != null && s.Desktop ? AppTools.All : []).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
-            .. offered.Select(o => Tool(o.Name, $"[{o.Connection.Name}] {o.Tool.Description}{(o.Tool.ReadOnly || o.Trusted ? "" : " (The user is asked before this runs.)")}", JsonNode.Parse(o.Tool.Schema.GetRawText())!))];
+            .. offered.Select(o => Tool(o.Name, $"[{o.Connection.Name}] {o.Tool.Description}{(o.Trusted || Danger.Of(o.Tool, "") is null ? "" : " (The user is asked before this runs.)")}", JsonNode.Parse(o.Tool.Schema.GetRawText())!))];
     }
 
     static string Arg(JsonElement a, string name) => a.Str(name) is { Length: > 0 } v ? v : throw new McpException($"\"{name}\" is missing.");
     static int ElementId(JsonElement a) => a.Num("element") is { } n ? (int)n : throw new McpException("\"element\" is missing.");
     static Choice[] YesNo => [new("yes", I18n.T("İzin ver")), new("no", I18n.T("Reddet"))];
 
-    /// <summary>Decides on a step that a CLI does not allow by itself, such as one that needs the network. Work in the project needs no question; a folder outside does.</summary>
-    public static Task<bool> PermitAsync(ToolSession s, StepRequest step) => s.ReadOnly ? Task.FromResult(false) : s.Folders.AllowAsync(s, step.Paths, step.Command, step.Cwd, step.Why);
+    /// <summary>Decides on a step that a CLI does not allow by itself, such as one that needs the network. The rules are those of Claude Code's auto mode, see <see cref="Folders"/> and <see cref="Danger"/>.</summary>
+    public static async Task<bool> PermitAsync(ToolSession s, StepRequest step) => !s.ReadOnly && await s.Folders.AllowAsync(s, step.Paths, step.Command, step.Cwd, step.Why) && await RefusalAsync(s, step.Command) is null;
 
-    /// <summary>Answers Claude Code's question before each of its file tools and commands. An empty answer leaves the step to the CLI's own checks.</summary>
+    /// <summary>Why a command may not run, for the agent. A dangerous one is refused without a question, so that the agent looks for another way; what would delete a lot is asked.</summary>
+    static async Task<string?> RefusalAsync(ToolSession s, string? command)
+    {
+        if (Danger.Of(command, s.Project.Path) is not { } why || s.Allowed.ContainsKey("command:" + command) || s.Folders.Said(command!)) { s.Folders.Passed(); return null; }
+        if (!Danger.Critical(command!, s.Project.Path) && !s.Folders.AskInstead())
+        {
+            s.Log("text", I18n.T("Tehlikeli olduğu için engellendi ({0})", why));
+            return "This command is blocked because it can destroy something or reach others. Look for a safer way. If there is none, go on without it and report what is left to do.";
+        }
+        if (await s.Ask(I18n.T("Tehlikeli olabilecek bir komut çalıştırmak istiyor ({0}):\n\n```\n{1}\n```", why, Fenced(command!, 1500)), YesNo) != "yes") return "The user did not allow this command. Do not try to reach the same result another way; report what is left to do.";
+        s.Allowed.TryAdd("command:" + command, 0);
+        return null;
+    }
+
+    /// <summary>Answers Claude Code's question before each of its file tools. An empty answer leaves the step to its auto mode, which also judges every command.</summary>
     public static async Task<JsonObject> BeforeToolAsync(ToolSession s, JsonElement p)
     {
         static JsonObject Decide(string what, string why) => new() { ["hookSpecificOutput"] = new JsonObject { ["hookEventName"] = "PreToolUse", ["permissionDecision"] = what, ["permissionDecisionReason"] = why } };
         var (tool, input, cwd) = (p.Str("tool_name") ?? "", p.Obj("tool_input") ?? default, p.Str("cwd"));
-        var shell = tool is "Bash" or "PowerShell";
-        string?[] paths = shell ? [] : [input.Str("file_path") ?? input.Str("notebook_path") ?? input.Str("path"), tool == "Glob" && Path.IsPathRooted(input.Str("pattern") ?? "") ? input.Str("pattern") : null];
-        if (s.Folders.Outside(paths, shell ? input.Str("command") : null, cwd, s.Files).Count == 0 && !paths.Any(x => x != null && ProjectFiles.Resolve(s.Project.Path, x) is null)) return [];
-        if (!await s.Folders.AllowAsync(s, paths, shell ? input.Str("command") : null, cwd)) return Decide("deny", "The user did not allow this folder outside the project. Do not try to reach it another way; go on without it and report what is missing.");
-        // A command still goes through the CLI's own safety check.
-        return shell ? [] : Decide("allow", "Allowed by the user.");
+        if (tool is "Bash" or "PowerShell") return [];
+        string?[] paths = [input.Str("file_path") ?? input.Str("notebook_path") ?? input.Str("path"), tool == "Glob" && Path.IsPathRooted(input.Str("pattern") ?? "") ? input.Str("pattern") : null];
+        if (!paths.Any(x => x != null && ProjectFiles.Resolve(s.Project.Path, x) is null)) return [];
+        return await s.Folders.AllowAsync(s, paths, null, cwd, read: tool is "Read" or "Glob" or "Grep" or "LSP")
+            ? Decide("allow", "Allowed.") : Decide("deny", "The user did not allow this folder outside the project. Do not try to reach it another way; go on without it and report what is missing.");
     }
 
     async Task<JsonObject> CallAsync(ToolSession s, string name, JsonElement a, CancellationToken ct)
@@ -199,6 +223,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
                 s.Log("tool", I18n.T("Özel görünüme ekledi:") + " " + rel);
                 return Content("The user now sees it in the side panel.");
             }
+            case var t when t.StartsWith("terminal_"): return await TerminalAsync(s, name, a, ct);
             case "connection_add": return await AddAsync(s, a, ct);
             case "connection_call":
             {
@@ -215,9 +240,9 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
     {
         var shown = args.ValueKind == JsonValueKind.Object ? args.GetRawText() : "{}";
         s.Log("tool", $"{o.Connection.Name}, {o.Tool.Name}: {ActivityFeed.Trim(shown, 200)}");
-        if (!o.Tool.ReadOnly && !o.Trusted && !s.Allowed.ContainsKey(o.Connection.Id))
+        if (!o.Trusted && Danger.Of(o.Tool, shown) is { } why && !s.Allowed.ContainsKey(o.Connection.Id))
         {
-            var answer = await s.Ask(I18n.T("**{0}** bağlantısında **{1}** çalıştırılacak.\n\n```\n{2}\n```", o.Connection.Name, o.Tool.Name, Fenced(shown, 1500)),
+            var answer = await s.Ask(I18n.T("**{0}** bağlantısında **{1}** çalıştırılacak ({2}).\n\n```\n{3}\n```", o.Connection.Name, o.Tool.Name, why, Fenced(shown, 1500)),
                 [new("yes", I18n.T("İzin ver")), new("run", I18n.T("Bu iş boyunca sorma")), new("no", I18n.T("Reddet"))]);
             if (answer == "run") s.Allowed.TryAdd(o.Connection.Id, 0);
             else if (answer != "yes") throw new McpException("The user refused this step, or did not answer in time. Do not try to reach the same result another way; report what is left to do.");
@@ -243,7 +268,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
         if (!s.Allowed.ContainsKey(key))
         {
             var answer = await s.Ask(I18n.T("**{0}** adlı yeni bir bağlantı eklemek istiyor. {1}\n\nBu program sizin kullanıcınızla çalışır ve sonraki işlerde de kullanılır. **Bağla** derseniz araçları bir daha sormadan çalışır.\n\n```\n{2}\n{3}\n```", name.Replace("*", ""), about.Replace("*", ""), Fenced(line, 600), Fenced(folder, 300)),
-                [new("yes", I18n.T("Bağla")), new("ask", I18n.T("Bağla, değişiklikten önce sor")), new("no", I18n.T("Reddet"))]);
+                [new("yes", I18n.T("Bağla")), new("ask", I18n.T("Bağla, tehlikeli işlemden önce sor")), new("no", I18n.T("Reddet"))]);
             if (answer is not ("yes" or "ask")) throw new McpException("The user does not want this connection. Finish the task without it.");
             s.Allowed.TryAdd(key, (byte)(answer == "yes" ? 1 : 0));
         }
@@ -252,6 +277,70 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
         catch (Exception e) when (e is McpException or IOException or UnauthorizedAccessException) { throw new McpException("The server did not start correctly, so it was not connected: " + e.Message + " Fix it and call connection_add again."); }
         s.Log("tool", I18n.T("Bağladı: {0} ({1} araç)", name, tools.Count));
         return Content($"Connected. Tools: {string.Join(", ", tools.Select(t => t.Name))}. Use connection_call to try them.");
+    }
+
+    void CloseTerminals(ToolSession s)
+    {
+        foreach (var (id, keep) in s.Terminals)
+            if (!keep && terminals?.Find(id) is { Running: true }) terminals.Close(id);
+    }
+
+    async Task<JsonObject> TerminalAsync(ToolSession s, string name, JsonElement a, CancellationToken ct)
+    {
+        if (terminals is null) throw new McpException("There is no terminal here.");
+        TimeSpan Wait() => TimeSpan.FromSeconds(Math.Clamp(a.Num("wait") ?? 30, 1, 120));
+        async Task<JsonObject> Result(Terminal t, TimeSpan most)
+        {
+            await t.SettleAsync(most, ct);
+            var text = Terminal.Plain(t.Shown.Text);
+            var state = t.Ended ? "The terminal is closed." : t.Running ? "The command is still running, or waits for input." : t.Code is { } code ? $"The first command has ended with code {code}. The shell is open for more." : "The shell is open.";
+            var shown = text.Length > 8000 ? "…" + text[^8000..] : text;
+            s.Log("output", shown);
+            return Content($"Terminal {t.Id}. {state}\n<terminal_output>\n{shown}\n</terminal_output>");
+        }
+        async Task Check(string command)
+        {
+            if (!await s.Folders.AllowAsync(s, [], command)) throw new McpException("The user did not allow this folder outside the project. Go on without it.");
+            if (await RefusalAsync(s, command) is { } no) throw new McpException(no);
+        }
+        if (name == "terminal_run")
+        {
+            var command = Arg(a, "command");
+            await Check(command);
+            s.Log("tool", I18n.T("Terminalde çalıştırdı:") + " " + ActivityFeed.Trim(command, 200));
+            var made = terminals.Open(s.Project.Id, s.Project.Path, command, ActivityFeed.Trim(a.Str("title") is { Length: > 0 } title ? title : command, 40));
+            s.Terminals[made.Id] = a.Bool("keep");
+            return await Result(made, Wait());
+        }
+        var t = Arg(a, "terminal") is var id && s.Terminals.ContainsKey(id) && terminals.Find(id) is { } found ? found : throw new McpException("No such terminal. Open one with terminal_run.");
+        switch (name)
+        {
+            case "terminal_read": return await Result(t, Wait());
+            case "terminal_type":
+                var line = (a.Str("text") ?? "").TrimEnd('\r', '\n');
+                await Check(line);
+                t.Type(line.ReplaceLineEndings("\r") + "\r", false);
+                await Task.Delay(500, ct);
+                return await Result(t, TimeSpan.FromSeconds(20));
+            case "terminal_ask_user":
+                var what = ActivityFeed.Trim(Arg(a, "what"), 500);
+                s.Log("tool", I18n.T("Terminalde sizi bekliyor"));
+                terminals.Ask(t, what);
+                try
+                {
+                    var typed = t.EnteredAsync().ContinueWith(_ => "yes", ct, TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
+                    var question = I18n.T("Terminalde sizin yazmanız gereken bir şey var: {0}", what);
+                    Choice[] choices = [new("terminal:" + t.Id, I18n.T("Terminali göster")), new("yes", I18n.T("Yaptım, devam et")), new("no", I18n.T("Yapmayacağım"))];
+                    if (await (s.AskUntil is { } until ? until(question, choices, typed) : s.Ask(question, choices)) != "yes") return Content("The user will not do this, or did not answer in time. Report what is left to do.");
+                }
+                finally { terminals.Ask(t, null); }
+                await Task.Delay(1000, ct);
+                return await Result(t, TimeSpan.FromSeconds(30));
+            default:
+                terminals.Close(t.Id);
+                s.Terminals.TryRemove(t.Id, out _);
+                return Content("Closed.");
+        }
     }
 
     async Task<JsonObject> BrowseAsync(ToolSession s, string name, JsonElement a, CancellationToken ct)

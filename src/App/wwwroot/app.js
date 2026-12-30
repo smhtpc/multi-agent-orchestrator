@@ -26,7 +26,7 @@ const ic = n => n === 'codex' ? chatGptIcon : `<svg class="${directionalIcons.ha
 const mark = p => `<span class="mark" data-p="${esc(p ?? '')}">${ic(['claude', 'codex', 'gemini'].includes(p) ? p : 'other')}</span>`;
 
 const pname = id => S.providers.find(p => p.id === id)?.name ?? id;
-// The names and ranks of the agents. src/Core/People.cs gives out the same seats.
+// The names and ranks of the agents in the 3D office. src/Core/People.cs gives out the same seats.
 const NAMES = L("Ece|Mert|Defne|Selin|Kerem|Nil|Emre|Zeynep|Can|Elif|Deniz|Burak|Aslı|Ozan|Derya|Tolga|İpek|Barış|Ceren|Umut|Melis|Kaan|Ada|Efe|Duru|Arda|Lara|Ege|Mira|Rüzgar").split('|');
 const RANK = { lead: L("Takım lideri"), reviewer: L("Denetçi"), helper: L("Yardımcı"), light: L("Uzman yardımcısı"), standard: L("Uzman"), strong: L("Kıdemli uzman") };
 const memberSeat = p => ({ claude: 0, codex: 1 }[p] ?? 2);
@@ -39,7 +39,6 @@ function personOf(id, provider) {
   for (const m of S.conv?.messages ?? []) { const i = id && m.plan ? m.plan.tasks.findIndex(t => t.agentId === id) : -1; if (i >= 0) return at(6 + i % 16, m.plan.tasks[i].tier); }
   return at(memberSeat(provider), 'lead');
 }
-const taskPerson = t => { const i = plan()?.plan.tasks.indexOf(t) ?? -1; return at(6 + Math.max(0, i) % 16, t.tier); };
 const mname = (p, id) => {
   const name = S.models[p]?.models.find(m => m.id === id)?.label;
   return !name || id.startsWith(p + '-') && ['small','medium','large'].includes(id.slice(p.length + 1)) ? id : name;
@@ -95,7 +94,7 @@ function until(iso) {
 
   return L("{0} sonra sıfırlanır", span);
 }
-const quotaLine = w => `${wname(w)} ${percent.format(left(w) / 100)} – ${until(w.resetsAt)}`;
+const quotaLine = w => `${limitName(w)} · ${L("{0} kaldı", percent.format(left(w) / 100))} · ${until(w.resetsAt)}`;
 function wname(w) {
   if (['daily', 'one_day', 'day'].includes(w.id)) return L("Günlük");
   if (w.id === 'five_hour') return L("5 saatlik");
@@ -107,13 +106,22 @@ function quota(a) {
   const main = ws.filter(w => !w.scoped), tight = main.length ? Math.min(...main.map(left)) : null;
   return { ws, blocked, tight: blocked ? 0 : tight, until: q?.blockedUntil };
 }
+/** One ring for both limits: the upper half is what is left of the 5-hour limit, the lower half of the weekly one. */
+function ringHtml(a) {
+  const q = quota(a), find = id => q.ws.find(w => w.id === id), five = find('five_hour'), week = find('seven_day'), rest = q.ws.find(w => !w.scoped && w !== five && w !== week);
+  if (q.tight == null) return '';
+  const half = (w, d) => { const n = w ? left(w) : 0; return `<path class="track" d="${d}"/>${n > 0 ? `<path class="${n < 15 || q.blocked ? 'low' : ''}" d="${d}" pathLength="100" stroke-dasharray="${n} 200"/>` : ''}`; };
+  return `<svg class="limits ${q.tight <= 0 ? 'none' : ''}" viewBox="0 0 20 20" aria-hidden="true">${half(five ?? (week ? null : rest), 'M2.600 8.300A7.600 7.600 0 0 1 17.400 8.300')}${half(week ?? (five ? rest : null), 'M2.600 11.700A7.600 7.600 0 0 0 17.400 11.700')}</svg>`;
+}
+const limitName = w => w.id === 'five_hour' ? L("5 saatlik limit") : w.id === 'seven_day' ? L("Haftalık limit") : wname(w);
+const limitLine = w => `${limitName(w)} · ${L("{0} kaldı", percent.format(left(w) / 100))}`;
 // Entries that hold the same account, best first: that one stays when they are merged.
 const copies = a => a.key ? S.accounts.filter(x => x.provider === a.provider && x.key === a.key && x.status !== 'login').sort((x, y) => (y.status === 'ready') - (x.status === 'ready') || y.active - x.active) : [a];
 const accountNote = a => a.error || (copies(a).length > 1 ? L("Bu hesap listede birden fazla kez var.") : '');
 const accountTip = a => {
   const q = quota(a);
   if (a.status !== 'ready') return a.error ?? '';
-  return [a.email, a.active ? '' : L("Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın."), ...q.ws.map(quotaLine), q.blocked ? (L("Kota dolu,") + " ") + until(q.until) : '', q.ws.length ? '' : L("Kalan kota bilinmiyor")].filter(Boolean).join('\n');
+  return [a.email, a.active ? '' : L("Çalışmalarda kullanılmıyor. Değiştirmek için tıklayın."), ...q.ws.map(limitLine), q.blocked ? (L("Kota dolu,") + " ") + until(q.until) : '', q.ws.length ? '' : L("Kalan kota bilinmiyor")].filter(Boolean).join('\n');
 };
 
 // ---- menu and tooltip ----
@@ -159,7 +167,7 @@ document.addEventListener('mousedown', hideTip, true); document.addEventListener
 function drawAccounts() {
   $('accountList').innerHTML = S.accounts.map(a => {
     const q = quota(a), n = q.tight;
-    const end = a.status === 'login' ? '<span class="spin"></span>' : a.status === 'signed_out' || a.status === 'error' ? `<span class="n warnt">${L("Giriş gerekli")}</span>` : a.status === 'new' ? '<span class="spin"></span>' : !a.active ? `<span class="n">${copies(a).length > 1 ? L("Kopya") : L("Kapalı")}</span>` : n == null ? '' : `<span class="n">${percent.format(n / 100)}</span><span class="ring ${n < 15 ? 'low' : ''}" style="--v:${n}%"></span>`;
+    const end = a.status === 'login' ? '<span class="spin"></span>' : a.status === 'signed_out' || a.status === 'error' ? `<span class="n warnt">${L("Giriş gerekli")}</span>` : a.status === 'new' ? '<span class="spin"></span>' : !a.active ? `<span class="n">${copies(a).length > 1 ? L("Kopya") : L("Kapalı")}</span>` : n == null ? '' : ringHtml(a);
     return `<button class="nav acc ${a.active ? '' : 'off'}" data-id="${a.id}" data-side="right" data-tip="${esc(accountTip(a))}" aria-haspopup="menu">${mark(a.provider)}<span class="grow">${esc(a.label)}</span>${end}</button>`;
   }).join('');
   if (menuFor?.anchor.dataset.id) { menuFor.draw(); menuFor.anchor = document.querySelector(`.acc[data-id="${menuFor.anchor.dataset.id}"]`) ?? menuFor.anchor; }
@@ -205,9 +213,10 @@ const supportedEfforts = (id, model) => {
 const effortNames = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max', ultra: 'Ultra' };
 const effortLabel = e => effortNames[e] ?? e;
 const modelInfo = m => [m.model && mname(m.provider, m.model), effortLabel(m.effort)].filter(Boolean).join(' · ');
+const taskOf = id => { for (const m of S.conv?.messages ?? []) { const i = id && m.plan ? m.plan.tasks.findIndex(t => t.agentId === id) : -1; if (i >= 0) return i + 1; } return 0; };
 const byLine = (m, note) => {
-  const p = m.provider ? personOf(m.agentId, m.provider) : { name: m.name };
-  return `<div class="by">${mark(m.provider)}<b>${esc(p.name)}</b>${p.rank ? `<span class="rank">${esc(p.rank)}</span>` : ''}<span class="modelInfo clip">${esc([m.provider && pname(m.provider), modelInfo(m)].filter(Boolean).join(' · '))}</span>${note ? `<span class="dim">${note}</span>` : ''}${logBtn(m.agentId, p.name)}</div>`;
+  const name = m.provider ? pname(m.provider) : m.name, no = taskOf(m.agentId);
+  return `<div class="by">${mark(m.provider)}<b>${esc(name)}</b><span class="modelInfo clip">${esc(modelInfo(m))}</span>${no ? `<span class="no">${L("Görev {0}", no)}</span>` : ''}${note ? `<span class="dim">${note}</span>` : ''}${logBtn(m.agentId, name)}</div>`;
 };
 const stateIcon = s => `<span class="s" data-s="${esc(s)}" data-tip="${TASK[s] ?? esc(s)}" role="img" aria-label="${TASK[s] ?? esc(s)}">${s === 'running' ? '<span class="spin"></span>' : ic({ done: 'check', failed: 'x', asking: 'ask', waiting: 'clock', skipped: 'dash' }[s] ?? 'circle')}</span>`;
 
@@ -231,10 +240,10 @@ const effortOf = t => t.usedEffort || !t.chosenByUser && S.settings.taskEffort?.
 const modelOf = t => { const p = t.provider ?? t.expectedProvider; return ['pending', 'waiting'].includes(t.status) && !t.chosenByUser && p && tierModel(p, t.tier) || t.usedModel; };
 function taskHtml(t, edit, no) {
   const by = t.provider ?? t.expectedProvider, line = (label, v) => v ? `<p><strong>${label}</strong> ${esc(v)}</p>` : '';
-  const who = taskPerson(t), meta = [`${who.name}, ${who.rank}`, by && pname(by), by && modelOf(t) && mname(by, modelOf(t)), effortLabel(effortOf(t))].filter(Boolean).join(' · ');
+  const meta = [by && pname(by), by && modelOf(t) && mname(by, modelOf(t)), effortLabel(effortOf(t))].filter(Boolean).join(' · ');
   return `<div class="task">${stateIcon(t.status)}<div><details data-key="${esc('t' + t.id)}" ${isOpen('t' + t.id) ? 'open' : ''}><summary><b><span class="no">${L("Görev {0}", no)}</span> ${esc(t.title)}</b>${edit ? '' : `<div class="meta">${esc(meta)}</div>`}</summary>
     <div class="body"><p>${esc(t.result || t.instructions)}</p>${t.result ? line(L("Talimat:"), t.instructions) : ''}${t.warning ? `<p class="warnt">${esc(t.warning)}</p>` : ''}${line(L("Model ve efor:"), t.why)}${line(L("Ajan:"), t.assignReason)}${line(L("Sonradan gelen:"), (t.notes ?? []).join(' '))}
-    ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? `<div class="meta">${esc(`${who.name}, ${who.rank}`)}</div>` + pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
+    ${line(L("Dosyalar:"), t.files.join(', '))}${line(L("Önce:"), t.dependsOn.map(d => plan()?.plan.tasks.find(x => x.id === d)?.title ?? d).join(', '))}${t.usage ? line(L("Kullanım:"), tokens(t.usage)) : ''}</div></details>${edit ? pickHtml(t) : ''}</div>${logBtn(t.agentId, t.title)}</div>`;
 }
 const picked = new Map(); // Ticked options of open questions; the chat is redrawn while the user thinks.
 function questionHtml(m) {
@@ -255,7 +264,7 @@ function changesHtml(m) {
 }
 function debateHtml(ms, planned) {
   const key = 'd' + ms[0].id, who = [...new Set(ms.map(m => m.provider))], rounds = Math.max(0, ...ms.map(m => parseInt(m.tags[0]) || 0)), last = ms.filter(m => /^\d/.test(m.tags[0] ?? '')).slice(-who.length);
-  const names = who.map(p => personOf(null, p).name).join(" " + L("ve") + " "), done = rounds && last.length && last.every(m => m.tags.includes(L("Uzlaştı")));
+  const names = who.map(pname).join(" " + L("ve") + " "), done = rounds && last.length && last.every(m => m.tags.includes(L("Uzlaştı")));
   const text = who.length < 2 ? `${names} ${L("yaklaşımını yazdı")}` : !rounds ? `${names} ${L("yaklaşımlarını yazdı")}` : `${names} ${rounds === 1 ? L("bir tur tartıştı") : L("{0} tur tartıştı", rounds)}${done ? (" " + L("ve uzlaştı")) : ''}`;
   return `<details class="debate" data-key="${key}" ${isOpen(key, !planned) ? 'open' : ''}><summary>${ic('chev')}${who.map(mark).join('')}<span>${esc(text)}</span></summary><div class="in">${ms.map(msgHtml).join('')}</div></details>`;
 }
@@ -336,7 +345,7 @@ function working(run) {
 const ACT = { web: 'search', find: 'search', page: 'book', read: 'file', run: 'terminal', edit: 'pen', image: 'star', skill: 'star', tool: 'plug', step: 'plug', plan: 'list', wait: 'clock', team: 'team', compact: 'narrow', retry: 'refresh' };
 const doing = a => { const verb = a.verb || (a.act ? '' : a.text), on = a.on || ''; return (ACT[a.act] ? ic(ACT[a.act]) : '') + `<span class="clip"><b>${esc(verb)}</b>${verb && on ? ' ' : ''}${esc(on)}</span>`; };
 const taskNo = id => id ? (plan()?.plan.tasks.findIndex(t => t.id === id) ?? -1) + 1 : 0;
-const nowHtml = a => `<button class="now ${a.parent ? 'sub' : ''}" data-act="log" data-agent="${esc(a.agentId)}" data-name="${esc(a.name)}" data-tip="${esc([a.role === 'worker' || a.role === 'helper' ? a.name : '', L("Adımları göster")].filter(Boolean).join('\n'))}"><span class="spin" data-p="${esc(a.provider)}"></span><span class="who clip">${mark(a.provider)}<strong>${esc(a.person)}</strong><span class="rank">${esc(a.rank)}</span>${taskNo(a.taskId) ? `<span class="no">${L("Görev {0}", taskNo(a.taskId))}</span>` : ''}<span class="modelInfo clip">${esc([pname(a.provider), modelInfo(a)].filter(Boolean).join(' · '))}</span></span><span class="doing">${doing(a)}<time aria-hidden="true" data-since="${esc(a.since)}"></time></span></button>`;
+const nowHtml = a => `<button class="now ${a.parent ? 'sub' : ''}" data-act="log" data-agent="${esc(a.agentId)}" data-name="${esc(a.name)}" data-tip="${esc([a.role === 'worker' || a.role === 'helper' ? a.name : '', L("Adımları göster")].filter(Boolean).join('\n'))}"><span class="spin" data-p="${esc(a.provider)}"></span><span class="who clip">${mark(a.provider)}<strong>${esc(pname(a.provider))}</strong><span class="modelInfo clip">${esc(modelInfo(a))}</span>${taskNo(a.taskId) ? `<span class="no">${L("Görev {0}", taskNo(a.taskId))}</span>` : a.role === 'helper' ? `<span class="no">${L("Yardımcı")}</span>` : ''}</span><span class="doing">${doing(a)}<time aria-hidden="true" data-since="${esc(a.since)}"></time></span></button>`;
 /** How long the current step has been going on. Only the numbers change, so nothing is drawn anew. */
 function tick() {
   for (const t of document.querySelectorAll('time[data-since]')) { const s = Math.floor((Date.now() - Date.parse(t.dataset.since)) / 1000); t.textContent = s < 3 ? '' : s < 60 ? `${s} ${L("sn")}` : `${Math.floor(s / 60)} ${L("dk")} ${s % 60} ${L("sn")}`; }
@@ -390,6 +399,7 @@ function onUi(e) {
   if (m.type === 'models') { S.models[m.provider] = m.catalog; drawLog(); drawTop(); }
   if (m.type === 'open') return load();
   if (m.type === 'sync') return onSync(m);
+  if (m.type.startsWith('terminal')) return onTerminal(m);
   if (m.type === 'conversation.replaced') {
     const c = S.conversations.find(c => c.id === m.conversation.id);
     if (c) Object.assign(c, m.conversation); else S.conversations.push(m.conversation);
@@ -576,7 +586,7 @@ function settingsDialog(tab = 'general') {
     connections: () => `<p class="small dim" style="margin:6px 0 4px">${L("Açtığınız bağlantıları (MCP) Claude ve ChatGPT, bütün hesaplarda birlikte kullanır.")}</p>` +
       S.connections.map(c => {
         const state = c.state === 'error' ? `<span class="err">${esc(c.error)}</span>` : esc([SOURCE[c.source], c.state === 'ready' ? `${c.tools} ${L("araç")}` : c.state === 'starting' ? L("başlatılıyor") : c.detail].filter(Boolean).join(', '));
-        return `<div class="set1 conn" data-id="${esc(c.id)}"><div><span>${esc(c.name)}</span><div class="sub">${state}</div>${c.enabled && c.state !== 'error' ? `<select data-trust aria-label="${esc(c.name)}, ${L("izin")}"><option value="">${L("Değişiklikten önce sorsun")}</option><option value="1" ${c.trusted ? 'selected' : ''}>${L("Sormadan kullansın")}</option></select>` : ''}</div>
+        return `<div class="set1 conn" data-id="${esc(c.id)}"><div><span>${esc(c.name)}</span><div class="sub">${state}</div>${c.enabled && c.state !== 'error' ? `<select data-trust aria-label="${esc(c.name)}, ${L("izin")}"><option value="">${L("Tehlikeli işlemden önce sorsun")}</option><option value="1" ${c.trusted ? 'selected' : ''}>${L("Sormadan kullansın")}</option></select>` : ''}</div>
           ${['custom', 'agent'].includes(c.source) ? `<button class="icon" data-act="delConn" data-tip="${L("Kaldır")}" aria-label="${esc(c.name)}: ${L("Kaldır")}">${ic('trash')}</button>` : ''}<input type="checkbox" class="switch" role="switch" data-conn aria-label="${esc(c.name)}" ${c.enabled ? 'checked' : ''}></div>`;
       }).join('') + (S.connections.length ? '' : `<p class="dim" style="margin:18px 0">${L("Bu bilgisayarda kurulu bağlantı bulunamadı.")}</p>`) +
       `<div class="acts" style="justify-content:flex-start"><button class="btn" data-act="addConn">${L("Bağlantı ekle")}</button><button class="btn" data-act="scanConn">${L("Yeniden tara")}</button></div>`,
@@ -683,8 +693,8 @@ async function logDialog(id, name) {
     box.disabled = true;
     try { await ask(to, provider ? null : id, text); box.value = ''; drawAgent(true); } finally { box.disabled = false; box.focus(); }
   };
-  const who = personOf(provider ? null : id, to), task = /-(lead-\w+|review|ask)$/.test(id) || provider ? '' : name;
-  dialog(`<header>${to ? mark(to) : ''}<h2 class="clip">${esc(to ? `${who.name}, ${who.rank}` : name)}${to && task ? ` <span class="dim">${esc(task)}</span>` : ''}</h2>${closeBtn}</header><div id="agentInfo"></div>${steps}<div id="asked"></div>${form}`, { ask: send }, provider ? 'mid' : 'wide');
+  const task = /-(lead-\w+|review|ask)$/.test(id) || provider ? '' : name;
+  dialog(`<header>${to ? mark(to) : ''}<h2 class="clip">${esc(to ? pname(to) : name)}${to && task ? ` <span class="dim">${esc(task)}</span>` : ''}</h2>${closeBtn}</header><div id="agentInfo"></div>${steps}<div id="asked"></div>${form}`, { ask: send }, provider ? 'mid' : 'wide');
   S.log = S.member = id;
   if (entries.length) appendLog(entries);
   drawAgent(true);
@@ -749,6 +759,7 @@ $('log').onclick = run(async e => {
   const url = '/api/conversations/' + S.conv.id, box = b.closest('[data-msg]'), m = box && S.conv.messages.find(x => x.id === box.dataset.msg);
   if (act === 'approve' || act === 'reject') await api('POST', url + '/decide', { ok: act === 'approve', feedback: '' });
   if (act === 'choose') {
+    if (b.dataset.id.startsWith('terminal:')) return showTerminal(b.dataset.id.slice(9));
     if (b.dataset.id === 'show') return void await api('POST', '/api/browser/show');
     await api('POST', url + '/answer', { messageId: m.id, text: b.dataset.id });
   }

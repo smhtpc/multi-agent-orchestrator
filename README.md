@@ -53,7 +53,8 @@ When Claude or ChatGPT hands part of a task to its own subagents, they appear as
 
 - Write while they work. Your message reaches the agent concerned and can add or cancel tasks.
 - Attach pictures and files with the paper clip, Ctrl+V or by dropping them.
-- Agents ask only when a decision is yours, with choices to click where that helps. Work in the project needs no permission. For a folder outside it that you did not name, they ask first, and the other tasks go on meanwhile.
+- Agents ask only when a decision is yours, with choices to click where that helps. Work in the project needs no permission. The rules are those of Claude Code's auto mode: agents read any file on this PC, and ask before they write outside the project, open a network share, or delete something large. Dangerous commands, such as a force push, are blocked, and you are asked after three blocks in a row or twenty in all, unless you wrote the command yourself. In the browser and in connected apps they ask before paying, deleting, or sending something to others. The other tasks go on meanwhile.
+- The *Terminal* tab is a real PowerShell in the project folder. Agents can open one too, and when a program wants a password they ask you to type it there. What you type is not stored, and a password the program hides is not shown to the agent.
 - Choose the model and effort for each provider, or leave both on *Automatic* and the plan picks a level for each task.
 - The lightning button turns on fast mode.
 
@@ -92,10 +93,11 @@ Google's Antigravity CLI, which replaced Gemini CLI, can also be added. It suppo
 
 - The app never reads your passwords or session keys. Sign-ins stay in the folders of the providers' own tools.
 - Debate and planning are read-only. During work, Codex runs in its own sandbox and Claude Code with its own automatic permission checks. Work inside the project, including installing packages, runs without questions; what Claude's own check refuses is left undone and reported.
-- Before an agent uses a folder outside the project that you did not name, you are asked in the chat. The app finds such folders in Claude's file tools and commands. Codex is told to ask before it reads there, and its sandbox stops it from writing; reading itself cannot be blocked on Windows. A script can hide a path from this check.
+- Claude Code judges Claude's commands with its own auto mode. The app asks you before Claude's file tools write outside the project. For Codex, its sandbox stops writing outside the project, and the app decides on what goes beyond the sandbox by reading the command. That is a fixed list, not a judgement like Claude's, so it can miss a case or stop one too many.
 - Access keys you enter for connections are stored encrypted for your Windows account.
 - The interface can only be reached from this PC, through the window the app opens.
-- Recognizing steps like sending or paying in the browser is not perfect. Watch the window when important accounts are involved.
+- An agent's terminal runs outside the sandbox, as you. Its commands go through the same checks for dangerous steps and outside folders. The checks read the command text, so a script can do more than they see.
+- Recognizing dangerous steps, such as sending or paying in the browser, is not perfect. Watch the window when important accounts are involved.
 
 Your data is in `%USERPROFILE%\.multi-agent-orchestrator`.
 
@@ -117,4 +119,4 @@ dotnet test tests/Core.Tests
 
 ## License
 
-[MIT](LICENSE). The fonts in `office-sim/fonts` are under the SIL Open Font License. This is an independent project, not made or endorsed by Anthropic or OpenAI.
+[MIT](LICENSE). The fonts in `office-sim/fonts` are under the SIL Open Font License, and xterm.js, which draws the terminal, is under the [MIT license](src/App/wwwroot/xterm/LICENSE). This is an independent project, not made or endorsed by Anthropic or OpenAI.

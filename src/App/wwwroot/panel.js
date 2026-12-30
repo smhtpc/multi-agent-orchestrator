@@ -1,10 +1,10 @@
 'use strict';
 // The project panel: chats by state, context, scheduled work, pinned pages and the office.
-const TABS = { threads: [L("İşler"), 'list'], context: [L("Bağlam"), 'book'], changes: [L("Değişiklikler"), 'branch'], scheduled: [L("Zamanlanmış"), 'clock'], view: [L("Özel görünüm"), 'star'] };
+const TABS = { threads: [L("İşler"), 'list'], context: [L("Bağlam"), 'book'], changes: [L("Değişiklikler"), 'branch'], terminal: [L("Terminal"), 'terminal'], scheduled: [L("Zamanlanmış"), 'clock'], view: [L("Özel görünüm"), 'star'] };
 const DAYS = [[1, L("Pzt")], [2, L("Sal")], [3, L("Çar")], [4, L("Per")], [5, L("Cum")], [6, L("Cmt")], [0, L("Paz")]];
 S.tabs = (pref('tabs') || Object.keys(TABS).join('.')).split('.').filter(t => TABS[t]);
 if (!S.tabs.length) S.tabs = Object.keys(TABS);
-if (!pref('tabsSeen')) { if (!S.tabs.includes('changes')) { S.tabs = Object.keys(TABS).filter(t => t === 'changes' || S.tabs.includes(t)); pref('tabs', S.tabs.join('.')); } pref('tabsSeen', '1'); } // The tab is newer than the choice.
+if (pref('tabsSeen') !== '2') { const newer = pref('tabsSeen') ? ['terminal'] : ['changes', 'terminal']; S.tabs = Object.keys(TABS).filter(t => newer.includes(t) || S.tabs.includes(t)); pref('tabs', S.tabs.join('.')); pref('tabsSeen', '2'); } // These tabs are newer than the choice.
 S.fileStamp = 0; S.dir = ''; S.query = ''; S.fileQuery = null; S.viewId = null; S.keys = {};
 const shownPanel = {};
 function put(tab, html, key = html) {
@@ -27,7 +27,7 @@ function drawPanel() {
   if ($('tabList').dataset.key !== tabs) { $('tabList').innerHTML = tabs; $('tabList').dataset.key = tabs; }
   $('panelWide').innerHTML = ic(S.wide ? 'narrow' : 'wide'); $('panelWide').dataset.tip = S.wide ? L("Paneli küçült") : L("Paneli genişlet"); $('panelWide').setAttribute('aria-label', $('panelWide').dataset.tip);
   for (const t in TABS) $('tab-' + t).hidden = t !== S.tab;
-  ({ threads: drawThreads, context: drawContext, changes: drawChanges, scheduled: drawScheduled, view: drawView })[S.tab]?.(p);
+  ({ threads: drawThreads, context: drawContext, changes: drawChanges, terminal: drawTerminal, scheduled: drawScheduled, view: drawView })[S.tab]?.(p);
 }
 
 // ---- chats ----
@@ -36,7 +36,7 @@ function statusLine(c) {
   if (c.status === 'question') return c.last || L("Yanıtınızı bekliyor");
   if (c.status !== 'running') return (c.status === 'interrupted' ? (L("Yarım kaldı.") + " ") : '') + (c.last ?? '');
   const act = working(c.run).sort((a, b) => a.ts < b.ts ? 1 : -1)[0];
-  return act ? `${act.person}: ${act.text || act.verb || L("çalışıyor")}` : S.runs.get(c.run)?.text ?? L("Başlıyor");
+  return act ? `${pname(act.provider)}: ${act.text || act.verb || L("çalışıyor")}` : S.runs.get(c.run)?.text ?? L("Başlıyor");
 }
 const whoRuns = t => { const provider = t.provider ?? t.expectedProvider; return provider ? [pname(provider), modelInfo({ provider, model: modelOf(t), effort: S.agents.get(t.agentId)?.effort ?? effortOf(t) })].filter(Boolean).join(' · ') : ''; };
 function teamHtml() {
@@ -44,9 +44,9 @@ function teamHtml() {
   const row = (icon, title, text, id, sub, who) => `<button class="agent ${sub ? 'sub' : ''}" ${id ? `data-act="log" data-agent="${esc(id)}" data-name="${esc(title)}"` : 'disabled'}>${icon}<span>${esc(title)}</span>${who ? `<span class="meta">${esc(who)}</span>` : ''}${text ? `<span class="meta">${esc(text)}</span>` : ''}</button>`;
   const spin = p => `<span class="s" data-p="${esc(p)}"><span class="spin"></span></span>`, say = a => WORKING.includes(a.state) ? a.text || a.verb : a.text || { done: L("Bitirdi"), error: L("Hata") }[a.state];
   const runs = a => [pname(a.provider), modelInfo(a)].filter(Boolean).join(' · ');
-  const helpers = id => agents.filter(a => a.parent === id).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : stateIcon('done'), `${a.person} · ${a.rank}`, [a.name, WORKING.includes(a.state) ? a.text || a.verb : ''].filter(Boolean).join(' · '), a.agentId, true, runs(a)) + helpers(a.agentId)).join('');
-  const lead = agents.filter(a => a.role !== 'worker' && !a.parent).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : mark(a.provider), `${a.person} · ${a.rank}`, say(a), a.agentId, false, runs(a)) + helpers(a.agentId)).join('');
-  const tasks = busy() || S.conv.status === 'interrupted' ? pl?.tasks.map((t, i) => { const w = taskPerson(t); return row(stateIcon(t.status), `${L("Görev {0}", i + 1)} · ${t.title}`, t.status === 'running' ? S.agents.get(t.agentId)?.text : TASK[t.status], t.agentId, false, [w.name, w.rank, whoRuns(t)].filter(Boolean).join(' · ')) + (t.agentId ? helpers(t.agentId) : ''); }).join('') ?? '' : '';
+  const helpers = id => agents.filter(a => a.parent === id).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : stateIcon('done'), L("Yardımcı"), [a.name, WORKING.includes(a.state) ? a.text || a.verb : ''].filter(Boolean).join(' · '), a.agentId, true, runs(a)) + helpers(a.agentId)).join('');
+  const lead = agents.filter(a => a.role !== 'worker' && !a.parent).map(a => row(WORKING.includes(a.state) ? spin(a.provider) : mark(a.provider), pname(a.provider), say(a), a.agentId, false, modelInfo(a)) + helpers(a.agentId)).join('');
+  const tasks = busy() || S.conv.status === 'interrupted' ? pl?.tasks.map((t, i) => row(stateIcon(t.status), `${L("Görev {0}", i + 1)} · ${t.title}`, t.status === 'running' ? S.agents.get(t.agentId)?.text : TASK[t.status], t.agentId, false, whoRuns(t)) + (t.agentId ? helpers(t.agentId) : '')).join('') ?? '' : '';
   return lead || tasks ? `<div class="team">${lead}${tasks}</div>` : '';
 }
 function drawThreads(p) {
@@ -204,7 +204,7 @@ const activeAccounts = () => S.accounts.filter(a => a.active && a.status === 're
 let teamKey = '';
 function drawOfficeQuota() {
   const box = $('officeQuota'); if (!box) return;
-  put2(box, activeAccounts().map(a => { const n = quota(a).tight; return `<span class="quota" tabindex="0" data-tip="${esc(accountTip(a))}">${mark(a.provider)}${n == null ? L("bilinmiyor") : `${L("{0} kaldı", percent.format(n / 100))}<span class="ring ${n < 15 ? 'low' : ''}" style="--v:${n}%"></span>`}</span>`; }).join(''));
+  put2(box, activeAccounts().map(a => { const n = quota(a).tight; return `<span class="quota" tabindex="0" data-tip="${esc(accountTip(a))}">${mark(a.provider)}${n == null ? L("bilinmiyor") : ringHtml(a)}</span>`; }).join(''));
   const team = activeAccounts().map(a => ({ provider: a.provider, name: personOf(null, a.provider).name, rank: RANK.lead, model: S.settings.leadModel?.[a.provider] || '', effort: S.settings.leadEffort?.[a.provider] || '' })), key = JSON.stringify(team), sim = $('scene')?.contentWindow?.officeSim;
   if (sim && teamKey !== key) { teamKey = key; sim.setMembers(team); }
 }

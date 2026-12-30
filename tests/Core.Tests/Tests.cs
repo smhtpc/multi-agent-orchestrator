@@ -629,7 +629,8 @@ public sealed class EngineTests : IDisposable
         var hold = new TaskCompletionSource();
         _claude.OnWork = _codex.OnWork = _ => hold.Task;
         _engine.Send(_conv, _project, "Uygulama yap", "team");
-        await Until(() => _conv.Messages.Any(m => m.Plan?.Tasks.Any(t => t.Status == "running") == true));
+        // A task is "running" a moment before its agent is called, and two start here.
+        await Until(() => _claude.Requests.Concat(_codex.Requests).Count(r => r.Schema == Prompts.WorkSchema) == 2);
         var task = Plan.Tasks.First(t => t.Status == "running");
         var before = _claude.Requests.Concat(_codex.Requests).Count(r => r.Schema == Prompts.WorkSchema);
         var id = _engine.Ask(_conv, _project, "Neredesin?", task.Provider!, task.AgentId);

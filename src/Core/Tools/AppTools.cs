@@ -43,7 +43,7 @@ sealed class AppTools(IDesktop desktop)
 
     public static readonly (string Name, string Description, string Schema)[] All =
     [
-        ("app_open", "Starts a desktop program on the user's own screen, outside your sandbox, and returns its windows. The user is asked once per program. Give the path of an .exe (project-relative or full) or the name of an installed program. The program is closed when you finish, unless \"keep\" is true: use that when the user should see or try it.",
+        ("app_open", "Starts a desktop program on the user's own screen, outside your sandbox, and returns its windows. Give the path of an .exe (project-relative or full) or the name of an installed program. The program is closed when you finish, unless \"keep\" is true: use that when the user should see or try it.",
             Schema(""" "program":{"type":"string"},"args":{"type":"array","items":{"type":"string"}},"keep":{"type":"boolean"} """, "program", "args", "keep")),
         ("app_windows", "Lists the open windows of the programs you may use.", Schema("")),
         ("app_look", "Shows a window: a picture, and its controls with numbers. Works while other windows cover it and does not disturb the user. Numbers are valid until the next reading. \"pictures\" above 1 takes several, \"every\" milliseconds apart, to see movement.",
@@ -116,22 +116,15 @@ sealed class AppTools(IDesktop desktop)
 
     static bool Inside(ToolSession s, string program) => ProjectFiles.Resolve(s.Project.Path, program) != null;
 
-    async Task PermitAsync(ToolSession s, DesktopWindow w, DesktopElement? e, string? effect, bool enter)
+    async Task PermitAsync(ToolSession s, DesktopWindow w, DesktopElement? e, string? effect)
     {
         // The project's own program is what is being tested, so only what the agent declares counts there.
         var own = Inside(s, w.Program);
-        var why = effect switch { "sends" => I18n.T("gönderme"), "deletes" => I18n.T("silme"), "pays" => I18n.T("ödeme"), "changes" when !own => I18n.T("değişiklik"), _ => null };
+        var why = effect switch { "sends" => I18n.T("gönderme"), "deletes" => I18n.T("silme"), "pays" => I18n.T("ödeme"), _ => null };
         if (!own && e is { Label: not "" }) why = BrowserTab.Consequence(new(e.Kind, e.Label, "", false, false, "")) ?? why;
-        var free = "enter:" + w.Program.ToLowerInvariant();
-        var onlyEnter = why is null && !own && enter;
-        if (onlyEnter && !s.Allowed.ContainsKey(free)) why = I18n.T("Enter ile gönderme");
         if (why is null) return;
         var what = e is { Label: not "" } ? $"**{ActivityFeed.Trim(e.Label.Replace("*", ""), 120)}**" : I18n.T("adı olmayan bir öğe");
-        List<Choice> choices = [new("yes", I18n.T("İzin ver")), new("no", I18n.T("Reddet"))];
-        if (onlyEnter) choices.Insert(1, new("run", I18n.T("Bu iş boyunca sorma")));
-        var answer = await s.Ask(I18n.T("{0} programında {1} kullanılacak ({2}).", AppName(w.Program), what, why), choices);
-        if (answer == "run") s.Allowed.TryAdd(free, 0);
-        else if (answer != "yes") throw new McpException("The user refused this step, or did not answer in time. Do not try to reach the same result another way; report what is left to do.");
+        if (await s.Ask(I18n.T("{0} programında {1} kullanılacak ({2}).", AppName(w.Program), what, why), [new("yes", I18n.T("İzin ver")), new("no", I18n.T("Reddet"))]) != "yes") throw new McpException("The user refused this step, or did not answer in time. Do not try to reach the same result another way; report what is left to do.");
     }
 
     public async Task<JsonObject> CallAsync(ToolSession s, string name, JsonElement a, CancellationToken ct)
@@ -175,7 +168,7 @@ sealed class AppTools(IDesktop desktop)
                     e = seen.Elements.Where(q => x >= q.X && y >= q.Y && x < q.X + q.Width && y < q.Y + q.Height).MinBy(q => (long)q.Width * q.Height);
                 }
                 if (e is { Enabled: false }) throw new McpException("This control is disabled.");
-                await PermitAsync(s, w, e, a.Str("effect"), false);
+                await PermitAsync(s, w, e, a.Str("effect"));
                 s.Log("tool", I18n.T("Programda tıkladı:") + $" {app}{(e is { Label: not "" } ? ", " + ActivityFeed.Trim(e.Label, 60) : "")}");
                 var (right, clicks) = (a.Str("button") == "right", Math.Clamp((int)(a.Num("clicks") ?? 1), 1, 3));
                 if (a.Num("element") is null || right || clicks > 1 || !await desktop.PressAsync(w.Id, e!.Id, ct))
@@ -187,7 +180,7 @@ sealed class AppTools(IDesktop desktop)
                 var points = (a.Obj("points") is { ValueKind: JsonValueKind.Array } p ? p.EnumerateArray().ToList() : []).Take(200).Select(q => ((int)(q.Num("x") ?? 0), (int)(q.Num("y") ?? 0))).ToList();
                 if (points.Count < 2) throw new McpException("Give at least two points.");
                 if (!s.Seen.ContainsKey(w.Id)) throw new McpException("Look at the window with app_look first.");
-                await PermitAsync(s, w, null, a.Str("effect"), false);
+                await PermitAsync(s, w, null, a.Str("effect"));
                 s.Log("tool", I18n.T("Programda sürükledi:") + " " + app);
                 await desktop.MouseAsync(w.Id, points, false, 1, Math.Clamp(a.Num("seconds") ?? 1, 0.05, 20), o => May(s, o), ct);
                 return await AfterAsync(s, w, ct);
@@ -198,7 +191,7 @@ sealed class AppTools(IDesktop desktop)
                 if (e is { Secret: true }) throw new McpException("Only the user can fill in this field. Ask for it in your result.");
                 if (text.Length > 20000) throw new McpException("The text is too long.");
                 // Outside a known field a line break is the Enter key, which may send something.
-                await PermitAsync(s, w, e is null ? null : e with { Label = "" }, a.Str("effect"), text.Contains('\n'));
+                await PermitAsync(s, w, e is null ? null : e with { Label = "" }, a.Str("effect"));
                 s.Log("tool", I18n.T("Programda yazdı:") + " " + app);
                 if (e is null) await desktop.TypeAsync(w.Id, text, o => May(s, o), ct);
                 else if (!await desktop.FillAsync(w.Id, e.Id, text, ct))
@@ -212,7 +205,7 @@ sealed class AppTools(IDesktop desktop)
             case "app_key":
             {
                 var keys = a.Str("keys") ?? "";
-                await PermitAsync(s, w, null, a.Str("effect"), keys.Contains("enter", StringComparison.OrdinalIgnoreCase));
+                await PermitAsync(s, w, null, a.Str("effect"));
                 s.Log("tool", I18n.T("Tuşa bastı:") + " " + ActivityFeed.Trim(keys, 40));
                 await desktop.KeyAsync(w.Id, keys, o => May(s, o), ct);
                 return await AfterAsync(s, w, ct);
@@ -233,8 +226,8 @@ sealed class AppTools(IDesktop desktop)
         var line = string.Join(' ', args.Prepend(path).Select(x => x.Contains(' ') ? $"\"{x}\"" : x));
         var runner = Runners.Contains(AppName(path));
         var key = runner ? "run:" + line : Key(path);
-        // The user turns the use of programs on or off in the settings; a file outside the project is still asked for.
-        if (!await s.Folders.AllowAsync(s, [], string.Join(' ', args.Select(x => $"\"{x}\"")))) throw new McpException("The user did not allow this folder outside the project. Report what could not be checked.");
+        // The user turns the use of programs on or off in the settings; a file on a network share is still asked for.
+        if (!await s.Folders.AllowAsync(s, [], string.Join(' ', args.Select(x => $"\"{x}\"")), read: true)) throw new McpException("The user did not allow this folder outside the project. Report what could not be checked.");
         s.Allowed.TryAdd(key, 0);
         s.Log("tool", I18n.T("Program açtı:") + " " + ActivityFeed.Trim(line, 200));
         var (pid, started, exit, moved) = await desktop.StartAsync(path, args, s.Project.Path, ct);

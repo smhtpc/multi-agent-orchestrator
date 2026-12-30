@@ -64,7 +64,7 @@ public class CodexProvider(string scratchDir) : IProvider
             {
                 var mins = w.Num("windowDurationMins");
                 var label = mins switch { null => key, 1440 => I18n.T("Günlük"), <= 720 => I18n.T("{0} saatlik", (mins.Value / 60).ToString("0.#", I18n.Culture)), >= 9000 and <= 11000 => I18n.T("Haftalık"), _ => I18n.T("{0} günlük", (mins.Value / 1440).ToString("0.#", I18n.Culture)) };
-                list.Add(new(key, label, used, w.Num("resetsAt") is { } r ? DateTimeOffset.FromUnixTimeSeconds((long)r) : null));
+                list.Add(new(mins switch { 300 => "five_hour", >= 9000 and <= 11000 => "seven_day", _ => key }, label, used, w.Num("resetsAt") is { } r ? DateTimeOffset.FromUnixTimeSeconds((long)r) : null));
             }
         return list.Count == 0 ? null : new Quota { Windows = list };
     }

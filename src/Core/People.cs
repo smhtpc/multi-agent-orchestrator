@@ -27,7 +27,7 @@ public static class People
 
     /// <summary>Lets the agents understand the user, who reads these names on the screen.</summary>
     public static string Note(IEnumerable<string> providers, Plan? plan = null) =>
-        "On the screen the user sees the team under these names: " + string.Join(", ", providers.Distinct().Select(p => $"{Name(Lead(p))} is the {p} lead, {Name(Reviewer(p))} is {p} as the reviewer"))
+        "In the 3D office, a playful view of the app, the user sees the team under these names: " + string.Join(", ", providers.Distinct().Select(p => $"{Name(Lead(p))} is the {p} lead, {Name(Reviewer(p))} is {p} as the reviewer"))
         + (plan is null ? "" : "; " + string.Join(", ", plan.Tasks.Take(16).Select(t => $"{Name(Worker(plan, t))} has task [{t.Id}]")))
-        + ". Use this only to understand whom the user means.\n\n";
+        + ". Use this only to understand whom the user means, and never write these names yourself.\n\n";
 }

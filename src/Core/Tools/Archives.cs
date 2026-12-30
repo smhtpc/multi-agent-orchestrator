@@ -31,7 +31,7 @@ public static class Archives
     public static async Task<JsonObject> CallAsync(ToolSession s, string name, JsonElement a, CancellationToken ct)
     {
         string Arg(string key) => a.Str(key) is { Length: > 0 } v ? v : throw new McpException($"\"{key}\" is missing.");
-        var path = await FileAsync(s, Arg("path"));
+        var path = Locate(s, Arg("path"));
         var password = a.Str("password") is { Length: > 0 } p ? p : null;
         s.Log("tool", (name switch { "archive_list" => I18n.T("Arşive baktı:"), "archive_read" => I18n.T("Arşivden okudu:"), _ => I18n.T("Arşivi açtı:") }) + " " + Path.GetFileName(path) + (name == "archive_read" ? ", " + a.Str("file") : ""));
         try
@@ -51,15 +51,14 @@ public static class Archives
         }
     }
 
-    /// <summary>Files of the project and of the chat are open to every agent. Any other place needs the user's word.</summary>
-    static async Task<string> FileAsync(ToolSession s, string path)
+    /// <summary>Reading is free everywhere on this PC.</summary>
+    static string Locate(ToolSession s, string path)
     {
         var full = ProjectFiles.Resolve(s.Project.Path, path) ?? (s.Files is { } files ? ProjectFiles.Resolve(files, path) : null);
         if (full is null)
         {
             try { full = Path.GetFullPath(path, s.Project.Path); } catch (ArgumentException) { throw new McpException("This is not a path."); }
             if (full.StartsWith(@"\\", StringComparison.Ordinal)) throw new McpException("Copy the file to this PC first.");
-            if (!await s.Folders.AllowAsync(s, [full])) throw new McpException("The user does not want this file to be opened.");
         }
         return File.Exists(full) ? full : throw new McpException("There is no such file: " + path);
     }

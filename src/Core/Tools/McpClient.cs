@@ -9,7 +9,8 @@ namespace Orchestrator.Core.Tools;
 public class McpException(string m) : Exception(m);
 
 /// <param name="ReadOnly">The server declares that the tool changes nothing.</param>
-public record McpTool(string Name, string Description, JsonElement Schema, bool ReadOnly);
+/// <param name="Destructive">The server declares that the tool can destroy something.</param>
+public record McpTool(string Name, string Description, JsonElement Schema, bool ReadOnly, bool Destructive = false);
 
 /// <summary>Talks to one MCP server, either a program (stdio) or an address (streamable HTTP).</summary>
 public abstract class McpClient : IAsyncDisposable
@@ -45,7 +46,7 @@ public abstract class McpClient : IAsyncDisposable
             var r = await CallAsync("tools/list", cursor is null ? new JsonObject() : new JsonObject { ["cursor"] = cursor }, TimeSpan.FromSeconds(60), ct);
             foreach (var t in r.Obj("tools")?.EnumerateArray().ToList() ?? [])
                 if (t.Str("name") is { } name)
-                    list.Add(new(name, t.Str("description") ?? "", t.Obj("inputSchema") ?? JsonSerializer.SerializeToElement(new { type = "object" }), t.Obj("annotations")?.Bool("readOnlyHint") == true));
+                    list.Add(new(name, t.Str("description") ?? "", t.Obj("inputSchema") ?? JsonSerializer.SerializeToElement(new { type = "object" }), t.Obj("annotations")?.Bool("readOnlyHint") == true, t.Obj("annotations")?.Bool("destructiveHint") == true));
             cursor = r.Str("nextCursor");
         } while (cursor != null && list.Count < 2000);
         return list;
