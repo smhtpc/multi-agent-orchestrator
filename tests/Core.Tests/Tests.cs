@@ -241,7 +241,7 @@ public sealed class EngineTests : IDisposable
     async Task AddBoth() { foreach (var p in new[] { "claude", "codex" }) await _accounts.RefreshAsync(_accounts.Add(p, null, false).Id); }
     async Task Until(Func<bool> ok) { for (var i = 0; i < 1000; i++) { if (ok()) return; await Task.Delay(10); } Assert.Fail("Zaman aşımı: " + string.Join(" | ", _conv.Messages.Select(m => m.Kind + ":" + m.Text))); }
     Task Done() => Until(() => !_engine.AnyRunning && _conv.Status is not "running");
-    string Kinds => string.Join(' ', _conv.Messages.Select(m => m.Kind));
+    string Kinds => string.Join(' ', _conv.Messages.Where(m => m.Kind != "report").Select(m => m.Kind));
     Plan Plan => _conv.Messages.Last(m => m.Plan != null).Plan!;
     static AgentResult Reply(object o) => new(Failure.None, "", JsonSerializer.SerializeToElement(o, Json.Options), "s-1");
 
@@ -618,6 +618,35 @@ public sealed class EngineTests : IDisposable
         _engine.Send(_conv, _project, "CSV olsun", "team");
         await Done();
         Assert.Equal(("answered", "CSV"), (q.State, q.Answer));
+    }
+
+    [Fact]
+    public async Task Each_finished_task_tells_the_user_how_it_went()
+    {
+        await AddBoth();
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && r.Prompt.Contains("(t1)") ? Reply(new { status = "done", summary = "teknik", notes = "", report = "Kayıt hazır." }) : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        var told = _conv.Messages.Where(m => m.Kind == "report").ToList();
+        Assert.Equal(Plan.Tasks.Select(t => t.AgentId).Order(), told.Select(m => m.AgentId).Order());
+        Assert.Equal("Kayıt hazır.", told.Single(m => m.AgentId == Plan.Tasks[0].AgentId).Text);
+        Assert.Contains("teknik", Plan.Tasks[0].Result);
+    }
+
+    [Fact]
+    public async Task A_question_can_still_be_answered_after_the_work_stopped()
+    {
+        await AddBoth();
+        _claude.Override = _codex.Override = r => r.Schema == Prompts.WorkSchema && r.Prompt.Contains("(t1)") && !r.Prompt.Contains("answered: CSV") ? Reply(Needs("Hangi biçim?")) : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Until(() => _conv.Status == "question");
+        var q = _conv.Messages.Single(m => m.Question != null);
+        _engine.Stop(_conv.Id);
+        await Until(() => _conv.Status == "interrupted");
+        Assert.True(_conv.Waits(q));
+        _engine.Answer(_conv, _project, q.Id, "CSV");
+        await Done();
+        Assert.Equal(("answered", "done"), (q.Question!.State, Plan.Tasks[0].Status));
     }
 
     [Fact]

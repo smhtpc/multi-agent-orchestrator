@@ -25,7 +25,7 @@ public static class Prompts
     public static string InterjectSchema(IEnumerable<string> providers) => Object(("reply", Str), ("forward", Array(Object(("taskId", Str), ("message", Str)))),
         ("newTasks", Array(TaskSchema(providers))), ("cancel", List), ("answers", Array(Object(("taskId", Str), ("answer", Str)))));
     public static readonly string PlanReviewSchema = Object(("approve", Bool), ("objections", Str));
-    public static readonly string WorkSchema = Object(("status", Enum("done", "needs_input", "blocked", "handover")), ("summary", Str), ("notes", Str), ("questions", Questions));
+    public static readonly string WorkSchema = Object(("status", Enum("done", "needs_input", "blocked", "handover")), ("summary", Str), ("notes", Str), ("report", Str), ("questions", Questions));
     const string Options = "\"questions\" holds up to 4 questions, asked together when they do not depend on each other. Give each one 2 to 5 options: a short \"label\" that is complete in itself and a \"description\" of what it means or leads to; put the one you recommend first. The user picks from them or writes something else. Set \"multiple\" to true when several options can be right together. Leave \"options\" empty for an open question, and \"questions\" empty when you ask nothing.";
     public static readonly string ReviewSchema = Object(("ok", Bool), ("summary", Str), ("issues", Array(Object(("title", Str), ("detail", Str), ("files", List)))));
 
@@ -269,6 +269,7 @@ public static class Prompts
         {Helpers}
         Do the task completely, with no placeholders. Do not touch files outside your list, do not run git commands that change the repository unless the task asks for exactly that, and stop every server that you start before you finish. Nobody watches while you work: when a step is refused, go on without it and say in "notes" what was left undone.
         Check your own result as far as you can. In "summary" say what you did and what the next agents need to know. Report "blocked" with the reason in "notes" if it cannot be done; never report "done" for unfinished work, and mention in "notes" any check you could not run.
+        "report" is shown to the user in the chat when your task ends, because they do not read "summary". Tell them in a few plain sentences what is done now, what the result means for them and what is still open, with the important numbers. Start with the outcome, leave out file names and inner workings they do not need, and use a small Markdown table only for comparisons. Leave it empty for "needs_input" and "handover".
         If a decision only the user can make blocks you and no sensible default exists, stop, report "needs_input" and ask in "questions". You will get the answer and can go on. {Options}
         Never sleep or keep running in order to wait for the user. When the next step needs them to do something first, for example to restart a program, report "needs_input": put what you have done and what they should do now into the question.
         Use the status "handover" only when a message tells you that your usage limit is almost used up.

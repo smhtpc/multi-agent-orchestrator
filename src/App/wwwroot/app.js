@@ -84,9 +84,18 @@ function md(src) {
   const out = [];
   let list = null, para = [];
   const flush = () => { if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; if (list) out.push(`<${list.t}>${list.i.map(x => `<li>${inline(x)}</li>`).join('')}</${list.t}>`); list = null; };
-  for (const line of s.split('\n')) {
+  const lines = s.split('\n'), cells = l => l.trim().replace(/^\|/, '').replace(/(^|[^\\])\|$/, '$1').split(/(?<!\\)\|/).map(c => c.trim().replaceAll('\\|', '|'));
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n], rule = lines[n + 1] ?? '';
     let m;
-    if (m = line.match(/^\u0001(\d+)\u0001$/)) { flush(); out.push(blocks[+m[1]]); }
+    if (line.includes('|') && rule.includes('|') && /^[\s|:-]*-[\s|:-]*$/.test(rule) && cells(line).length === cells(rule).length) {
+      flush();
+      const side = cells(rule).map(c => c.endsWith(':') ? c.startsWith(':') ? ' style="text-align:center"' : ' style="text-align:end"' : ''), row = (l, t) => { const c = cells(l); return `<tr>${side.map((a, i) => `<${t}${a}>${inline(c[i] ?? '')}</${t}>`).join('')}</tr>`; };
+      let body = '';
+      for (n++; lines[n + 1]?.includes('|'); n++) body += row(lines[n + 1], 'td');
+      out.push(`<div class="table" tabindex="0"><table><thead>${row(line, 'th')}</thead><tbody>${body}</tbody></table></div>`);
+    }
+    else if (m = line.match(/^\u0001(\d+)\u0001$/)) { flush(); out.push(blocks[+m[1]]); }
     else if (m = line.match(/^#{1,6}\s+(.*)/)) { flush(); out.push(`<h4>${inline(m[1])}</h4>`); }
     else if (m = line.match(/^\s*(?:([-*])|\d+[.)])\s+(.*)/)) { const t = m[1] ? 'ul' : 'ol'; if (para.length || (list && list.t !== t)) flush(); (list ??= { t, i: [] }).i.push(m[2]); }
     else if (!line.trim()) flush();
@@ -139,8 +148,13 @@ const accountTip = a => {
 
 // ---- menu and tooltip ----
 const menu = $('menu');
+let pressed = null; // The button whose menu was open when the mouse went down on it.
+addEventListener('pointerdown', e => { pressed = menuFor?.anchor.contains(e.target) ? menuFor.anchor : null; }, true);
+addEventListener('keydown', () => { pressed = null; }, true);
 let menuFor = null, menuAt = null; // Where a right click asked for it.
 function openMenu(anchor, build, side) {
+  // The press already closed the menu of this button; the click must not open it again.
+  if (pressed === anchor && !menuAt) { pressed = null; return; }
   const at = menuAt, draw = () => {
     const parts = build();
     menu.innerHTML = parts.map((i, n) => typeof i === 'string' ? i : `<button class="mi ${i.danger ? 'danger' : ''}" role="menuitem" data-n="${n}" ${i.off ? 'disabled' : ''}>${i.icon ? ic(i.icon) : i.mark ? mark(i.mark) : '<span></span>'}<span class="clip">${esc(i.label)}</span>${i.on ? ic('check') : ''}${i.sub ? `<span class="sub">${esc(i.sub)}</span>` : ''}</button>`).join('');
@@ -177,9 +191,11 @@ function showTip(t) {
   const x = beside ? (onLeft ? a.left - b.width - 8 : a.right + 8) : Math.max(8, Math.min(innerWidth - b.width - 8, a.left + (a.width - b.width) / 2)), y = beside ? Math.max(8, Math.min(innerHeight - b.height - 8, a.top + (a.height - b.height) / 2)) : a.bottom + b.height + 8 > innerHeight ? a.top - b.height - 6 : a.bottom + 6;
   tip.style.left = x + 'px'; tip.style.top = y + 'px';
 }
-document.addEventListener('mouseover', e => { const t = e.target.closest?.('[data-tip]'); hideTip(); if (t) tipTimer = setTimeout(() => t.isConnected && showTip(t), t.dataset.side ? 120 : 400); });
+// A redraw under a mouse that rests where it clicked is no new visit, so no tip follows a click.
+let clicked = null;
+document.addEventListener('mouseover', e => { const t = e.target.closest?.('[data-tip]'); hideTip(); if (clicked && Math.hypot(e.clientX - clicked.x, e.clientY - clicked.y) < 4) return; clicked = null; if (t) tipTimer = setTimeout(() => t.isConnected && showTip(t), t.dataset.side ? 120 : 400); });
 document.addEventListener('focusin', e => { if (e.target.matches?.('[data-tip]:focus-visible')) showTip(e.target); else hideTip(); });
-document.addEventListener('mousedown', hideTip, true); document.addEventListener('scroll', hideTip, true);
+document.addEventListener('mousedown', e => { clicked = { x: e.clientX, y: e.clientY }; hideTip(); }, true); document.addEventListener('scroll', hideTip, true);
 
 // ---- sidebar ----
 function drawAccounts() {
@@ -306,6 +322,7 @@ function messageHtml(m) {
   if (m.author === 'user') return `<div class="user">${m.target ? `<span class="to">${mark(m.provider)}${esc(L("Yalnızca {0}", m.name))}</span>` : ''}${filesHtml(m)}${m.text ? `<div>${esc(m.text)}</div>` : ''}${awaited(m) ? `<span class="to"><span class="spin"></span>${esc(L("{0} yanıtlıyor", m.name))}</span>` : ''}</div>`;
   if (m.plan) return planHtml(m);
   if (m.question) return questionHtml(m);
+  if (m.kind === 'report') return `<div class="msg">${byLine(m, esc(m.tags.join(', ')), S.conv.messages.flatMap(x => x.plan?.tasks ?? []).find(t => t.agentId === m.agentId)?.title)}${md(m.text)}</div>`;
   if (m.kind === 'notice') return `<div class="notice">${md(m.text)}</div>`;
   if (m.kind === 'error') return `<div class="error">${md(m.text)}</div>`;
   const us = Object.entries(m.usage ?? {}), sum = us.reduce((n, [, u]) => n + u.input + u.output, 0);

@@ -1486,6 +1486,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         if (res.Failure is Failure.Quota)
             Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} kotası doldu. \"{1}\" uygun bir sağlayıcıya aktarılacak ya da kota sıfırlanınca sürecek.", Name(account.Provider), t.Title) });
         if (passed) Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} kotası bitmek üzere. \"{1}\" kaldığı yerden başka bir sağlayıcıyla sürüyor.", Name(account.Provider), t.Title) });
+        // The end of the work has a message of its own, so a plan with one task needs no second one unless nobody reviews it.
+        if (t.Status is "done" or "failed" && (plan.Tasks.Count > 1 || S.ReviewRounds == 0) && (res.Data?.Str("report") is { Length: > 0 } own ? own : t.Result) is { Length: > 0 } report)
+            Post(r.Conv, new ChatMessage { Author = "agent", Kind = "report", AgentId = agentId, Provider = account.Provider, Name = Name(account.Provider), Text = report, Tags = [t.Status == "done" ? I18n.T("Tamamlandı") : I18n.T("Tamamlanamadı")] });
         Agent(t.Status switch { "done" => "done", "failed" => "error", _ => res.Failure == Failure.Quota ? "waiting_quota" : "idle" }, t.Result ?? "");
         Post(r.Conv, msg);
     }

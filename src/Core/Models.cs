@@ -311,7 +311,7 @@ public class ChatMessage
     public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
     /// <summary>user, agent, system</summary>
     public string Author { get; set; } = "system";
-    /// <summary>text, proposal, critique, question, plan, review, final, changes, notice, error</summary>
+    /// <summary>text, proposal, critique, question, plan, report (what a finished task tells the user), review, final, changes, notice, error</summary>
     public string Kind { get; set; } = "text";
     public string? Provider { get; set; }
     public string? Name { get; set; }

@@ -39,7 +39,7 @@ public static class Past
         return string.Join("\n\n", lines) + (cut || left > 0 ? $"\n\n[The complete chat is in {transcript}. Search it before you rely on something that is shortened or left out here.]" : "");
     }
 
-    static bool Counts(ChatMessage m) => m.Kind is "text" or "final" or "question" or "plan" or "review" or "changes" or "error";
+    static bool Counts(ChatMessage m) => m.Kind is "text" or "report" or "final" or "question" or "plan" or "review" or "changes" or "error";
 
     static string Render(ChatMessage m)
     {
