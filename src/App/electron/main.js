@@ -45,11 +45,24 @@ async function pick(m) {
 const own = url => url.startsWith(start.origin + '/');
 function outside(url) { if (/^https?:\/\//i.test(url)) tell({ type: 'outside', url }); }
 
+const web = url => /^https?:\/\//i.test(url) && !url.startsWith(start.origin);
+/** The browser tab of the panel: ordinary web pages, apart from the app, with nothing of the app in them. */
+function browserPage(c) {
+  c.setWindowOpenHandler(({ url }) => { if (web(url)) c.loadURL(url); return { action: 'deny' }; });
+  const keep = e => { if (!web(e.url) && e.url !== 'about:blank') e.preventDefault(); };
+  c.on('will-navigate', keep);
+  c.on('will-redirect', keep);
+}
 app.on('web-contents-created', (_, c) => {
+  if (c.getType() === 'webview') return browserPage(c);
   c.setWindowOpenHandler(({ url }) => { outside(url); return { action: 'deny' }; });
   // Pages that agents made are shown in frames; those stay inside too.
   c.on('will-frame-navigate', e => { if (own(e.url) || (!e.isMainFrame && /^(about|blob|data):/.test(e.url))) return; e.preventDefault(); if (e.isMainFrame) outside(e.url); });
-  c.on('will-attach-webview', e => e.preventDefault());
+  c.on('will-attach-webview', (e, prefs, params) => {
+    if (!own(c.getURL()) || params.partition !== 'persist:browser' || params.src !== 'about:blank') return e.preventDefault();
+    delete prefs.preload;
+    Object.assign(prefs, { nodeIntegration: false, nodeIntegrationInSubFrames: false, contextIsolation: true, sandbox: true, devTools: false });
+  });
 });
 
 function readLook() {
@@ -80,12 +93,17 @@ Promise.all([told, app.whenReady()]).then(() => {
   s.setSpellCheckerDictionaryDownloadURL(start.origin + '/none/');
   s.on('will-download', e => e.preventDefault());
 
+  const browser = session.fromPartition('persist:browser');
+  browser.setPermissionRequestHandler((c, permission, answer) => answer(permission === 'fullscreen' || permission === 'clipboard-sanitized-write'));
+  browser.setPermissionCheckHandler((c, permission) => permission === 'fullscreen');
+  browser.on('will-download', e => e.preventDefault());
+
   const old = readLook();
   look = old ? { dark: old.Dark, color: old.Color } : { dark: nativeTheme.shouldUseDarkColors, color: nativeTheme.shouldUseDarkColors ? '#181818' : '#f7f7f7' };
   nativeTheme.themeSource = old ? (old.Dark ? 'dark' : 'light') : 'system';
   win = new BrowserWindow({
     ...place(old), minWidth: 480, minHeight: 400, show: false, title: start.title, icon: start.icon, backgroundColor: look.color, autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, devTools: false, spellcheck: true },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: true, devTools: false, spellcheck: true },
   });
   win.removeMenu();
   win.setAppDetails({ appId: start.appId, appIconPath: start.icon, appIconIndex: 0, relaunchCommand: start.relaunch, relaunchDisplayName: start.title });

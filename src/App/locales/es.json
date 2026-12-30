@@ -1002,6 +1002,13 @@
     "Bu dalı elle birleştirmeniz gerekmez.": "No hace falta fusionar esta rama a mano.",
     "Birleştirilemedi:": "No se pudo fusionar:",
     "Aynı satırlar iki dalda da değişmiş: {0}. Hiçbir şey değiştirilmedi. Hangisi kalsın?": "Las mismas líneas cambiaron en las dos ramas: {0}. No se cambió nada. ¿Cuál se queda?",
-    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "Este conflicto no se puede resolver automáticamente: {0}. No se cambió nada. Pide a los agentes que fusionen las dos ramas."
+    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "Este conflicto no se puede resolver automáticamente: {0}. No se cambió nada. Pide a los agentes que fusionen las dos ramas.",
+    "Tarayıcı": "Navegador",
+    "Tarayıcı yalnızca uygulamanın penceresinde çalışır": "El navegador solo funciona en la ventana de la aplicación",
+    "Geri": "Atrás",
+    "İleri": "Adelante",
+    "Adres yazın ya da arayın": "Escribe una dirección o busca",
+    "Adres": "Dirección",
+    "Kendi tarayıcınızda açın": "Abrir en tu navegador"
   }
 }

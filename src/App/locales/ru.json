@@ -1002,6 +1002,13 @@
     "Bu dalı elle birleştirmeniz gerekmez.": "Эту ветку не нужно объединять вручную.",
     "Birleştirilemedi:": "Не удалось объединить:",
     "Aynı satırlar iki dalda da değişmiş: {0}. Hiçbir şey değiştirilmedi. Hangisi kalsın?": "Одни и те же строки изменены в обеих ветках: {0}. Ничего не изменено. Что оставить?",
-    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "Этот конфликт нельзя решить автоматически: {0}. Ничего не изменено. Попросите агентов объединить ветки."
+    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "Этот конфликт нельзя решить автоматически: {0}. Ничего не изменено. Попросите агентов объединить ветки.",
+    "Tarayıcı": "Браузер",
+    "Tarayıcı yalnızca uygulamanın penceresinde çalışır": "Браузер работает только в окне приложения",
+    "Geri": "Назад",
+    "İleri": "Вперёд",
+    "Adres yazın ya da arayın": "Введите адрес или запрос",
+    "Adres": "Адрес",
+    "Kendi tarayıcınızda açın": "Открыть в своём браузере"
   }
 }

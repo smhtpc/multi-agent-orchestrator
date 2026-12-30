@@ -688,6 +688,16 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             {
                 Model = model, Effort = effort, ResumeId = resume, Helpers = taskTitle != null, Files = store.Attachments.Folder(r.Conv.Id), Steering = steering, Tools = tools, Permit = step => TeamTools.PermitAsync(session, step), OnActivity = x =>
                 {
+                    if (x is { Kind: "image", Path: { } made })
+                    {
+                        try
+                        {
+                            if (store.Attachments.Keep(r.Conv.Id, made) is { } picture)
+                                Post(r.Conv, new ChatMessage { Author = "agent", Kind = "text", AgentId = agentId, Provider = a.Provider, Name = Name(a.Provider), Text = "", Files = [picture] });
+                        }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log(agentId, "text", e.Message); }
+                        return;
+                    }
                     if (x.Helper is { } key) { Helper(key, x); return; }
                     if (x.Kind == "model")
                     {

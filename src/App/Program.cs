@@ -469,6 +469,14 @@ static class Program
             return Results.Text(Json.Write(UsageReport.Of(store, Proj(id), chats, chat != null)), "application/json");
         });
         app.MapGet("/api/projects/{id}/files", (string id, string? path, string? q) => { var p = Proj(id); return Results.Text(Json.Write(string.IsNullOrWhiteSpace(q) ? ProjectFiles.List(p.Path, path ?? "") : ProjectFiles.Search(p.Path, q.Trim())), "application/json"); });
+        // Pictures and films that the chat shows: from the project or from the chat's own files.
+        app.MapGet("/api/projects/{id}/media", (string id, string path, string? conv) =>
+        {
+            var full = ProjectFiles.Resolve(Proj(id).Path, path);
+            if ((full is null || !File.Exists(full)) && !string.IsNullOrEmpty(conv)) full = ProjectFiles.Resolve(store.Attachments.Folder(conv), path);
+            var type = Path.GetExtension(path).ToLowerInvariant() switch { ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".gif" => "image/gif", ".webp" => "image/webp", ".mp4" => "video/mp4", ".webm" => "video/webm", _ => null };
+            return full is null || type is null || !File.Exists(full) ? Results.NotFound() : Results.File(full, type, enableRangeProcessing: true);
+        });
         app.MapPost("/api/projects/{id}/reveal", (string id, Show b) =>
         {
             if (ProjectFiles.Resolve(Proj(id).Path, b.Path) is not { } full || !Path.Exists(full)) throw new UserError(I18n.T("Dosya bulunamadı."));

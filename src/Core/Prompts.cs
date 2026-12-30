@@ -32,7 +32,7 @@ public static class Prompts
     public static readonly string SplitSchema = Object(("possible", Bool), ("title", Str), ("instructions", Str), ("files", List), ("tier", Enum("light", "standard", "strong")), ("effort", Enum("low", "medium", "high", "xhigh")));
 
     const string Helpers = "You may call helpers of your own (the Agent tool, or spawn_agent) when your task has several large, independent parts that they can do at the same time, for example studying many files or writing separate modules. This paragraph is the user's permission for it. Each helper uses up the same quota, so do small or connected work yourself, and use a cheaper model for simple parts. Give every helper complete instructions and the files that are its own, within your list; your rules hold for helpers too. Wait for all of them and check their work before you reply.";
-    const string Language = "Write every text field in the language the user writes in. Be concrete and brief.";
+    const string Language = "Write every text field in the language the user writes in. Be concrete and brief. To show the user a picture or a video, write its full path in that text: the chat shows it, and several pictures make an album.";
 
     /// <summary>What a task is called on the screen: by its place in the plan. Ids can differ from that, because tasks are added later.</summary>
     public static string Number(Plan p, PlanTask t) => I18n.T("Görev {0}", p.Tasks.IndexOf(t) + 1);

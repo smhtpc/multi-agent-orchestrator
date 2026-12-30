@@ -1002,6 +1002,13 @@
     "Bu dalı elle birleştirmeniz gerekmez.": "此分支无需手动合并。",
     "Birleştirilemedi:": "无法合并：",
     "Aynı satırlar iki dalda da değişmiş: {0}. Hiçbir şey değiştirilmedi. Hangisi kalsın?": "两个分支都修改了相同的行：{0}。未做任何更改。保留哪一方？",
-    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "无法自动解决此冲突：{0}。未做任何更改。请让代理合并这两个分支。"
+    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "无法自动解决此冲突：{0}。未做任何更改。请让代理合并这两个分支。",
+    "Tarayıcı": "浏览器",
+    "Tarayıcı yalnızca uygulamanın penceresinde çalışır": "浏览器仅在应用窗口中可用",
+    "Geri": "后退",
+    "İleri": "前进",
+    "Adres yazın ya da arayın": "输入网址或搜索",
+    "Adres": "网址",
+    "Kendi tarayıcınızda açın": "在你的浏览器中打开"
   }
 }

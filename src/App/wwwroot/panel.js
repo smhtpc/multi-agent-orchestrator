@@ -1,10 +1,10 @@
 'use strict';
 // The project panel: chats by state, context, scheduled work, pinned pages and the office.
-const TABS = { threads: [L("İşler"), 'list'], context: [L("Bağlam"), 'book'], changes: [L("Değişiklikler"), 'branch'], terminal: [L("Terminal"), 'terminal'], scheduled: [L("Zamanlanmış"), 'clock'], view: [L("Özel görünüm"), 'star'] };
+const TABS = { threads: [L("İşler"), 'list'], context: [L("Bağlam"), 'book'], changes: [L("Değişiklikler"), 'branch'], terminal: [L("Terminal"), 'terminal'], browser: [L("Tarayıcı"), 'globe'], scheduled: [L("Zamanlanmış"), 'clock'], view: [L("Özel görünüm"), 'star'] };
 const DAYS = [[1, L("Pzt")], [2, L("Sal")], [3, L("Çar")], [4, L("Per")], [5, L("Cum")], [6, L("Cmt")], [0, L("Paz")]];
 S.tabs = (pref('tabs') || Object.keys(TABS).join('.')).split('.').filter(t => TABS[t]);
 if (!S.tabs.length) S.tabs = Object.keys(TABS);
-if (pref('tabsSeen') !== '2') { const newer = pref('tabsSeen') ? ['terminal'] : ['changes', 'terminal']; S.tabs = Object.keys(TABS).filter(t => newer.includes(t) || S.tabs.includes(t)); pref('tabs', S.tabs.join('.')); pref('tabsSeen', '2'); } // These tabs are newer than the choice.
+if (pref('tabsSeen') !== '3') { const newer = ['changes', 'terminal', 'browser'].slice(Number(pref('tabsSeen')) || 0); S.tabs = Object.keys(TABS).filter(t => newer.includes(t) || S.tabs.includes(t)); pref('tabs', S.tabs.join('.')); pref('tabsSeen', '3'); } // These tabs are newer than the choice.
 S.fileStamp = 0; S.dir = ''; S.query = ''; S.fileQuery = null; S.viewId = null; S.keys = {};
 const shownPanel = {};
 function put(tab, html, key = html) {
@@ -27,7 +27,30 @@ function drawPanel() {
   if ($('tabList').dataset.key !== tabs) { $('tabList').innerHTML = tabs; $('tabList').dataset.key = tabs; }
   $('panelWide').innerHTML = ic(S.wide ? 'narrow' : 'wide'); $('panelWide').dataset.tip = S.wide ? L("Paneli küçült") : L("Paneli genişlet"); $('panelWide').setAttribute('aria-label', $('panelWide').dataset.tip);
   for (const t in TABS) $('tab-' + t).hidden = t !== S.tab;
-  ({ threads: drawThreads, context: drawContext, changes: drawChanges, terminal: drawTerminal, scheduled: drawScheduled, view: drawView })[S.tab]?.(p);
+  ({ threads: drawThreads, context: drawContext, changes: drawChanges, terminal: drawTerminal, browser: drawBrowser, scheduled: drawScheduled, view: drawView })[S.tab]?.(p);
+}
+
+// ---- web ----
+// The page is made once and kept, so that what is open stays while other tabs are looked at.
+function drawBrowser() {
+  if ($('tab-browser').firstChild) return;
+  if (!window.appWindow) { $('tab-browser').innerHTML = empty('globe', L("Tarayıcı yalnızca uygulamanın penceresinde çalışır"), ''); return; }
+  const button = (id, icon, name) => `<button class="icon" id="${id}" aria-label="${name}" data-tip="${name}">${ic(icon)}</button>`;
+  $('tab-browser').innerHTML = `<form class="webBar" id="webForm">${button('webBack', 'back', L("Geri"))}${button('webForward', 'chev', L("İleri"))}${button('webReload', 'refresh', L("Yenile"))}<input dir="ltr" type="text" id="webUrl" spellcheck="false" autocomplete="off" placeholder="${L("Adres yazın ya da arayın")}" aria-label="${L("Adres")}">${button('webOut', 'open', L("Kendi tarayıcınızda açın"))}</form><webview id="web" partition="persist:browser" src="about:blank" allowpopups></webview>`;
+  const web = $('web'), url = $('webUrl');
+  let ready = false;
+  const moved = () => { const at = web.getURL(); if (document.activeElement !== url) url.value = at === 'about:blank' ? '' : at; $('webBack').disabled = !web.canGoBack(); $('webForward').disabled = !web.canGoForward(); };
+  web.addEventListener('dom-ready', () => { ready = true; moved(); });
+  for (const e of ['did-navigate', 'did-navigate-in-page']) web.addEventListener(e, () => ready && moved());
+  $('webForm').onsubmit = e => {
+    e.preventDefault();
+    const to = url.value.trim(); if (!to || !ready) return;
+    url.blur();
+    web.loadURL(/^https?:\/\//i.test(to) ? to : /^(localhost|127\.0\.0\.1)(:|\/|$)/i.test(to) ? 'http://' + to : /^[^\s/]+\.[a-z]{2,}(:\d+)?(\/|$)/i.test(to) ? 'https://' + to : 'https://www.google.com/search?q=' + encodeURIComponent(to)).catch(() => { });
+  };
+  const press = (id, f) => $(id).addEventListener('click', e => { e.preventDefault(); if (ready) f(); });
+  press('webBack', () => web.goBack()); press('webForward', () => web.goForward()); press('webReload', () => web.reload());
+  press('webOut', () => /^https?:/.test(web.getURL()) && window.open(web.getURL(), '_blank', 'noopener'));
 }
 
 // ---- chats ----

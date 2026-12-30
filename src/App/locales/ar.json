@@ -1002,6 +1002,13 @@
     "Bu dalı elle birleştirmeniz gerekmez.": "لا حاجة إلى دمج هذا الفرع يدويًا.",
     "Birleştirilemedi:": "تعذر الدمج:",
     "Aynı satırlar iki dalda da değişmiş: {0}. Hiçbir şey değiştirilmedi. Hangisi kalsın?": "تغيرت الأسطر نفسها في الفرعين: {0}. لم يتغير شيء. أيهما يبقى؟",
-    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "لا يمكن حل هذا التعارض تلقائيًا: {0}. لم يتغير شيء. اطلب من الوكلاء دمج الفرعين."
+    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "لا يمكن حل هذا التعارض تلقائيًا: {0}. لم يتغير شيء. اطلب من الوكلاء دمج الفرعين.",
+    "Tarayıcı": "المتصفح",
+    "Tarayıcı yalnızca uygulamanın penceresinde çalışır": "يعمل المتصفح في نافذة التطبيق فقط",
+    "Geri": "رجوع",
+    "İleri": "تقدم",
+    "Adres yazın ya da arayın": "اكتب عنوانًا أو ابحث",
+    "Adres": "العنوان",
+    "Kendi tarayıcınızda açın": "افتح في متصفحك"
   }
 }

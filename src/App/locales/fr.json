@@ -1002,6 +1002,13 @@
     "Bu dalı elle birleştirmeniz gerekmez.": "Inutile de fusionner cette branche à la main.",
     "Birleştirilemedi:": "Fusion impossible :",
     "Aynı satırlar iki dalda da değişmiş: {0}. Hiçbir şey değiştirilmedi. Hangisi kalsın?": "Les mêmes lignes ont changé dans les deux branches : {0}. Rien n’a été modifié. Laquelle garder ?",
-    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "Ce conflit ne peut pas être résolu automatiquement : {0}. Rien n’a été modifié. Demandez aux agents de fusionner les deux branches."
+    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "Ce conflit ne peut pas être résolu automatiquement : {0}. Rien n’a été modifié. Demandez aux agents de fusionner les deux branches.",
+    "Tarayıcı": "Navigateur",
+    "Tarayıcı yalnızca uygulamanın penceresinde çalışır": "Le navigateur ne fonctionne que dans la fenêtre de l’application",
+    "Geri": "Précédent",
+    "İleri": "Suivant",
+    "Adres yazın ya da arayın": "Saisissez une adresse ou recherchez",
+    "Adres": "Adresse",
+    "Kendi tarayıcınızda açın": "Ouvrir dans votre navigateur"
   }
 }

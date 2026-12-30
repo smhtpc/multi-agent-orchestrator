@@ -16,6 +16,7 @@ const PATHS = {
   sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600l1.400 1.400M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400', moon: 'M19.500 14.500A8 8 0 0 1 9.500 4.500a8 8 0 1 0 10 10z',
   clip: 'M19 11.500l-7.300 7.300a4.500 4.500 0 0 1-6.400-6.400l7.800-7.800a3 3 0 0 1 4.300 4.300l-7.800 7.800a1.500 1.500 0 0 1-2.200-2.200l7-7',
   team: 'M9 11.500a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM3 19c.6-3 3-4.700 6-4.700s5.400 1.700 6 4.700M16 5.400a3.200 3.200 0 0 1 0 5.900M18 14.700c1.600.7 2.700 2.200 3 4.300', bolt: 'M13 3.500L5.500 13.500H12l-1 7 7.500-10H12z', circle: 'M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14z', clock: 'M12 20a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 7.500V12l3 2', ask: 'M9 9.300a3 3 0 1 1 4.300 2.700c-.9.500-1.300 1-1.300 2M12 17.500v.1', dash: 'M7 12h10',
+  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c2.500 2.500 3.500 5.500 3.500 9s-1 6.500-3.500 9c-2.500-2.500-3.500-5.500-3.500-9s1-6.500 3.500-9z',
   file: 'M13.500 4H7.500A1.500 1.500 0 0 0 6 5.500v13A1.500 1.500 0 0 0 7.500 20h9a1.500 1.500 0 0 0 1.500-1.500V8.500zM13.500 4v4.500H18', book: 'M12 6.500C10 5 7.500 4.700 4 5v13c3.500-.3 6 0 8 1.500 2-1.500 4.500-1.800 8-1.500V5c-3.500-.3-6 0-8 1.500zM12 6.500v13', star: 'M12 4l2.400 5 5.600.7-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.700 9.600 9z', office: 'M3 8l9-5 9 5-9 5zM3 8v9l9 5 9-5V8M12 13v9M7.5 5.5l9 5v4', search: 'M10.800 17a6.200 6.200 0 1 0 0-12.400 6.200 6.200 0 0 0 0 12.400zM15.500 15.500L20 20', wide: 'M14 4.500h5.500V10M19.500 4.500L13.500 10.500M10 19.500H4.500V14M4.500 19.500l6-6', narrow: 'M19.500 10H14V4.500M14 10l5.500-5.500M4.500 14H10v5.500M10 14l-5.500 5.500', pin: 'M9 4h6l-.8 6 3.300 3.500h-11L9.800 10zM12 13.500V20', play: 'M8 5.500v13l10-6.500z', plug: 'M9 4v5M15 4v5M6.500 9h11v2.500a5.500 5.500 0 0 1-11 0zM12 17v3.500',
   branch: 'M7 8.500v7M7 8.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM7 19.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 8.500a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 8.500c0 4-6 3.500-9.300 5.800', terminal: 'M4 5.500h16v13H4zM7.500 9.500l2.500 2.500-2.500 2.500M12.500 15h4',
   memory: 'M7 3.500h10v17l-5-3.500-5 3.500zM10 8h4M10 11.500h4', chart: 'M4.500 4v15.500H20M8.500 16v-4M12.500 16V8M16.500 16v-6', back: 'M15 6l-6 6 6 6',
@@ -76,17 +77,33 @@ const showWork = (b, text) => {
 };
 const run = fn => async e => { try { await fn(e); } catch (x) { toast(x.message); } };
 // A web address opens in the browser; a file of the project is opened by the app itself.
+const PICTURE = /\.(png|jpe?g|gif|webp)$/i, FILM = /\.(mp4|webm)$/i;
+const unesc = s => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, c) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[c]);
+const fileLink = (path, label) => `<a href="#" data-file="${path}" title="${path}">${label}</a>`;
 const link = (all, text, angled, plain) => {
   const to = angled ?? plain;
   return /^https?:\/\//.test(to) ? `<a href="${to}" target="_blank" rel="noopener noreferrer">${text}</a>`
-    : /^([A-Za-z]:[\\/]|[^:#&]+$)/.test(to) ? `<a href="#" data-file="${to}" title="${to}">${text}</a>` : all;
+    : /^([A-Za-z]:[\\/]|[^:#&]+$)/.test(to) ? fileLink(to, text) : all;
 };
+// What agents write as code or as plain text is often a file: a full path, or in code also a path inside the project.
+const codeHtml = c => /^([A-Za-z]:[\\/][^:*?|\n]+|[\w .()-]+([\\/][\w .()-]+)+\.\w{1,8}|[\w()-]+\.(png|jpe?g|gif|webp|mp4|webm))$/.test(c) ? fileLink(c, `<code>${c}</code>`) : `<code>${c}</code>`;
+const barePaths = html => html.split(/(<a [^>]*>.*?<\/a>)/).map((p, i) => i % 2 ? p
+  : p.replace(/(^|[\s(>])([A-Za-z]:\\[^:*?|\n<>]*?\.[A-Za-z0-9]{1,8})(?=$|[\s),;<]|\.(\s|$))/g, (_, before, path) => before + fileLink(path, path))).join('');
+/** Pictures and films that a text names, shown under it; several pictures make an album. */
+function gallery(paths) {
+  const p = project();
+  if (!p || !paths.length) return '';
+  const url = path => `/api/projects/${p.id}/media?conv=${S.conv?.id ?? ''}&path=${encodeURIComponent(unesc(path))}`;
+  return `<div class="gallery ${paths.length > 1 ? 'album' : ''}">${paths.slice(0, 24).map(path => FILM.test(path) ? `<video controls preload="metadata" src="${url(path)}" title="${path}"></video>`
+    : `<button class="shot" data-picture="${url(path)}" title="${path}"><img alt="${path}" src="${url(path)}"></button>`).join('')}</div>`;
+}
 // Markdown subset. Everything is escaped first, so agent output can never become markup.
 function md(src) {
   const blocks = [];
   let s = esc(src).replace(/```[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, c) => '\n\u0001' + (blocks.push(`<pre><code>${c.replace(/\n$/, '')}</code></pre>`) - 1) + '\u0001\n');
-  const inline = t => t.split(/(`[^`]+`)/).map(p => p.startsWith('`') && p.length > 2 ? `<code>${p.slice(1, -1)}</code>`
-    : p.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\[([^\]]+)\]\((?:&lt;(.+?)&gt;|([^\s)]+|[A-Za-z]:[\\/][^)]*))\)/g, link)).join('');
+  const shown = new Set(), note = html => { for (const [, path] of html.matchAll(/data-file="([^"]*)"/g)) if (PICTURE.test(path) || FILM.test(path)) shown.add(path); return html; };
+  const inline = t => note(t.split(/(`[^`]+`)/).map(p => p.startsWith('`') && p.length > 2 ? codeHtml(p.slice(1, -1))
+    : barePaths(p.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/!?\[([^\]]*)\]\((?:&lt;(.+?)&gt;|([^\s)]+|[A-Za-z]:[\\/][^)]*))\)/g, link))).join(''));
   const out = [];
   let list = null, para = [];
   const flush = () => { if (para.length) out.push(`<p>${para.map(inline).join('<br>')}</p>`); para = []; if (list) out.push(`<${list.t}>${list.i.map(x => `<li>${inline(x)}</li>`).join('')}</${list.t}>`); list = null; };
@@ -108,7 +125,7 @@ function md(src) {
     else { if (list) flush(); para.push(line); }
   }
   flush();
-  return `<div class="md">${out.join('')}</div>`;
+  return `<div class="md">${out.join('')}${gallery([...shown])}</div>`;
 }
 
 // ---- limits ----
@@ -335,7 +352,7 @@ function messageHtml(m) {
   if (m.kind === 'notice') return `<div class="notice">${md(m.text)}</div>`;
   if (m.kind === 'error') return `<div class="error">${md(m.text)}</div>`;
   const us = Object.entries(m.usage ?? {}), sum = us.reduce((n, [, u]) => n + u.input + u.output, 0);
-  return `<div class="msg">${byLine(m, esc(m.tags.map(t => NOTE[t] ?? t).join(', ')))}${md(m.text)}${sum ? `<span class="usage" tabindex="0" data-tip="${esc(us.map(([p, u]) => pname(p) + ': ' + tokens(u)).join('\n'))}">${num(sum)} ${L("token kullanıldı")}</span>` : ''}</div>`;
+  return `<div class="msg">${byLine(m, esc(m.tags.map(t => NOTE[t] ?? t).join(', ')))}${md(m.text)}${filesHtml(m)}${sum ? `<span class="usage" tabindex="0" data-tip="${esc(us.map(([p, u]) => pname(p) + ': ' + tokens(u)).join('\n'))}">${num(sum)} ${L("token kullanıldı")}</span>` : ''}</div>`;
 }
 function drawLog(stick) {
   const log = $('log'), box = $('msgs');
@@ -859,8 +876,13 @@ document.addEventListener('click', run(async e => {
   const a = e.target.closest('a[data-file]');
   if (!a) return;
   e.preventDefault();
+  if (PICTURE.test(a.dataset.file)) return pictureDialog(a.dataset.file.split(/[\\/]/).pop(), `/api/projects/${project().id}/media?conv=${S.conv?.id ?? ''}&path=${encodeURIComponent(a.dataset.file)}`);
   await api('POST', `/api/projects/${project().id}/reveal`, { path: a.dataset.file.replace(/(:\d+)+$/, ''), open: true });
 }));
+const pictureDialog = (name, url) => dialog(`<header><h2 class="clip">${esc(name)}</h2>${closeBtn}</header><div class="scroll shot"><img alt="${esc(name)}" src="${esc(url)}"></div>`, {}, 'wide');
+document.addEventListener('click', e => { const b = e.target.closest('[data-picture]'); if (b) pictureDialog(b.title.split(/[\\/]/).pop(), b.dataset.picture); });
+// A path that names no file here shows nothing.
+document.addEventListener('error', e => { if (e.target.closest?.('.gallery')) (e.target.closest('.shot') ?? e.target).hidden = true; }, true);
 $('msgs').addEventListener('click', e => { const d = e.target.closest('summary')?.parentElement; if (d?.dataset.key) S.toggled.set(d.dataset.key, !d.open); });
 $('composer').onsubmit = run(async e => {
   e.preventDefault();

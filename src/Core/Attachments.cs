@@ -32,6 +32,17 @@ public partial class Attachments(string root)
         catch { try { Directory.Delete(dir, true); } catch (IOException) { } throw; }
     }
 
+    /// <summary>Copies a file that an agent made into the files of a chat.</summary>
+    public Attachment? Keep(string conversationId, string path)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists || file.Length > MaxSize) return null;
+        var id = NewId.Short();
+        var copy = Path.Combine(Directory.CreateDirectory(Path.Combine(Folder(conversationId), id)).FullName, file.Name);
+        file.CopyTo(copy);
+        return new(id, file.Name, file.Length, IsImage(file.Name));
+    }
+
     public void Discard(string id) { if (Id().IsMatch(id) && Path.Combine(Waiting, id) is var dir && Directory.Exists(dir)) Directory.Delete(dir, true); }
     /// <summary>Files that were added but never sent.</summary>
     public void Clean() { try { if (Directory.Exists(Waiting)) Directory.Delete(Waiting, true); } catch (IOException) { } }

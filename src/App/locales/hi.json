@@ -1002,6 +1002,13 @@
     "Bu dalı elle birleştirmeniz gerekmez.": "इस ब्रांच को हाथ से मर्ज करने की ज़रूरत नहीं।",
     "Birleştirilemedi:": "मर्ज नहीं हो सका:",
     "Aynı satırlar iki dalda da değişmiş: {0}. Hiçbir şey değiştirilmedi. Hangisi kalsın?": "दोनों ब्रांच में वही पंक्तियाँ बदली हैं: {0}। कुछ नहीं बदला गया। कौन सी रहे?",
-    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "यह टकराव अपने-आप हल नहीं हो सकता: {0}। कुछ नहीं बदला गया। एजेंटों से दोनों ब्रांच मर्ज करने को कहें।"
+    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "यह टकराव अपने-आप हल नहीं हो सकता: {0}। कुछ नहीं बदला गया। एजेंटों से दोनों ब्रांच मर्ज करने को कहें।",
+    "Tarayıcı": "ब्राउज़र",
+    "Tarayıcı yalnızca uygulamanın penceresinde çalışır": "ब्राउज़र केवल ऐप की विंडो में चलता है",
+    "Geri": "पीछे",
+    "İleri": "आगे",
+    "Adres yazın ya da arayın": "पता लिखें या खोजें",
+    "Adres": "पता",
+    "Kendi tarayıcınızda açın": "अपने ब्राउज़र में खोलें"
   }
 }

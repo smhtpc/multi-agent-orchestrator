@@ -195,7 +195,11 @@ public class CodexProvider(string scratchDir) : IProvider
                         Report(new("tool", I18n.T("Webde aradı:") + " " + i.Str("query"), Act: i.Obj("action")?.Str("type") == "openPage" ? "page" : "web", On: i.Obj("action")?.Str("url") ?? i.Str("query") ?? ""));
                         open.End(id);
                         break;
-                    case "imageGeneration" or "mcpToolCall" when !begins: open.End(id); break;
+                    case "imageGeneration" when !begins:
+                        if (i.Str("savedPath") is { Length: > 0 } made) Report(new("image", "", Path: made));
+                        open.End(id);
+                        break;
+                    case "mcpToolCall" when !begins: open.End(id); break;
                     case "fileChange" when i.Obj("changes") is { ValueKind: JsonValueKind.Array } ch:
                         var paths = ch.EnumerateArray().Select(f => f.Str("path")).OfType<string>().ToList();
                         edits[id] = paths;

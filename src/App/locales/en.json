@@ -1002,6 +1002,13 @@
     "Bu dalı elle birleştirmeniz gerekmez.": "You do not need to merge this branch by hand.",
     "Birleştirilemedi:": "Could not merge:",
     "Aynı satırlar iki dalda da değişmiş: {0}. Hiçbir şey değiştirilmedi. Hangisi kalsın?": "The same lines changed in both branches: {0}. Nothing was changed. Which one should stay?",
-    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "This conflict cannot be solved automatically: {0}. Nothing was changed. Ask the agents to merge the two branches."
+    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "This conflict cannot be solved automatically: {0}. Nothing was changed. Ask the agents to merge the two branches.",
+    "Tarayıcı": "Browser",
+    "Tarayıcı yalnızca uygulamanın penceresinde çalışır": "The browser works only in the app window",
+    "Geri": "Back",
+    "İleri": "Forward",
+    "Adres yazın ya da arayın": "Type an address or search",
+    "Adres": "Address",
+    "Kendi tarayıcınızda açın": "Open in your own browser"
   }
 }

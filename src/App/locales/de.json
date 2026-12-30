@@ -1002,6 +1002,13 @@
     "Bu dalı elle birleştirmeniz gerekmez.": "Diesen Zweig müssen Sie nicht selbst zusammenführen.",
     "Birleştirilemedi:": "Zusammenführen fehlgeschlagen:",
     "Aynı satırlar iki dalda da değişmiş: {0}. Hiçbir şey değiştirilmedi. Hangisi kalsın?": "Dieselben Zeilen wurden in beiden Zweigen geändert: {0}. Nichts wurde geändert. Welche Seite soll bleiben?",
-    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "Dieser Konflikt lässt sich nicht automatisch lösen: {0}. Nichts wurde geändert. Bitten Sie die Agenten, die beiden Zweige zusammenzuführen."
+    "Bu çakışma kendiliğinden çözülemiyor: {0}. Hiçbir şey değiştirilmedi. Ajanlardan iki dalı birleştirmelerini isteyin.": "Dieser Konflikt lässt sich nicht automatisch lösen: {0}. Nichts wurde geändert. Bitten Sie die Agenten, die beiden Zweige zusammenzuführen.",
+    "Tarayıcı": "Browser",
+    "Tarayıcı yalnızca uygulamanın penceresinde çalışır": "Der Browser läuft nur im App-Fenster",
+    "Geri": "Zurück",
+    "İleri": "Vorwärts",
+    "Adres yazın ya da arayın": "Adresse eingeben oder suchen",
+    "Adres": "Adresse",
+    "Kendi tarayıcınızda açın": "Im eigenen Browser öffnen"
   }
 }
