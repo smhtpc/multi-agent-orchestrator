@@ -31,7 +31,9 @@ To look around without using any quota:
 | Work | Tasks that do not touch the same files run at the same time |
 | Review | The one that did the least of the work checks the result and runs the tests; problems become new tasks |
 
-If one provider runs out of quota, its tasks go to the other. If both do, the app waits for the reset and carries on by itself. *Quick reply* asks a single agent and changes nothing.
+If one provider runs out of quota, its tasks go to the other. If both do, the app waits for the reset and carries on by itself. *Quick reply* asks a single agent and changes nothing. A small, clear job skips the debate: one agent does it and another reviews it.
+
+In the next message the agents go on with their own sessions, which their command line tools shorten when they get long. An agent that was not there gets the chat so far and a transcript that it can search.
 
 ## Features
 
@@ -79,6 +81,8 @@ A pixel-art office shows the team live. Walk around, click someone to see their 
 
 ### And also
 
+- Project memory: Claude and ChatGPT note what later chats should know in one shared list that you can read and change. Rules in `CLAUDE.md` and `AGENTS.md` hold for both.
+- Token usage of a project or a chat, by kind and by task.
 - Schedule jobs, for example by writing "every Monday at 9".
 - Pin files, set project instructions, and keep pages and tables the agents made in their own view.
 - Nine languages: English, Turkish, German, Spanish, French, Russian, Simplified Chinese, Hindi and Arabic. [Add another one](docs/DILLER.md) (guide in Turkish).

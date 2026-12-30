@@ -45,7 +45,7 @@ public class ParsingTests
     public void Claude_tokens_count_only_this_turn()
     {
         using var d = JsonDocument.Parse("""{"usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":300,"output_tokens":4},"modelUsage":{"x":{"inputTokens":999}}}""");
-        Assert.Equal(new TokenUsage(330, 300, 4), ClaudeProvider.ParseTokens(d.RootElement));
+        Assert.Equal(new TokenUsage(330, 300, 4, 20), ClaudeProvider.ParseTokens(d.RootElement));
     }
 
     [Fact]
@@ -200,6 +200,92 @@ public sealed class EngineTests : IDisposable
         var work = _claude.Requests.Concat(_codex.Requests).Single(r => r.Prompt.Contains("(t3)") && r.Schema == Prompts.WorkSchema);
         Assert.Equal((work.Account.Provider + "-large", "high"), (work.Model, work.Effort));
         Assert.Equal(_conv.Messages.Count, _store.LoadConversations().Single().Messages.Count);
+    }
+
+    [Fact]
+    public async Task Next_message_goes_on_with_the_sessions_and_falls_back_to_the_whole_chat()
+    {
+        await AddBoth();
+        _engine.Send(_conv, _project, "İlk istek", "quick");
+        await Done();
+        var first = _claude.Requests.Concat(_codex.Requests).Last(r => r.Schema == Prompts.AnswerSchema);
+        var provider = first.Account.Provider == "claude" ? _claude : _codex;
+        _engine.Send(_conv, _project, "İkinci istek", "quick");
+        await Done();
+        var second = provider.Requests.Last(r => r.Schema == Prompts.AnswerSchema);
+        Assert.NotNull(second.ResumeId);
+        Assert.DoesNotContain("İlk istek", second.Prompt);
+        // The CLI no longer knows the session.
+        provider.Override = r => r.ResumeId != null ? new(Failure.Other, "No conversation found") : null;
+        _engine.Send(_conv, _project, "Üçüncü istek", "quick");
+        await Done();
+        var third = provider.Requests.Last(r => r.Schema == Prompts.AnswerSchema);
+        Assert.Null(third.ResumeId);
+        Assert.Contains("İlk istek", third.Prompt);
+        Assert.Contains("İkinci istek", third.Prompt);
+        Assert.NotEqual("error", _conv.Messages[^1].Kind);
+    }
+
+    [Fact]
+    public async Task Small_job_skips_the_debate_and_keeps_the_review()
+    {
+        await AddBoth();
+        _engine.Send(_conv, _project, "Bu küçük iş: başlığı düzelt", "team");
+        await Done();
+        Assert.DoesNotContain("critique", Kinds);
+        Assert.Equal("done", Assert.Single(Plan.Tasks).Status);
+        var all = _claude.Requests.Concat(_codex.Requests).ToList();
+        Assert.Contains("başlığı düzelt", all.Single(r => r.Schema == Prompts.WorkSchema).Prompt);
+        Assert.Contains(all, r => r.Schema == Prompts.ReviewSchema);
+        Assert.DoesNotContain(all, r => r.Prompt.Contains("critique", StringComparison.OrdinalIgnoreCase) && r.Schema == Prompts.CritiqueSchema);
+    }
+
+    [Fact]
+    public async Task Usage_of_a_chat_is_counted_and_can_be_restored_from_the_logs()
+    {
+        await AddBoth();
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        var counted = _conv.Usage!.ToDictionary();
+        Assert.Equal(["claude", "codex"], counted.Keys.Order());
+        var report = UsageReport.Of(_store, _project, [_conv], true);
+        Assert.Equal(counted.Values.Sum(u => u.Input + u.Output), report.Rows.Sum(r => r.Tokens));
+        Assert.Equal(3, report.Tasks);
+        Assert.Equal(3, report.Files);
+        _conv.Usage = null;
+        _store.CountUsage(_conv);
+        Assert.Equal(counted.OrderBy(x => x.Key), _conv.Usage!.OrderBy(x => x.Key));
+    }
+
+    [Fact]
+    public void Past_keeps_the_first_request_and_recent_messages_and_points_to_the_rest()
+    {
+        var first = new string('a', 5000) + "SON";
+        List<ChatMessage> all = [new() { Author = "user", Text = first }];
+        for (var i = 0; i < 100; i++) all.Add(new() { Author = "agent", Name = "Claude", Text = $"cevap {i} " + new string('b', 3000) });
+        all.Add(new() { Author = "agent", Kind = "question", Text = "Hangi renk?", Question = new() { State = "answered", Answer = "mavi" } });
+        var text = Past.Text(all, "T.md", _ => "");
+        Assert.Contains(first, text);
+        Assert.Contains("mavi", text);
+        Assert.Contains(all[^2].Text, text);
+        Assert.Contains("T.md", text);
+        Assert.InRange(text.Length, 60_000, 115_000);
+        Assert.True(text.IndexOf("SON", StringComparison.Ordinal) < text.IndexOf("mavi", StringComparison.Ordinal));
+        Assert.Contains("left out", text[..(first.Length + 200)]);
+    }
+
+    [Fact]
+    public async Task Memory_of_the_project_reaches_both_providers()
+    {
+        await AddBoth();
+        _project.Memory = [new() { Text = "Düğmeler hep mavi olsun." }];
+        File.WriteAllText(Path.Combine(_project.Path, "CLAUDE.md"), "kurallar");
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        var fresh = _claude.Requests.Concat(_codex.Requests).Where(r => r.ResumeId is null && r.Schema == Prompts.ProposalSchema).ToList();
+        Assert.Equal(2, fresh.Count);
+        Assert.All(fresh, r => Assert.Contains("Düğmeler hep mavi olsun.", r.Prompt));
+        Assert.All(fresh, r => Assert.Equal(r.Account.Provider == "codex", r.Prompt.Contains("rules for agents in CLAUDE.md")));
     }
 
     [Fact]

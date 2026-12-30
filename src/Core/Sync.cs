@@ -10,7 +10,7 @@ namespace Orchestrator.Core;
 public record Owner(string Device, string Name, DateTimeOffset At, bool Handed = false, string? Branch = null, string? Base = null, string? Commit = null, string? Joined = null);
 
 /// <summary>What another PC needs to know about a project. The folder and the accounts are each PC's own.</summary>
-public record SharedProject(string Id, string Name, string? Repo, string Instructions, List<string> Pinned, List<ProjectView> Views);
+public record SharedProject(string Id, string Name, string? Repo, string Instructions, List<string> Pinned, List<ProjectView> Views, List<MemoryNote>? Memory = null);
 
 /// <summary>An answer is needed before the work can go on. Kind: repo, public.</summary>
 public class SyncQuestion(string kind, string message) : UserError(message) { public string Kind => kind; }
@@ -357,7 +357,7 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
         var files = Path.Combine(Home(p.Id), "files");
         SharedProject shared;
         var repo = await OriginAsync(p.Path);
-        lock (p.Views) shared = new(p.Id, p.Name, repo, p.Instructions, [.. p.Pinned], [.. p.Views]);
+        lock (p.Views) shared = new(p.Id, p.Name, repo, p.Instructions, [.. p.Pinned], [.. p.Views], [.. p.Memory]);
         Write(Path.Combine(Home(p.Id), "project.json"), shared);
         var kept = new HashSet<string>();
         foreach (var c in host.Chats(p.Id))
@@ -381,8 +381,8 @@ public partial class Sync(Store store, Hub ui, ISyncHost host)
         if (host.Busy(p.Id)) throw new UserError(I18n.T("Bu projede çalışma sürüyor."));
         if (Read<SharedProject>(Path.Combine(Home(p.Id), "project.json")) is { } s)
         {
-            var same = p.Instructions == s.Instructions && p.Pinned.SequenceEqual(s.Pinned) && Json.Write(p.Views) == Json.Write(s.Views);
-            if (!same) { p.Instructions = s.Instructions; p.Pinned = s.Pinned; lock (p.Views) { p.Views.Clear(); p.Views.AddRange(s.Views); } host.Put(p); }
+            var same = p.Instructions == s.Instructions && p.Pinned.SequenceEqual(s.Pinned) && Json.Write(p.Views) == Json.Write(s.Views) && (s.Memory is null || Json.Write(p.Memory) == Json.Write(s.Memory));
+            if (!same) { p.Instructions = s.Instructions; p.Pinned = s.Pinned; lock (p.Views) { p.Memory = s.Memory ?? p.Memory; p.Views.Clear(); p.Views.AddRange(s.Views); } host.Put(p); }
         }
         var here = host.Chats(p.Id);
         var there = new HashSet<string>();

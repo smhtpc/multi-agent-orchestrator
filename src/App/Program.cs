@@ -30,6 +30,7 @@ static class Program
     record Size(int Columns, int Rows);
     record PatchConnection(bool? Enabled, bool? Trusted);
     record PatchProject(string? Instructions, List<string>? Pinned);
+    record PutNote(string? Id, string Text);
     record AddView(string Path, string? Title);
     record Connect(string Url, string? Name);
     record PcName(string Name);
@@ -436,6 +437,30 @@ static class Program
             if (b.Instructions is { } i) p.Instructions = i.Trim() is { Length: <= 20000 } t ? t : throw new UserError(I18n.T("Talimatlar en çok 20.000 karakter olabilir."));
             if (b.Pinned is { } pins) p.Pinned = [.. pins.Where(x => ProjectFiles.Resolve(p.Path, x) != null).Distinct().Take(50)];
             ProjectsChanged();
+        });
+        // One note at a time, because agents may add some meanwhile. An empty text removes the note.
+        app.MapPut("/api/projects/{id}/memory", (string id, PutNote b) =>
+        {
+            var p = Proj(id);
+            if (sync.Blocked(id) is { } why) throw new UserError(why);
+            var text = b.Text.Trim();
+            if (text.Length > TeamTools.MaxNote) throw new UserError(I18n.T("Bir not en çok {0} karakter olabilir.", TeamTools.MaxNote));
+            lock (p.Views)
+            {
+                var at = p.Memory.FindIndex(n => n.Id == b.Id);
+                if (text == "") p.Memory = [.. p.Memory.Where(n => n.Id != b.Id)];
+                else if (at >= 0) p.Memory = [.. p.Memory.Select(n => n.Id == b.Id ? new MemoryNote { Id = n.Id, Text = text } : n)];
+                else if (p.Memory.Count >= TeamTools.MaxNotes) throw new UserError(I18n.T("Hafıza dolu. Önce gerekmeyen notları silin."));
+                else p.Memory = [.. p.Memory, new MemoryNote { Text = text }];
+            }
+            ProjectsChanged();
+            return Results.Text(Json.Write(p.Memory), "application/json");
+        });
+        app.MapGet("/api/projects/{id}/usage", (string id, string? chat) =>
+        {
+            List<Conversation> chats;
+            lock (gate) chats = [.. conversations.Values.Where(c => c.ProjectId == id && (chat is null || c.Id == chat))];
+            return Results.Text(Json.Write(UsageReport.Of(store, Proj(id), chats, chat != null)), "application/json");
         });
         app.MapGet("/api/projects/{id}/files", (string id, string? path, string? q) => { var p = Proj(id); return Results.Text(Json.Write(string.IsNullOrWhiteSpace(q) ? ProjectFiles.List(p.Path, path ?? "") : ProjectFiles.Search(p.Path, q.Trim())), "application/json"); });
         app.MapPost("/api/projects/{id}/reveal", (string id, AddProject b) =>

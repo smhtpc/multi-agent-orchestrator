@@ -75,6 +75,7 @@ async function drawContext(p) {
   const row = (f, pinned) => `<div class="frow" draggable="${!f.dir}" data-path="${esc(f.path)}" ${f.dir ? 'data-dir' : ''}><button data-act="${f.dir ? 'dir' : 'file'}">${f.dir ? ic('folder') : isImage(f.name) && f.size < 5e6 ? `<img loading="lazy" alt="" src="/view/${S.keys[p.id]}/${esc(f.path.split('/').map(encodeURIComponent).join('/'))}">` : ic('file')}<span class="clip">${esc(S.fileQuery || pinned ? f.path : f.name)}</span></button><span class="meta">${f.dir || pinned ? '' : size(f.size)}</span><time>${pinned ? '' : ago(f.modified)}</time><button class="icon" data-act="fmenu" aria-label="${esc(f.name)} ${L("menüsü")}" aria-haspopup="menu">${ic('dots')}</button></div>`;
   const parts = S.dir ? S.dir.split('/') : [];
   const html = `<button class="note" data-act="instructions"><b>${L("Talimatlar")}</b><span class="clip3">${p.instructions ? esc(p.instructions) : L("Ajanların bu projede uyacağı kuralları yazın.")}</span></button>
+    <button class="note" data-act="memory"><b>${L("Hafıza")}${p.memory.length ? ` · ${p.memory.length}` : ''}</b><span class="clip3">${p.memory.length ? esc(p.memory.at(-1).text) : L("Ajanların öğrendikleri burada birikir, yeni sohbetlerde de hatırlarlar.")}</span></button>
     <h2>${L("Sabitlenenler")}</h2><div id="pins" class="${p.pinned.length ? '' : 'none'}">${p.pinned.map(x => row({ path: x, name: x.split('/').pop() }, true)).join('') || L("Bir dosyayı buraya sürükleyin. Ajanlar sabitlediklerinize öncelik verir.")}</div>
     <div class="fhead"><h2 class="clip" dir="ltr"><button data-act="up" data-path="">${esc(p.name)}</button>${parts.map((x, i) => ` / <button data-act="up" data-path="${esc(parts.slice(0, i + 1).join('/'))}">${esc(x)}</button>`).join('')}</h2><button class="icon" data-act="fsearch" data-tip="${L("Dosya ara")}" aria-label="${L("Dosya ara")}">${ic('search')}</button><button class="icon" data-act="frefresh" data-tip="${L("Yenile")}" aria-label="${L("Yenile")}">${ic('refresh')}</button></div>
     ${S.fileQuery === null ? '' : `<label class="find">${ic('search')}<input dir="auto" type="text" id="fileFind" value="${esc(S.fileQuery)}" placeholder="${L("Dosyalarda ara")}" aria-label="${L("Dosyalarda ara")}"></label>`}
@@ -171,6 +172,7 @@ $('panel').addEventListener('click', run(async e => {
   if (act === 'undo' || act === 'redo') applyDialog(m, act === 'undo', f ? [f] : m.changes.files.filter(x => x.undone === (act === 'redo')));
   if (act === 'conv') { S.wide = false; await openConv(b.dataset.id); }
   if (act === 'instructions') instructionsDialog(p);
+  if (act === 'memory') memoryDialog(p.id);
   if (act === 'dir') { S.dir = path; S.fileQuery = null; drawPanel(); }
   if (act === 'up') { S.dir = b.dataset.path; S.fileQuery = null; drawPanel(); }
   if (act === 'file') await fileDialog(p, path);
@@ -231,7 +233,7 @@ function officeMode(on) {
       if (!S.office || !frame.isConnected) return;
       const sim = frame.contentWindow.officeSim;
       if (!sim) return;
-      frame.contentWindow.officeModel = runsOn;
+      frame.contentWindow.officeModel = m => [[accountOf(m), m.model && mname(m.provider, m.model)], [effortLabel(m.effort), m.fast && 'Fast']];
       sim.on('select', id => { if (id && S.member !== id) selectAgent(id).catch(e => toast(e.message)); });
       drawOfficeQuota();
     };

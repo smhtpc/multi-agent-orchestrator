@@ -90,6 +90,8 @@ public class Project
     /// <summary>Project-relative files the agents are pointed to.</summary>
     public List<string> Pinned { get; set; } = [];
     public List<ProjectView> Views { get; set; } = [];
+    /// <summary>What agents or the user noted for later chats. Replaced as a whole, never changed in place.</summary>
+    public List<MemoryNote> Memory { get; set; } = [];
     /// <summary>When the project was last added, opened from the taskbar or given work.</summary>
     public DateTimeOffset? UsedAt { get; set; }
 }
@@ -219,12 +221,15 @@ public class PlanTask
     public int Attempts { get; set; }
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
+    /// <summary>The agent of the attempt before this one.</summary>
+    [JsonIgnore] public string? Before { get; set; }
     [JsonIgnore] public bool Finished => Status is "done" or "skipped";
 }
 
-public record TokenUsage(long Input, long Cached, long Output)
+/// <param name="Input">Everything read, including what came from the cache and what was written to it.</param>
+public record TokenUsage(long Input, long Cached, long Output, long Written = 0)
 {
-    public static TokenUsage operator +(TokenUsage? a, TokenUsage b) => a is null ? b : new(a.Input + b.Input, a.Cached + b.Cached, a.Output + b.Output);
+    public static TokenUsage operator +(TokenUsage? a, TokenUsage b) => a is null ? b : new(a.Input + b.Input, a.Cached + b.Cached, a.Output + b.Output, a.Written + b.Written);
 }
 
 /// <summary>A question an agent asked the user.</summary>
@@ -339,6 +344,8 @@ public class Conversation
     public List<string> Runs { get; set; } = [];
     /// <summary>Folders outside the project that the user allowed in this chat.</summary>
     public List<string> Folders { get; set; } = [];
+    /// <summary>Tokens of all work in this chat by provider. Null in chats of earlier versions until they are counted.</summary>
+    public Dictionary<string, TokenUsage>? Usage { get; set; }
     [JsonIgnore] public bool Busy => Status is "running" or "approval" or "question";
     [JsonIgnore] public object Gate { get; } = new();
 

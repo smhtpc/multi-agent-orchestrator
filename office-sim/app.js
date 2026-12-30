@@ -45,10 +45,10 @@ setPanel(closed); $('toggle').onclick = () => {
   if (embedded) document.cookie = `officeTeam=${c ? 0 : 1}; max-age=31536000; path=/; samesite=strict`;
 };
 /* Kimin hangi modelle çalıştığı, üzerine gelince yanında çıkar. */
-const tip = $('tip'), modelOf = a => window.officeModel ? window.officeModel(a) : [a.account || a.providerLabel, a.model, a.effort, a.fast && 'Fast'].filter(Boolean).join(' · ');
+const tip = $('tip'), modelOf = a => window.officeModel ? window.officeModel(a) : [[a.account || a.providerLabel, a.model], [a.effort, a.fast && 'Fast']];
 function showTip(id, x, y, before) {
   const a = id && sim.agents.get(id); tip.hidden = !a; if (!a) return;
-  tip.textContent = [a.rank, modelOf(a), a.role === 'worker' || a.role === 'helper' ? a.task : ''].filter(Boolean).join(' · '); const r = tip.getBoundingClientRect(), left = before || x + 16 + r.width > innerWidth ? x - r.width - 10 : x + 16;
+  tip.replaceChildren(...[[a.rank], ...modelOf(a), [(a.role === 'worker' || a.role === 'helper') && a.task]].map(l => l.filter(Boolean).join(' · ')).filter(Boolean).map(l => el('div', '', l))); const r = tip.getBoundingClientRect(), left = before || x + 16 + r.width > innerWidth ? x - r.width - 10 : x + 16;
   tip.style.left = Math.max(4, left) + 'px'; tip.style.top = Math.max(4, Math.min(innerHeight - r.height - 4, y - r.height / 2)) + 'px';
 }
 sim.on('hover', h => h ? showTip(h.id, h.x, h.y) : showTip(null));

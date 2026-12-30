@@ -29,6 +29,10 @@ public sealed class ToolSession
     /// <summary>Connections and new servers the user allowed for the whole run. Shared by its agents.</summary>
     public required ConcurrentDictionary<string, byte> Allowed { get; init; }
     public required Action<ProjectView> Pin { get; init; }
+    /// <summary>Changes the notes of the project that later chats start with. Null where there is nothing to remember.</summary>
+    public Action<Func<List<MemoryNote>, List<MemoryNote>>>? Remember { get; init; }
+    /// <summary>The provider of the agent.</summary>
+    public string By { get; init; } = "";
     /// <summary>False for a reviewer, which checks the work and adds nothing.</summary>
     public bool CanAdd { get; init; } = true;
     /// <summary>False when the user does not want agents to use programs on the screen.</summary>
@@ -101,6 +105,35 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
     static readonly (string Name, string Description, string Schema) FolderAsk =
         ("folder_ask", "Asks the user whether you may write to a folder outside the project that the user did not name. Call it before you create, change or delete anything there, and go on only when the answer is yes. Reading there needs no question, except on a network share.",
             Schema($""" "path":{Text},"why":{Text} """, "path", "why"));
+    static readonly (string Name, string Description, string Schema)[] MemoryTools =
+    [
+        ("memory_save", "Adds a note to the memory of this project, which every agent of either provider gets at the start of later chats, and which the user can read and change. With the id of a note in \"replaces\", takes its place; otherwise leave that empty. One fact per note, at most 600 characters, in the user's language. No passwords or keys.",
+            Schema($""" "text":{Text},"replaces":{Text} """, "text", "replaces")),
+        ("memory_remove", "Removes a note from the project's memory because it is wrong or no longer holds.", Schema($""" "id":{Text} """, "id")),
+    ];
+    public const int MaxNotes = 80, MaxNote = 600;
+    static JsonObject Remember(ToolSession s, string name, JsonElement a)
+    {
+        var remember = s.Remember ?? throw new McpException("This tool is not available to you.");
+        var problem = "";
+        var text = name == "memory_save" ? Arg(a, "text").Trim() : "";
+        var id = (name == "memory_save" ? a.Str("replaces") : Arg(a, "id"))?.Trim('[', ']', ' ') ?? "";
+        if (text.Length > MaxNote) throw new McpException($"A note can have at most {MaxNote} characters.");
+        remember(all =>
+        {
+            var at = all.FindIndex(n => n.Id == id);
+            if (id != "" && at < 0) { problem = "There is no note with this id."; return all; }
+            if (name == "memory_remove") return [.. all.Where(n => n.Id != id)];
+            if (all.Any(n => n.Text.Equals(text, StringComparison.OrdinalIgnoreCase))) return all;
+            var note = new MemoryNote { Text = text, By = s.By };
+            if (at >= 0) { note.Id = id; return [.. all.Select(n => n.Id == id ? note : n)]; }
+            if (all.Count >= MaxNotes) { problem = "The memory is full. Replace or remove notes that matter less."; return all; }
+            return [.. all, note];
+        });
+        if (problem != "") throw new McpException(problem);
+        s.Log("tool", text == "" ? I18n.T("Hafızadan bir notu sildi.") : I18n.T("Hafızaya not aldı:") + " " + text);
+        return Content(text == "" ? "Removed." : "Noted.");
+    }
     const string Whole = """{"type":"integer"}""", Flag = """{"type":"boolean"}""";
     const string Text = """{"type":"string"}""", Texts = """{"type":"array","items":{"type":"string"}}""", Element = """{"type":"integer","description":"Number from the last reading"}""";
 
@@ -146,10 +179,11 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
             ["annotations"] = new JsonObject { ["readOnlyHint"] = true, ["destructiveHint"] = false, ["openWorldHint"] = false },
         };
         JsonObject[] ask = [Tool(FolderAsk.Name, FolderAsk.Description, JsonNode.Parse(FolderAsk.Schema)!)];
+        var memory = (s.Remember is null ? [] : MemoryTools).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!));
         if (s.ReadOnly)
-            return [.. Archives.All.Where(t => !t.Writes).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
+            return [.. memory, .. Archives.All.Where(t => !t.Writes).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
                 .. offered.Where(o => o.Tool.ReadOnly).Select(o => Tool(o.Name, $"[{o.Connection.Name}] {o.Tool.Description}", JsonNode.Parse(o.Tool.Schema.GetRawText())!))];
-        return [.. ask, .. Archives.All.Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)), .. Own.Where(t => (s.CanAdd || !t.Add) && (terminals != null || !t.Name.StartsWith("terminal_"))).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
+        return [.. ask, .. memory, .. Archives.All.Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)), .. Own.Where(t => (s.CanAdd || !t.Add) && (terminals != null || !t.Name.StartsWith("terminal_"))).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
             .. (_apps != null && s.Desktop ? AppTools.All : []).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
             .. offered.Select(o => Tool(o.Name, $"[{o.Connection.Name}] {o.Tool.Description}{(o.Trusted || Danger.Of(o.Tool, "") is null ? "" : " (The user is asked before this runs.)")}", JsonNode.Parse(o.Tool.Schema.GetRawText())!))];
     }
@@ -191,6 +225,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
     {
         if (name == FolderAsk.Name)
             return Content(await s.Folders.AllowAsync(s, [Arg(a, "path")], why: a.Str("why")) ? "You may use this folder." : "The user did not allow this folder. Go on without it and say in your result what is missing.");
+        if (MemoryTools.Any(t => t.Name == name)) return Remember(s, name, a);
         if (Archives.All.FirstOrDefault(t => t.Name == name) is { Name: not null } archive)
         {
             if (s.ReadOnly && archive.Writes) throw new McpException("Nothing can be changed now.");

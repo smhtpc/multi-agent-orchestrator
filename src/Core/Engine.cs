@@ -40,6 +40,10 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         /// <summary>How many of the run's notes this lead has been told.</summary>
         public int Seen;
         public bool Out;
+        /// <summary>Its session already holds the chat up to this run. A session from an earlier run is told what is new first.</summary>
+        public bool Told;
+        /// <summary>The session of an earlier run that it goes on with.</summary>
+        public LeadSession? Earlier;
     }
 
     sealed class Run(Conversation conv, Project project)
@@ -52,7 +56,12 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         public CancellationToken Ct => Cts.Token;
         public TaskCompletionSource<(bool Ok, string Feedback)>? Approval;
         public List<Lead> Leads = [];
-        public string Request = "", History = "";
+        public string Request = "";
+        /// <summary>How many messages the chat had when the request came, and when that was.</summary>
+        public int Before;
+        public DateTimeOffset AskedAt = DateTimeOffset.UtcNow;
+        /// <summary>A small job that a lead described completely, so that it needs no debate.</summary>
+        public (Lead By, Plan Plan)? Small;
         public int Helpers;
 
         // The fields below are guarded by locking the run. Lock order: run, then conversation.
@@ -121,11 +130,12 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         text = store.Attachments.Attach(conv.Id, text, files ?? []);
         if (_runs.TryGetValue(conv.Id, out var live) && Interject(live, text)) return;
         var run = Begin(conv, project);
-        run.History = History(conv);
         run.Request = text;
         run.Auto = auto;
         lock (conv.Gate) if (conv.Messages.Count == 0 && conv.Title == Conversation.NewTitle) conv.Title = Title(conv, text);
+        lock (conv.Gate) run.Before = conv.Messages.Count;
         Post(conv, FromUser(conv, text));
+        run.AskedAt = DateTimeOffset.UtcNow;
         Launch(run, () => mode == "quick" ? QuickAsync(run) : TeamAsync(run));
     }
 
@@ -146,7 +156,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         if (!Directory.Exists(project.Path)) throw new UserError(I18n.T("Proje klasörü bulunamadı:") + " " + project.Path);
         var account = accounts.ActiveReady().Find(a => a.Provider == provider) ?? throw new UserError(I18n.T("{0} için kullanılabilir hesap yok.", Name(provider)));
         if (account.Quota?.Exhausted(DateTimeOffset.UtcNow) == true) throw new UserError(I18n.T("{0} kotası dolu. Sıfırlanınca yeniden sorun.", Name(provider)));
-        var history = History(conv);
+        store.CountUsage(conv);
+        int before;
+        lock (conv.Gate) before = conv.Messages.Count;
         text = store.Attachments.Attach(conv.Id, text, files ?? []);
         PlanTask? task;
         lock (conv.Gate)
@@ -176,7 +188,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             {
                 var model = task?.Provider == provider ? task.UsedModel : S.LeadModel.GetValueOrDefault(provider) ?? accounts.ModelFor(provider, new PlanTask());
                 var effort = accounts.Speed(provider, accounts.EffortFor(provider, model, "medium", chosen: false));
-                var res = await CallAsync(r, id, account, Prompts.Direct(history, text, Name(provider), about), Prompts.AnswerSchema, Access.ReadOnly, model, effort, null, _ => { }, cts.Token);
+                var res = await CallAsync(r, id, account, Prompts.Direct(Prompts.History(store.History(conv, before)), text, Name(provider), about), Prompts.AnswerSchema, Access.ReadOnly, model, effort, null, _ => { }, cts.Token);
                 (answer.Model, answer.Effort, answer.Account, answer.Fast) = r.Invocations[id];
                 if (res.Ok) answer.Text = res.Data?.Str("answer") ?? "";
                 else (answer.Kind, answer.Text) = ("error", I18n.T("{0} yanıt veremedi: {1}", Name(provider), ActivityFeed.Trim(res.Text, 300)));
@@ -392,7 +404,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         if (!_busyProjects.TryAdd(project.Id, 0)) throw new UserError(I18n.T("Bu projede zaten bir çalışma sürüyor."));
         var run = NewRun(conv, project);
         _runs[conv.Id] = run;
-        lock (conv.Gate) conv.Runs.Add(run.Id);
+        store.CountUsage(conv);
+        lock (conv.Gate) { run.Before = conv.Messages.Count; conv.Runs.Add(run.Id); }
         return run;
     }
 
@@ -410,7 +423,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                     // A message that came too late for the last answer starts the next one.
                     var rest = run.Notes.Skip(run.Handled).ToList();
                     if (rest.Count == 0) { run.Closed = true; break; }
-                    (run.Request, run.History, run.Handled, run.Phase) = (string.Join('\n', rest), History(run.Conv), 0, "talk");
+                    (run.Request, run.Handled, run.Phase, run.Small, run.AskedAt) = (string.Join('\n', rest), 0, "talk", null, DateTimeOffset.UtcNow);
+                    lock (run.Conv.Gate) run.Before = run.Conv.Messages.Count;
                     run.Notes.Clear();
                 }
             }
@@ -470,16 +484,6 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     void Say(Run r, Lead l, string kind, string text, params string[] tags) =>
         Post(r.Conv, new ChatMessage { Author = "agent", Kind = kind, AgentId = l.AgentId, Provider = l.Account.Provider, Name = l.Name, Text = text, Tags = [.. tags.Where(t => t != "")] });
 
-    string History(Conversation c)
-    {
-        lock (c.Gate)
-            return string.Join("\n", c.Messages.Where(m => m.Kind is "text" or "final" or "question" or "plan" or "review").TakeLast(12).Select(m =>
-            {
-                var text = m.Plan is { } p ? $"[plan] {p.Title}: {p.Summary} ({string.Join("; ", p.Tasks.Select(t => $"{t.Title}: {t.Status}"))})" : m.Text;
-                return $"{(m.Author == "user" ? "User" : "Team")}: {(text.Length > 1500 ? text[..1500] + "…" : text)}{store.Attachments.Note(c.Id, m.Files)}";
-            }));
-    }
-
     /// <summary>Shows a question in the chat and waits for the answer. Empty means that the agent should decide.</summary>
     async Task<string> AskUserAsync(Run r, string provider, string name, string agentId, string text, string? taskTitle, CancellationToken ct, IReadOnlyList<Choice>? choices = null, Asked? asked = null, TimeSpan? wait = null, Task<string>? other = null)
     {
@@ -528,7 +532,13 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         var ready = accounts.ActiveReady().OrderByDescending(a => a.Quota?.Remaining(now) ?? 50).ToList();
         if (ready.Count == 0) throw new RunFailed(I18n.T("Kullanılabilir hesap kalmadı. Hesaplardan birine yeniden giriş yapın."));
         var leads = ready.Select(a => new Lead($"{r.Id}-lead-{a.Provider}", accounts.Providers[a.Provider].Name, a)).ToList();
-        foreach (var l in leads) Show(r, l, "idle", "");
+        // A lead goes on with what it already knows of this chat, like in its own app. The CLI shortens a long session by itself.
+        var sessions = store.Sessions(r.Conv.Id);
+        foreach (var l in leads)
+        {
+            if (sessions.TryGetValue(l.Account.Provider, out var s) && s.Account == l.Account.Id && s.Folder == r.Project.Path && s.Upto > now.AddDays(-20)) (l.Earlier, l.Session) = (s, s.Session);
+            Show(r, l, "idle", "");
+        }
         return leads;
     }
 
@@ -541,7 +551,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     async Task<AgentResult> CallAsync(Run r, string agentId, Account a, string prompt, string schema, Access access, string? model, string? effort, string? resume,
         Action<Activity> onActivity, CancellationToken ct, Steering? steering = null, string? taskTitle = null, Func<Func<Task<string>>, Task<string>>? pause = null, bool? fast = null)
     {
-        if (resume is null) prompt = Prompts.Project(r.Project) + (taskTitle is null ? People.Note(accounts.ActiveReady().Select(x => x.Provider)) : "") + prompt;
+        if (resume is null) prompt = Prompts.Project(r.Project, a.Provider) + (taskTitle is null ? People.Note(accounts.ActiveReady().Select(x => x.Provider)) : "") + prompt;
         // Shown beside the agent's name: account, model, effort and speed.
         var (used, level, quick) = (model, effort ?? "default", fast ?? S.Fast);
         void Shown() { r.Invocations[agentId] = (used, level, a.Label, quick); feed.SetModel(agentId, used, level, a.Label, quick); }
@@ -567,9 +577,14 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         var session = new ToolSession
         {
             Project = r.Project, Allowed = r.Allowed, Folders = r.Folders, Ct = life, CanAdd = taskTitle != null, Desktop = S.Desktop,
-            ReadOnly = access != Access.Write, Unattended = r.Auto, Files = store.Attachments.Folder(r.Conv.Id),
+            ReadOnly = access != Access.Write, By = a.Provider, Unattended = r.Auto, Files = store.Attachments.Folder(r.Conv.Id),
             Ask = (text, choices) => AskAsync(text, choices, StepWait), AskLong = (text, choices) => AskAsync(text, choices, null), AskUntil = (text, choices, other) => AskAsync(text, choices, StepWait, other), Skipped = r.Skipped.Enqueue,
             Log = (kind, text) => { Log(agentId, kind, text); if (kind != "output") onActivity(new(kind, text)); },
+            Remember = change =>
+            {
+                lock (r.Project.Views) r.Project.Memory = change(r.Project.Memory);
+                ProjectChanged?.Invoke(r.Project);
+            },
             Pin = v =>
             {
                 lock (r.Project.Views) { r.Project.Views.RemoveAll(x => x.Path.Equals(v.Path, StringComparison.OrdinalIgnoreCase)); r.Project.Views.Insert(0, v); }
@@ -638,13 +653,20 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             Log(agentId, "usage", Json.Write(u));
             lock (r) r.Usage[a.Provider] = r.Usage.GetValueOrDefault(a.Provider) + u;
+            lock (r.Conv.Gate) { r.Conv.Usage ??= []; r.Conv.Usage[a.Provider] = r.Conv.Usage.GetValueOrDefault(a.Provider) + u; }
         }
         if (res.Failure == Failure.Quota) accounts.MarkExhausted(a, res.ResetsAt);
         if (res.Failure == Failure.Auth) accounts.MarkSignedOut(a);
         return res;
     }
 
-    async Task<JsonElement?> AskLeadAsync(Run r, Lead l, string state, string prompt, string schema, CancellationToken ct)
+    /// <summary>What a lead has to be told about the chat before the request.</summary>
+    string Before(Run r, Lead l) => l.Session is null ? Prompts.History(store.History(r.Conv, r.Before))
+        : l.Told || l.Earlier is null ? "" : Prompts.Project(r.Project, l.Account.Provider) + Prompts.Since(store.History(r.Conv, r.Before, l.Earlier.Upto, l.Earlier.AgentId));
+
+    Task<JsonElement?> AskLeadAsync(Run r, Lead l, string state, string prompt, string schema, CancellationToken ct) => AskLeadAsync(r, l, state, () => prompt, schema, ct);
+    /// <param name="prompt">Made again when the lead has to start over with a new session.</param>
+    async Task<JsonElement?> AskLeadAsync(Run r, Lead l, string state, Func<string> prompt, string schema, CancellationToken ct)
     {
         if (l.Out) return null;
         Show(r, l, state, "");
@@ -655,10 +677,18 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             string notes;
             lock (r) { notes = Prompts.UserNotes(r.Notes.Skip(l.Seen).ToList()); l.Seen = r.Notes.Count; }
-            var res = await CallAsync(r, l.AgentId, l.Account, notes + prompt, schema, Access.ReadOnly, model, effort, l.Session, a => { if (a.Kind != "model") Show(r, l, state, a.Text, a); }, ct);
+            var earlier = l.Session != null && !l.Told;
+            var res = await CallAsync(r, l.AgentId, l.Account, notes + prompt(), schema, Access.ReadOnly, model, effort, l.Session, a => { if (a.Kind != "model") Show(r, l, state, a.Text, a); }, ct);
             l.Session = res.SessionId ?? l.Session;
-            if (res.Ok) return res.Data;
-            if (res.Failure == Failure.Other && attempt == 0) { (l.Session, l.Seen) = (null, 0); continue; }
+            if (res.Ok)
+            {
+                l.Told = true;
+                if (l.Session != null) store.SaveSession(r.Conv.Id, l.Account.Provider, new(l.Account.Id, l.Session, r.Project.Path, r.AskedAt, l.AgentId));
+                return res.Data;
+            }
+            // A session of an earlier message may be gone. Then the lead is told about the chat instead.
+            if (res.Failure == Failure.Other && earlier) { (l.Session, l.Seen, l.Earlier) = (null, 0, null); attempt--; continue; }
+            if (res.Failure == Failure.Other && attempt == 0) { (l.Session, l.Seen, l.Told) = (null, 0, false); continue; }
             l.Out = true;
             Show(r, l, res.Failure == Failure.Quota ? "waiting_quota" : "error", res.Text);
             Post(r.Conv, new ChatMessage
@@ -676,7 +706,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         while (true)
         {
             foreach (var l in r.Leads.OrderByDescending(l => l == prefer).ThenByDescending(l => l.Account.Quota?.Remaining(DateTimeOffset.UtcNow) ?? 50))
-                if (await AskLeadAsync(r, l, state, prompt(l), schema, r.Ct) is { } d) return (l, d);
+                if (await AskLeadAsync(r, l, state, () => prompt(l), schema, r.Ct) is { } d) return (l, d);
             await WaitForQuotaAsync(r);
         }
     }
@@ -699,7 +729,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     {
         r.Leads = MakeLeads(r);
         feed.Run(r.Id, "propose", I18n.T("Hızlı yanıt"));
-        var (l, d) = await AskAnyAsync(r, "thinking", _ => Prompts.Answer(r.History, r.Request), Prompts.AnswerSchema);
+        var (l, d) = await AskAnyAsync(r, "thinking", l => Prompts.Answer(Before(r, l), r.Request), Prompts.AnswerSchema);
         lock (r) r.Handled = l.Seen;
         Say(r, l, "text", d.Str("answer") ?? "");
         Show(r, l, "done", "");
@@ -709,7 +739,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     {
         r.Leads = MakeLeads(r);
         if (await ProposeAsync(r)) return;
-        await DebateAsync(r);
+        if (r.Small is null) await DebateAsync(r);
         var plan = await PlanAsync(r);
         if (plan != null) await BuildAsync(r, plan);
     }
@@ -724,19 +754,34 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             string Prompt(Lead l)
             {
                 var names = r.Leads.Where(x => x != l).Select(x => x.Name).ToList();
-                return Prompts.Proposal(r.History, r.Request, l.Name, names.Count == 0 ? "You work alone on this one." : $"You will debate with {string.Join(" and ", names)} afterwards.");
+                return Prompts.Proposal(Before(r, l), r.Request, l.Name, names.Count == 0 ? "You work alone on this one." : $"You will debate with {string.Join(" and ", names)} afterwards.");
             }
-            var calls = r.Leads.Where(l => !l.Out).Select(l => (Lead: l, Task: new Box(AskLeadAsync(r, l, "thinking", Prompt(l), Prompts.ProposalSchema, others.Token)))).ToList();
+            var calls = r.Leads.Where(l => !l.Out).Select(l => (Lead: l, Task: new Box(AskLeadAsync(r, l, "thinking", () => Prompt(l), Prompts.ProposalSchema, others.Token)))).ToList();
             // The lead with the most quota decides whether this is a question or work; for a question the others need not finish.
             foreach (var (l, task) in calls)
             {
                 if (await SettleAsync(r, l, task, others.Token) is not { } d) continue;
-                if (d.Str("kind") is "answer" or "schedule" && !string.IsNullOrWhiteSpace(d.Str("answer")))
+                async Task Alone()
                 {
                     others.Cancel();
                     foreach (var c in calls) try { await c.Task.Reply; } catch (OperationCanceledException) { }
                     r.Ct.ThrowIfCancellationRequested();
                     foreach (var o in r.Leads.Where(o => o != l && !o.Out)) Show(r, o, "idle", "");
+                }
+                if (d.Str("kind") == "work" && d.Bool("small") && d.Str("summary") is { Length: > 0 } title && d.Str("approach") is { Length: > 0 } instructions)
+                {
+                    await Alone();
+                    l.Position = $"{title}\n{instructions}";
+                    r.Small = (l, new Plan
+                    {
+                        Title = ActivityFeed.Trim(title, 80), Summary = ActivityFeed.Trim(instructions, 400), Decision = I18n.T("Küçük iş: tartışma yapılmadı, tek ajan yapıyor."),
+                        Tasks = [new() { Id = "t1", Title = ActivityFeed.Trim(title, 80), Instructions = instructions, Size = "S", Tier = "strong", Effort = "medium", Why = I18n.T("Tek ajanın bitirebileceği net bir iş.") }],
+                    });
+                    return false;
+                }
+                if (d.Str("kind") is "answer" or "schedule" && !string.IsNullOrWhiteSpace(d.Str("answer")))
+                {
+                    await Alone();
                     lock (r) r.Handled = l.Seen;
                     if (d.Str("kind") == "schedule") Plan(r, d);
                     Say(r, l, "text", d.Str("answer")!);
@@ -834,10 +879,11 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             var positions = string.Join("\n\n", r.Leads.Where(l => l.Position != "").Select(l => $"## {l.Name}\n{l.Position}"));
             Plan? plan = null;
             var covered = 0;
-            for (var attempt = 0; attempt < 3; attempt++)
+            if (r.Small is { } small) (author, plan, covered, r.Small) = (small.By, small.Plan, small.By.Seen, null);
+            for (var attempt = 0; plan is null && attempt < 3; attempt++)
             {
                 lock (r) covered = r.Notes.Count;
-                var (lead, data) = await AskAnyAsync(r, "thinking", _ => Prompts.Plan(r.History, r.Request, positions, Team(), Models(), S.MaxParallel, problem),
+                var (lead, data) = await AskAnyAsync(r, "thinking", l => Prompts.Plan(Before(r, l), r.Request, positions, Team(), Models(), S.MaxParallel, problem),
                     Prompts.PlanSchema(accounts.ActiveReady().Select(a => a.Provider)), author);
                 author = lead;
                 var candidate = data.Deserialize<Plan>(Json.Options)!;
@@ -1123,7 +1169,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                         (task.Status, task.Provider, task.AssignedTo, task.StartedAt, task.Result) = ("running", account.Provider, account.Label, DateTimeOffset.UtcNow, null);
                         task.Attempts++;
                         task.AssignReason = Allocator.Explain(task, account, pool, Name, now);
-                        task.AgentId = $"{r.Id}-{task.Id}";
+                        (task.Before, task.AgentId) = (task.Attempts > 1 ? task.AgentId : null, $"{r.Id}-{task.Id}");
                         r.Steer[task.Id] = new();
                         r.TaskCts[task.Id] = CancellationTokenSource.CreateLinkedTokenSource(r.Ct);
                     }
@@ -1285,6 +1331,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         AgentResult res;
         string? session = null;
         var told = 0;
+        var earlier = t.Before is { } b ? Past.Steps(store.ReadLog(b)) : "";
+        var transcript = store.Transcript(r.Conv);
         try
         {
             while (true)
@@ -1293,7 +1341,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                 lock (r.Conv.Gate)
                 {
                     prompt = session is null
-                        ? Prompts.Work(plan, t, string.Join('\n', plan.Tasks.Where(x => t.DependsOn.Contains(x.Id)).Select(x => $"- [{x.Id}] {x.Title}: {x.Result}")), store.Attachments.Note(r.Conv.Id, r.Conv.Messages.SelectMany(m => m.Files ?? [])))
+                        ? Prompts.Work(plan, t, string.Join('\n', plan.Tasks.Where(x => t.DependsOn.Contains(x.Id)).Select(x => $"- [{x.Id}] {x.Title}: {x.Result}")), store.Attachments.Note(r.Conv.Id, r.Conv.Messages.SelectMany(m => m.Files ?? [])), plan.Request ?? "", transcript, earlier)
                         : Prompts.Answered(t.Notes.Skip(told));
                     told = t.Notes.Count;
                 }

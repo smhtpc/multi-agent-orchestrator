@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text.Json;
 
 namespace Orchestrator.Core.Providers;
@@ -44,7 +45,8 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
         OnCall?.Invoke(r);
         r.OnActivity?.Invoke(new("model", r.Model ?? id + "-medium"));
         r.Steering?.Open(m => { lock (Steered) Steered.Add(m); return Task.FromResult(true); });
-        if (r.Schema == Prompts.ProposalSchema && r.ResumeId is null)
+        var first = r.Prompt.Contains("<user_request>"); // Not a later turn about the same message.
+        if (r.Schema == Prompts.ProposalSchema && first)
             (_ask, Secret, Permission) = (r.Prompt.Contains("soru sor", StringComparison.OrdinalIgnoreCase), r.Prompt.Contains("parola iste", StringComparison.OrdinalIgnoreCase), r.Prompt.Contains("izin iste", StringComparison.OrdinalIgnoreCase));
         var work = r.Schema == Prompts.WorkSchema;
         foreach (var (kind, act, on) in work
@@ -69,7 +71,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
         object data;
         if (r.Schema == Prompts.AnswerSchema) data = new { answer = I18n.T("Demo yanıtı: gerçek bir model çağrılmadı.") };
         else if (r.Schema == Prompts.CommitSchema) data = new { message = I18n.T("Demo commit mesajı") + "\n\n" + I18n.T("Demo yanıtı: gerçek bir model çağrılmadı.") };
-        else if (r.Schema == Prompts.ProposalSchema && _ask && r.ResumeId is null) data = new { kind = "question", answer = "", questions = new[]
+        else if (r.Schema == Prompts.ProposalSchema && _ask && first) data = new { kind = "question", answer = "", questions = new[]
         {
             new { question = I18n.T("Veriler dosyada mı, veritabanında mı tutulsun?"), multiple = false, options = new[] { new { label = I18n.T("Dosyada"), description = I18n.T("Kurulum gerekmez, tek kullanıcı için yeterli.") }, new { label = I18n.T("Veritabanında"), description = I18n.T("Çok kayıtta ve birden fazla kullanıcıda daha hızlı.") } } },
             new { question = I18n.T("Hangi dışa aktarma biçimleri olsun?"), multiple = true, options = new[] { new { label = "PDF", description = "" }, new { label = "Excel", description = "" }, new { label = "CSV", description = "" } } },
@@ -77,7 +79,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
         else if (r.Schema == Prompts.ProposalSchema)
             data = new
             {
-                kind = "work", answer = "", summary = id == "claude" ? I18n.T("Katmanlı yapı, ince arayüz") : I18n.T("Tek modül, az bağımlılık"),
+                small = Regex.IsMatch(r.Prompt, "<user_request>[^<]*k\u00fc\u00e7\u00fck i\u015f"), kind = "work", answer = "", summary = id == "claude" ? I18n.T("Katmanlı yapı, ince arayüz") : I18n.T("Tek modül, az bağımlılık"),
                 approach = id == "claude" ? I18n.T("Veri, iş kuralları ve arayüz ayrı dosyalarda olsun.") : I18n.T("Önce çalışan en küçük sürüm, sonra bölme."), risks = new[] { I18n.T("Kapsamın büyümesi") },
             };
         else if (r.Schema == Prompts.CritiqueSchema)

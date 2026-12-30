@@ -212,6 +212,31 @@ public sealed class ToolTests : IDisposable
     }
 
     [Fact]
+    public async Task Agents_that_only_read_can_note_replace_and_remove_memories()
+    {
+        var tools = Tools(out _);
+        List<MemoryNote> notes = [];
+        var s = new ToolSession
+        {
+            Project = new Project { Path = _dir }, Ask = (_, _) => Task.FromResult("no"), Log = (_, _) => { }, Allowed = new ConcurrentDictionary<string, byte>(), Folders = Places(_dir), Pin = _ => { },
+            ReadOnly = true, By = "codex", Remember = change => notes = change(notes),
+        };
+        async Task<string> Call(string name, object args) =>
+            (await tools.HandleAsync(s, JsonSerializer.SerializeToElement(new { id = 1, method = "tools/call", @params = new { name, arguments = args } }), default))!.ToJsonString();
+        Assert.Contains("memory_save", (await tools.HandleAsync(s, J("""{"id":1,"method":"tools/list"}"""), default))!.ToJsonString());
+        await Call("memory_save", new { text = "Testler 57 sn sürer.", replaces = "" });
+        await Call("memory_save", new { text = "Testler 57 sn sürer.", replaces = "" });
+        var note = Assert.Single(notes);
+        Assert.Equal("codex", note.By);
+        await Call("memory_save", new { text = "Testler 90 sn sürer.", replaces = note.Id });
+        Assert.Equal((note.Id, "Testler 90 sn sürer."), (notes.Single().Id, notes.Single().Text));
+        Assert.Contains("\"isError\":true", await Call("memory_save", new { text = new string('x', 601), replaces = "" }));
+        Assert.Contains("\"isError\":true", await Call("memory_remove", new { id = "yok" }));
+        await Call("memory_remove", new { id = note.Id });
+        Assert.Empty(notes);
+    }
+
+    [Fact]
     public async Task A_session_ends_with_its_agent_and_a_reviewer_cannot_add_anything()
     {
         var tools = Tools(out _);

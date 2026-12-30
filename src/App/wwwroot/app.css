@@ -216,3 +216,14 @@ dialog.search{width:min(640px,94vw);height:min(560px,80vh);margin-top:10vh;paddi
 /* sağ tık */
 .item.held,.acc.held,.thread.held,.frow.held,.gfile.held,.gcommit.held,.file.held,.set1.held{background:var(--hover)}
 #menu:focus{outline:0}#menu .mi:disabled{opacity:.4;background:none}
+
+/* hafıza, kullanım */
+.note+.note{margin-top:8px}
+#mlist{margin:8px -3px 0;padding:0 3px 3px;max-height:56vh;overflow:auto}.mnote{display:flex;align-items:flex-start;gap:4px;padding:10px 0;border-top:1px solid var(--line)}.mnote:first-child{border:0}.mnote>div:first-child{flex:1;min-width:0}.mnote p{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}.mnote:has(textarea){display:block}
+.memory .acts .btn svg{width:15px;height:15px;vertical-align:-2px}
+.usagebox header h2{flex:1;min-width:0}.ustats{display:flex;flex-wrap:wrap;gap:12px 40px;margin:12px 0 20px}.ustats b{display:block;font-size:26px;font-weight:600;line-height:1.2}.ustats span{font-size:13px;color:var(--dim)}.ustats svg{width:13px;height:13px;vertical-align:-2px}
+.uhead{display:flex;justify-content:space-between;font-size:14px}.uhead b{font-weight:600}
+.ubar{display:flex;gap:2px;height:8px;margin:10px 0}.ubar i{min-width:3px;flex-basis:0;border-radius:2px}
+.u-input{background:light-dark(#2a78d6,#3987e5)}.u-output{background:light-dark(#eb6834,#d95926)}.u-written{background:light-dark(#1baf7a,#199e70)}.u-cached{background:light-dark(#eda100,#c98500)}
+.ukeys{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:13px;color:var(--dim)}.ukeys i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-inline-end:7px}.ukeys b{font-weight:500;color:var(--text)}
+.utable{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;margin:20px 0 10px}.utable th{font-weight:400;font-size:13px;color:var(--dim);text-align:start}.utable th,.utable td{padding:9px 0;border-bottom:1px solid var(--line)}.utable :is(th,td):nth-child(2){width:26%;padding-inline-start:12px;color:var(--dim)}.utable :is(th,td):nth-child(3){width:17%;text-align:end}.utable :is(th,td):nth-child(4){width:12%;text-align:end}.utable .clip{display:block;max-width:100%;text-align:start}

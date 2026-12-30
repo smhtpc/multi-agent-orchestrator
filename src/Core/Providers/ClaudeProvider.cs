@@ -147,6 +147,8 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
         var env = Env(r.Account);
         if (r.Helpers) { args.Add("--forward-subagent-text"); env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"] = "3600000"; } // Helpers may still work when the agent ends its turn.
         if (r.Account.Home is { } home) OwnFiles.Bring(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"), home, "CLAUDE.md", "rules", "skills", "commands");
+        // The project's memory in this app takes its place, because ChatGPT and the other accounts see that one too.
+        if (r.Account.Home != null && r.Tools != null) env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1";
         if (r.Tools is { } tools)
         {
             var server = new { type = "http", url = tools.Url, headers = new { Authorization = "Bearer " + tools.Token } };
@@ -245,7 +247,7 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
     {
         if (e.Obj("usage") is not { } u) return null;
         long N(string k) => (long)(u.Num(k) ?? 0);
-        return new(N("input_tokens") + N("cache_creation_input_tokens") + N("cache_read_input_tokens"), N("cache_read_input_tokens"), N("output_tokens"));
+        return new(N("input_tokens") + N("cache_creation_input_tokens") + N("cache_read_input_tokens"), N("cache_read_input_tokens"), N("output_tokens"), N("cache_creation_input_tokens"));
     }
 
     /// <summary>A helper that the agent called with its Agent tool, known by the id of that call.</summary>
