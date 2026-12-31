@@ -86,7 +86,7 @@ const zoom = by => { const c = win.webContents; c.setZoomLevel(by ? Math.max(-4,
 
 Promise.all([told, app.whenReady()]).then(() => {
   const s = session.defaultSession;
-  const allowed = new Set(['clipboard-read', 'clipboard-sanitized-write']);
+  const allowed = new Set(['clipboard-read', 'clipboard-sanitized-write', 'fullscreen']); // full screen: a film in the chat or on a page of the browser tab
   s.setPermissionRequestHandler((c, permission, answer, d) => answer(allowed.has(permission) && d.isMainFrame && own(d.requestingUrl)));
   s.setPermissionCheckHandler((c, permission, origin, d) => allowed.has(permission) && d.isMainFrame && own(origin.replace(/\/?$/, '/')));
   // Windows checks the spelling itself. Word lists that Electron looks for besides that must not come from a Google server.
