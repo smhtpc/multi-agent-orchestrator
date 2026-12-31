@@ -16,14 +16,27 @@ static class Windows
     [DllImport("kernel32.dll")] static extern uint SetErrorMode(uint mode);
 
     static bool _awake;
-    /// <summary>Stops Windows from going to sleep by itself; the screen may still turn off. Always call it from the same thread, which holds the request.</summary>
+    static IntPtr _request;
+    /// <summary>Stops Windows from going to sleep by itself; the screen may still turn off. A PC with Modern Standby goes to sleep
+    /// despite SetThreadExecutionState once its screen is off, so it is also asked to keep this program running.</summary>
     public static void KeepAwake(bool on)
     {
         if (on == _awake) return;
+        if (_request == IntPtr.Zero)
+        {
+            var why = new ReasonContext { Flags = 1, Reason = "Multi-Agent Orchestrator: agents are working" }; // POWER_REQUEST_CONTEXT_SIMPLE_STRING
+            _request = PowerCreateRequest(ref why);
+            if (_request == new IntPtr(-1)) { _request = IntPtr.Zero; return; }
+        }
+        foreach (var kind in new[] { 1, 3 }) // PowerRequestSystemRequired, PowerRequestExecutionRequired
+            if (on) PowerSetRequest(_request, kind); else PowerClearRequest(_request, kind);
         _awake = on;
-        SetThreadExecutionState(on ? 0x80000001 : 0x80000000); // ES_CONTINUOUS, with ES_SYSTEM_REQUIRED
     }
-    [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint flags);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct ReasonContext { public uint Version; public uint Flags; public string Reason; }
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr PowerCreateRequest(ref ReasonContext context);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool PowerSetRequest(IntPtr request, int kind);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool PowerClearRequest(IntPtr request, int kind);
 
     /// <summary>The picture of a number for a taskbar button, as PNG.</summary>
     public static byte[] Badge(int count, int size)

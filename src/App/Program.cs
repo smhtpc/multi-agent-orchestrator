@@ -655,7 +655,8 @@ static class Program
         {
             if (quit.WaitOne(0)) { Quit(); return; }
             if (show.WaitOne(0)) OpenWindow();
-            Windows.KeepAwake(engine.Working);
+            // A training or another long command can go on in a terminal after the agent that started it has finished.
+            Windows.KeepAwake(engine.Working || installer.AnyRunning || terminals.All.Any(t => t.Running));
             lock (gate) recent.Show(projects.OrderByDescending(p => conversations.Values.Where(c => c.ProjectId == p.Id).Select(c => (DateTimeOffset?)c.UpdatedAt).Append(p.UsedAt).Max() ?? DateTimeOffset.MinValue));
             if (window != null) { told = false; return; }
             // Closing the window never ends the app; only the exit of the tray icon does. Work that goes on is announced.
