@@ -45,9 +45,19 @@
     <Delete Files="$(ElectronDir)resources\default_app.asar;$(ElectronCache)$(ElectronZip)" />
     <Touch Files="$(ElectronDir)ready" AlwaysCreate="true" />
   </Target>
+  <!-- Task Manager shows a program by the name inside it, so the window gets the app's name and icon. -->
+  <UsingTask TaskName="StampExe" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <Task>
+      <Code Type="Class" Language="cs" Source="$(MSBuildThisFileDirectory)..\..\tools\StampExe.cs" />
+    </Task>
+  </UsingTask>
+  <Target Name="StampElectron" AfterTargets="FetchElectron" BeforeTargets="AddElectron" Condition="!Exists('$(ElectronDir)stamped')">
+    <StampExe Exe="$(ElectronDir)MultiAgentOrchestratorWindow.exe" Icon="$(MSBuildProjectDirectory)\app.ico" Name="$(Product)" Version="$(ElectronVersion)" />
+    <Touch Files="$(ElectronDir)stamped" AlwaysCreate="true" />
+  </Target>
   <Target Name="AddElectron" AfterTargets="FetchElectron" BeforeTargets="AssignTargetPaths">
     <ItemGroup>
-      <ElectronFile Include="$(ElectronDir)**" Exclude="$(ElectronDir)ready;$(ElectronDir)locales\**" />
+      <ElectronFile Include="$(ElectronDir)**" Exclude="$(ElectronDir)ready;$(ElectronDir)stamped;$(ElectronDir)locales\**" />
       <!-- Of the browser's own texts, only the languages of the app. -->
       <ElectronFile Include="$(ElectronDir)locales\tr.pak;$(ElectronDir)locales\en-US.pak;$(ElectronDir)locales\de.pak;$(ElectronDir)locales\es.pak;$(ElectronDir)locales\fr.pak;$(ElectronDir)locales\ru.pak;$(ElectronDir)locales\ar.pak;$(ElectronDir)locales\hi.pak;$(ElectronDir)locales\zh-CN.pak" InLocales="locales\" />
       <None Include="@(ElectronFile)" TargetPath="electron\%(ElectronFile.InLocales)%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
