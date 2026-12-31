@@ -89,7 +89,7 @@ A pixel-art office shows the team live. Walk around, click someone to see their 
 
 ## Accounts and quota
 
-You can add several accounts of the same provider. One per provider is active at a time, and only you switch it. The app does not move to another account of the same provider when a quota runs out, because the providers' terms do not allow getting around their limits.
+You can add several accounts of the same provider. One per provider is active at a time, and you switch it. When the active Claude account reaches the end of its limit, the app moves on to another of your Claude accounts and the work goes on where it was; check that your plan's terms fit how you use it. ChatGPT accounts are never changed for you, because OpenAI does not let an app move between accounts to get past a limit.
 
 Google's Antigravity CLI, which replaced Gemini CLI, can also be added. It supports one account and does not report its quota.
 

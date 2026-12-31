@@ -1608,7 +1608,11 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         if (res.Failure is Failure.Auth && accounts.ActiveReady().Count > 0)
             Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} oturumu kapandı. \"{1}\" başka bir hesapla sürecek. Bu hesabı yeniden kullanmak için Hesaplar'dan giriş yapın.", account.Label, t.Title) });
         if (res.Failure is Failure.Quota)
-            Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} kotası doldu. \"{1}\" uygun bir sağlayıcıya aktarılacak ya da kota sıfırlanınca sürecek.", Name(account.Provider), t.Title) });
+        {
+            var next = accounts.ActiveReady().Find(a => a.Provider == account.Provider && a.Id != account.Id);
+            Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = next != null ? I18n.T("{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.", account.Label, t.Title, next.Label)
+                : I18n.T("{0} kotası doldu. \"{1}\" uygun bir sağlayıcıya aktarılacak ya da kota sıfırlanınca sürecek.", Name(account.Provider), t.Title) });
+        }
         if (passed) Post(r.Conv, new ChatMessage { Kind = "notice", Provider = account.Provider, Text = I18n.T("{0} kotası bitmek üzere. \"{1}\" kaldığı yerden başka bir sağlayıcıyla sürüyor.", Name(account.Provider), t.Title) });
         // The end of the work has a message of its own, so a plan with one task needs no second one unless nobody reviews it.
         if (t.Status is "done" or "failed" && (plan.Tasks.Count > 1 || S.ReviewRounds == 0) && (res.Data?.Str("report") is { Length: > 0 } own ? own : t.Result) is { Length: > 0 } report)

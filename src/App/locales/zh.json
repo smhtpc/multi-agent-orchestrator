@@ -1009,6 +1009,7 @@
     "İleri": "前进",
     "Adres yazın ya da arayın": "输入网址或搜索",
     "Adres": "网址",
-    "Kendi tarayıcınızda açın": "在你的浏览器中打开"
+    "Kendi tarayıcınızda açın": "在你的浏览器中打开",
+    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "{0} 的额度已用完。“{1}”将由 {2} 从中断处继续。"
   }
 }

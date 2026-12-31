@@ -75,7 +75,7 @@ public class Account
     public string Status { get; set; } = "new";
     public string? Error { get; set; }
     public bool LoginFailed { get; set; }
-    /// <summary>The account the orchestrator uses for its provider. One per provider; only the user changes it.</summary>
+    /// <summary>The account the orchestrator uses for its provider. One per provider; the user changes it, and for Claude the app does when the limit ends.</summary>
     public bool Active { get; set; }
     public Quota? Quota { get; set; }
 }

@@ -1009,6 +1009,7 @@
     "İleri": "Adelante",
     "Adres yazın ya da arayın": "Escribe una dirección o busca",
     "Adres": "Dirección",
-    "Kendi tarayıcınızda açın": "Abrir en tu navegador"
+    "Kendi tarayıcınızda açın": "Abrir en tu navegador",
+    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "{0} ha agotado su límite. \"{1}\" sigue donde estaba con {2}."
   }
 }

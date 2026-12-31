@@ -371,16 +371,32 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
-    public async Task Exhausted_provider_hands_its_task_to_the_other_provider_not_to_a_second_account()
+    public async Task A_used_up_Claude_account_is_followed_by_the_next_one()
     {
         await AddBoth();
+        var first = _accounts.ActiveReady().Single(a => a.Provider == "claude");
         var second = _accounts.Add("claude", "ikinci", false);
         await _accounts.RefreshAsync(second.Id);
-        _claude.Override = r => r.Schema == Prompts.WorkSchema ? new(Failure.Quota, "limit") { ResetsAt = DateTimeOffset.UtcNow.AddHours(2) } : null;
+        _claude.Override = r => r.Schema == Prompts.WorkSchema && r.Account.Id == first.Id ? new(Failure.Quota, "limit") { ResetsAt = DateTimeOffset.UtcNow.AddHours(2) } : null;
         _engine.Send(_conv, _project, "Uygulama yap", "team");
         await Done();
-        Assert.All(Plan.Tasks, t => Assert.Equal(("done", "codex"), (t.Status, t.Provider)));
-        Assert.DoesNotContain(_claude.Requests, r => r.Account.Id == second.Id);
+        Assert.All(Plan.Tasks, t => Assert.Equal("done", t.Status));
+        Assert.Contains(_claude.Requests, r => r.Account.Id == second.Id && r.Schema == Prompts.WorkSchema);
+        Assert.Equal((false, true), (first.Active, second.Active));
+        Assert.Contains(_conv.Messages, m => m.Kind == "notice" && m.Text.Contains("ikinci ile kaldığı yerden"));
+    }
+
+    [Fact]
+    public async Task A_used_up_ChatGPT_account_is_never_swapped_for_another()
+    {
+        await AddBoth();
+        var second = _accounts.Add("codex", "ikinci", false);
+        await _accounts.RefreshAsync(second.Id);
+        _codex.Override = r => r.Schema == Prompts.WorkSchema ? new(Failure.Quota, "limit") { ResetsAt = DateTimeOffset.UtcNow.AddHours(2) } : null;
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        Assert.All(Plan.Tasks, t => Assert.Equal(("done", "claude"), (t.Status, t.Provider)));
+        Assert.DoesNotContain(_codex.Requests, r => r.Account.Id == second.Id);
         Assert.False(second.Active);
     }
 

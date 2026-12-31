@@ -1009,6 +1009,7 @@
     "İleri": "تقدم",
     "Adres yazın ya da arayın": "اكتب عنوانًا أو ابحث",
     "Adres": "العنوان",
-    "Kendi tarayıcınızda açın": "افتح في متصفحك"
+    "Kendi tarayıcınızda açın": "افتح في متصفحك",
+    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "استنفد {0} حصته. يستمر \"{1}\" من حيث توقف مع {2}."
   }
 }

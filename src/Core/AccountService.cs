@@ -75,7 +75,31 @@ public partial class AccountService
     public List<Account> All { get { lock (_gate) return [.. _accounts]; } }
     public Account Get(string id) { lock (_gate) return _accounts.Find(a => a.Id == id) ?? throw new UserError(I18n.T("Hesap bulunamadı.")); }
     /// <summary>At most one account per provider takes part in a run.</summary>
-    public List<Account> ActiveReady() { lock (_gate) return _accounts.Where(a => a.Active && a.Status == "ready" && Providers.ContainsKey(a.Provider)).ToList(); }
+    public List<Account> ActiveReady()
+    {
+        bool moved;
+        List<Account> list;
+        lock (_gate)
+        {
+            moved = Rotate(); // A limit may have reset since the last report.
+            list = _accounts.Where(a => a.Active && a.Status == "ready" && Providers.ContainsKey(a.Provider)).ToList();
+        }
+        if (moved) Changed();
+        return list;
+    }
+
+    /// <summary>When the Claude account in use is at the end of its limit, the one with the most left takes its place.
+    /// ChatGPT accounts are never changed for the user: its rules do not let an app move between accounts to get past a limit.</summary>
+    bool Rotate()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var used = _accounts.Find(a => a.Provider == "claude" && a.Active && a.Status == "ready");
+        if (used?.Quota?.Remaining(now) is not <= Allocator.Low) return false;
+        var next = _accounts.Where(a => a.Provider == "claude" && a.Status == "ready" && (a.Quota?.Remaining(now) ?? 50) > Allocator.Low).MaxBy(a => a.Quota?.Remaining(now) ?? 50);
+        if (next is null) return false;
+        (used.Active, next.Active) = (false, true);
+        return true;
+    }
 
     public void SaveSettings(Settings s) { s.Clamp(); I18n.Select(s.Language); Settings = s; _store.Save("settings", s); _ui.Publish(new { type = "settings", settings = s }); }
 
@@ -349,6 +373,7 @@ public partial class AccountService
             // A report about one window must not erase what is known about the others.
             var known = a.Quota?.Windows.Where(w => q.Windows.All(n => n.Id != w.Id) && !Unnamed(w)) ?? [];
             a.Quota = q with { Windows = [.. q.Windows, .. known] };
+            Rotate();
         }
         Changed();
     }
@@ -362,6 +387,7 @@ public partial class AccountService
             // Without a stated reset time, use the fullest window if it is nearly full, otherwise retry after a while.
             var at = until ?? (tight is { ResetsAt: { } r } && tight.UsedAt(now) >= 90 ? r : now.AddMinutes(30));
             a.Quota = (a.Quota ?? new Quota()) with { BlockedUntil = at, FetchedAt = now };
+            Rotate();
         }
         Changed();
     }
