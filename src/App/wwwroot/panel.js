@@ -32,6 +32,13 @@ function drawPanel() {
 
 // ---- web ----
 // The page is made once and kept, so that what is open stays while other tabs are looked at.
+let webReady = false, webNext = null;
+/** Shows an address in the browser tab beside the chat. */
+function openWeb(to) {
+  if (!S.tabs.includes('browser')) setTabs([...S.tabs, 'browser']);
+  S.tab = 'browser'; webNext = to; setPanel(true);
+  if (webReady) { webNext = null; $('web').loadURL(to).catch(() => { }); }
+}
 function drawBrowser() {
   if ($('tab-browser').firstChild) return;
   if (!window.appWindow) { $('tab-browser').innerHTML = empty('globe', L("Tarayıcı yalnızca uygulamanın penceresinde çalışır"), ''); return; }
@@ -40,7 +47,7 @@ function drawBrowser() {
   const web = $('web'), url = $('webUrl');
   let ready = false;
   const moved = () => { const at = web.getURL(); if (document.activeElement !== url) url.value = at === 'about:blank' ? '' : at; $('webBack').disabled = !web.canGoBack(); $('webForward').disabled = !web.canGoForward(); };
-  web.addEventListener('dom-ready', () => { ready = true; moved(); });
+  web.addEventListener('dom-ready', () => { ready = webReady = true; if (webNext) { web.loadURL(webNext).catch(() => { }); webNext = null; } moved(); });
   for (const e of ['did-navigate', 'did-navigate-in-page']) web.addEventListener(e, () => ready && moved());
   $('webForm').onsubmit = e => {
     e.preventDefault();

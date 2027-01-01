@@ -353,9 +353,11 @@ function debateHtml(ms, planned) {
 const NOTE = { [L("Uzlaştı")]: L("uzlaştı"), [L("İtirazı var")]: L("itiraz etti"), [L("Düzeltme gerekiyor")]: L("düzeltme istedi"), [L("Açık sorunlar var")]: L("açık sorunlar var"), [L("Plan denetimi")]: L("planı denetledi") };
 // A question to one member runs beside the work; the server gives up on it after ten minutes.
 const awaited = m => !!m.target && m.author === 'user' && Date.now() - Date.parse(m.at) < 63e4 && !S.conv.messages.some(x => x.replyTo === m.id);
+/** The web addresses of what the user wrote, as links. */
+const linked = html => html.replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"]/g, u => /&(quot|#39|lt|gt);/.test(u) ? u : `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
 const msgHtml = m => messageHtml(m).replace('<div', () => `<div data-m="${esc(m.id)}"`);
 function messageHtml(m) {
-  if (m.author === 'user') return `<div class="user">${m.target ? `<span class="to">${mark(m.provider)}${esc(L("Yalnızca {0}", m.name))}</span>` : ''}${filesHtml(m)}${m.text ? `<div>${esc(m.text)}</div>` : ''}${awaited(m) ? `<span class="to"><span class="spin"></span>${esc(L("{0} yanıtlıyor", m.name))}</span>` : ''}</div>`;
+  if (m.author === 'user') return `<div class="user">${m.target ? `<span class="to">${mark(m.provider)}${esc(L("Yalnızca {0}", m.name))}</span>` : ''}${filesHtml(m)}${m.text ? `<div>${linked(esc(m.text))}</div>` : ''}${awaited(m) ? `<span class="to"><span class="spin"></span>${esc(L("{0} yanıtlıyor", m.name))}</span>` : ''}</div>`;
   if (m.plan) return planHtml(m);
   if (m.question) return questionHtml(m);
   if (m.kind === 'report') return `<div class="msg">${byLine(m, esc(m.tags.join(', ')), S.conv.messages.flatMap(x => x.plan?.tasks ?? []).find(t => t.agentId === m.agentId)?.title)}${md(m.text)}</div>`;
@@ -887,6 +889,12 @@ $('log').onchange = run(async e => {
   catch (x) { drawLog(); throw x; }
 });
 $('log').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.dataset.draft) { e.preventDefault(); e.target.closest('.ask').querySelector('[data-act=answer]').click(); } };
+// A web link of the chat opens in the app's own browser. With Ctrl or Shift it opens in the user's.
+document.addEventListener('click', e => {
+  const a = e.target.closest('.md a[href^="http"], .user a[href^="http"]');
+  if (!a || e.ctrlKey || e.shiftKey || !window.appWindow || S.office || dlg.open || !project()) return;
+  e.preventDefault(); openWeb(a.href);
+});
 // Only the person's own clicks count: the browser also reports a block that was drawn open.
 document.addEventListener('click', run(async e => {
   const a = e.target.closest('a[data-file]');

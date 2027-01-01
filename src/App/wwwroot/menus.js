@@ -65,7 +65,7 @@ function mediaItems(el) {
   return [...(img ? [{ icon: 'copy', label: L("Resmi kopyala"), act: () => copyPicture(img) }] : []), { icon: 'folder', label: L("Farklı kaydet"), act: () => saveAs(url, name) },
     ...(path ? [{ icon: 'open', label: L("Klasörde göster"), act: () => reveal(project(), path) }, { icon: 'copy', label: L("Yolu kopyala"), act: () => copyText(path) }] : [])];
 }
-const linkItems = a => [{ icon: 'open', label: L("Bağlantıyı aç"), act: () => a.click() }, { icon: 'copy', label: L("Bağlantıyı kopyala"), act: () => copyText(a.href) }];
+const linkItems = a => [{ icon: 'open', label: L("Bağlantıyı aç"), act: () => a.click() }, ...(window.appWindow && /^https?:/.test(a.href) ? [{ icon: 'globe', label: L("Kendi tarayıcınızda açın"), act: () => window.open(a.href, '_blank', 'noopener') }] : []), { icon: 'copy', label: L("Bağlantıyı kopyala"), act: () => copyText(a.href) }];
 function messageItems(m) {
   const text = textOf(m);
   return [...(text ? [{ icon: 'copy', label: L("Mesajı kopyala"), act: () => copyText(text) }] : []),

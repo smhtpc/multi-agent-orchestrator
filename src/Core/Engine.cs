@@ -34,7 +34,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     {
         public string AgentId => agentId;
         public string Name => name;
-        public Account Account => account;
+        /// <summary>The account in use when it was last asked.</summary>
+        public Account Account = account;
         public string? Session;
         public string Position = "";
         /// <summary>How many of the run's notes this lead has been told.</summary>
@@ -859,6 +860,9 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     /// <param name="prompt">Made again when the lead has to start over with a new session.</param>
     async Task<JsonElement?> AskLeadAsync(Run r, Lead l, string state, Func<string> prompt, string schema, CancellationToken ct)
     {
+        // The account the user has since chosen answers from now on. A session belongs to its account, so it starts a new one.
+        if (accounts.ActiveReady().Find(a => a.Provider == l.Account.Provider) is { } chosen && chosen != l.Account && chosen.Quota?.Exhausted(DateTimeOffset.UtcNow) != true)
+            (l.Account, l.Session, l.Seen, l.Told, l.Earlier) = (chosen, null, 0, false, null);
         if (l.Out) return null;
         Show(r, l, state, "");
         var model = accounts.LeadModel(l.Account.Provider);

@@ -418,6 +418,26 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public async Task The_account_the_user_switches_to_answers_from_then_on()
+    {
+        await _accounts.RefreshAsync(_accounts.Add("claude", null, false).Id);
+        var second = _accounts.Add("claude", "ikinci", false);
+        await _accounts.RefreshAsync(second.Id);
+        _accounts.SaveSettings(new Settings { ApprovePlan = false, Help = false });
+        _claude.OnWork = async r =>
+        {
+            if (!r.Prompt.Contains("(t1)")) return;
+            _accounts.Activate(second.Id);
+            _engine.Send(_conv, _project, "Nasıl gidiyor?", "team");
+            for (var i = 0; i < 500 && !_claude.Requests.Any(q => q.Schema.Contains("\"forward\"")); i++) await Task.Delay(10);
+        };
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        var asked = _claude.Requests.Single(r => r.Schema.Contains("\"forward\""));
+        Assert.Equal((second.Id, null), (asked.Account.Id, asked.ResumeId));
+    }
+
+    [Fact]
     public async Task A_used_up_ChatGPT_account_is_never_swapped_for_another()
     {
         await AddBoth();
