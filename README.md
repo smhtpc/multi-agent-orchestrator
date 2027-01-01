@@ -64,7 +64,7 @@ When Claude or ChatGPT hands part of a task to its own subagents, they appear as
 
 - Both agents search the live web and open pages at every stage.
 - They can look into zip, rar, 7z and tar archives.
-- They can work in a separate browser window. You do the sign-ins yourself, and you are asked before anything is sent, deleted or paid. If you do not answer within ten minutes, that step is skipped and listed with the result.
+- They can work in a real browser, in the browser tab of the side panel, with sign-ins of its own. While the window is closed they use a separate Edge or Chrome window. You do the sign-ins yourself, and you are asked before anything is sent, deleted or paid. If you do not answer within ten minutes, that step is skipped and listed with the result.
 - They can open a program on your PC, look at its window and try it out. You can turn this off in the settings. Command lines, password managers and your own browser are off limits.
 - Connect [MCP](https://modelcontextprotocol.io) servers once and both agents can use them. Servers that need a browser sign-in (OAuth) are not supported.
 - Your own skills, commands and instruction files from `.claude` and `.codex` work in every account you add.
@@ -101,7 +101,7 @@ Google's Antigravity CLI, which replaced Gemini CLI, can also be added. It suppo
 - Access keys you enter for connections are stored encrypted for your Windows account.
 - The interface can only be reached from this PC, through the window the app opens.
 - An agent's terminal runs outside the sandbox, as you. Its commands go through the same checks for dangerous steps and outside folders. The checks read the command text, so a script can do more than they see.
-- Recognizing dangerous steps, such as sending or paying in the browser, is not perfect. Watch the window when important accounts are involved.
+- Recognizing dangerous steps, such as sending or paying in the browser, is not perfect. Watch the page when important accounts are involved.
 
 Your data is in `%USERPROFILE%\.multi-agent-orchestrator`.
 

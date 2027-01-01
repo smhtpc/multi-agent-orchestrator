@@ -36,15 +36,58 @@ let webReady = false, webNext = null;
 /** Shows an address in the browser tab beside the chat. */
 function openWeb(to) {
   if (!S.tabs.includes('browser')) setTabs([...S.tabs, 'browser']);
-  S.tab = 'browser'; webNext = to; setPanel(true);
+  S.tab = 'browser'; webNext = to; setPanel(true); showWeb(null);
   if (webReady) { webNext = null; $('web').loadURL(to).catch(() => { }); }
 }
+// The agents' pages are kept outside the panel, so that they stay alive and can be worked in while something else is looked at.
+// The chosen one is laid over the place of the user's page; the others wait behind the app.
+const agentWebs = Object.assign(document.createElement('div'), { id: 'agentWebs' });
+document.body.append(agentWebs);
+let webShown = null; // The agent's page that is looked at; null for the user's own.
+function placeAgents() {
+  const at = $('web')?.getBoundingClientRect(), seen = S.panel && S.tab === 'browser' && !S.office && at?.width > 0;
+  for (const w of agentWebs.children) {
+    const on = seen && w.dataset.id === webShown;
+    Object.assign(w.style, on ? { left: at.left + 'px', top: at.top + 'px', width: at.width + 'px', height: at.height + 'px', zIndex: 6 } : { left: 0, top: 0, width: '1100px', height: '800px', zIndex: -1 });
+  }
+  if ($('web')) $('web').style.visibility = webShown ? 'hidden' : '';
+  if ($('webForm')) $('webForm').style.display = webShown ? 'none' : ''; // The address bar belongs to the user's own page.
+}
+function drawWebTabs() {
+  const box = $('webTabs'); if (!box) return;
+  const pages = [...agentWebs.children];
+  box.hidden = !pages.length;
+  box.innerHTML = `<button data-web="" aria-pressed="${!webShown}">${L("Sizin sayfanız")}</button>` + pages.map(w => `<span><button data-web="${w.dataset.id}" aria-pressed="${webShown === w.dataset.id}" class="clip">${esc(w.dataset.title || L("Ajanın sayfası"))}</button><button class="icon" data-shut="${w.dataset.id}" aria-label="${L("Kapat")}">${ic('x')}</button></span>`).join('');
+}
+const showWeb = id => { webShown = id; drawWebTabs(); placeAgents(); };
+const shutWeb = id => { agentWebs.querySelector(`[data-id="${id}"]`)?.remove(); if (webShown === id) webShown = null; drawWebTabs(); placeAgents(); };
+function addAgentWeb(id) {
+  const w = document.createElement('webview');
+  w.dataset.id = id; w.setAttribute('partition', 'persist:agent'); w.setAttribute('allowpopups', ''); w.src = 'about:blank';
+  w.addEventListener('page-title-updated', e => { w.dataset.title = e.title; drawWebTabs(); });
+  agentWebs.append(w);
+  while (agentWebs.children.length > 6) shutWeb(agentWebs.firstElementChild.dataset.id);
+  lookAtWeb(id);
+}
+/** Brings an agent's page in front of the user, like a browser the agent uses beside the chat. */
+function lookAtWeb(id) {
+  webShown = id;
+  if (project() && !S.office) { if (!S.tabs.includes('browser')) setTabs([...S.tabs, 'browser']); S.tab = 'browser'; setPanel(true); }
+  drawWebTabs(); placeAgents();
+}
+window.appWindow?.onAgentTab(m => { if (m.add) addAgentWeb(m.add); else if (m.show && agentWebs.lastElementChild) lookAtWeb(webShown ?? agentWebs.lastElementChild.dataset.id); });
+new MutationObserver(() => requestAnimationFrame(placeAgents)).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+addEventListener('resize', () => requestAnimationFrame(placeAgents));
+
 function drawBrowser() {
   if ($('tab-browser').firstChild) return;
   if (!window.appWindow) { $('tab-browser').innerHTML = empty('globe', L("Tarayıcı yalnızca uygulamanın penceresinde çalışır"), ''); return; }
   const button = (id, icon, name) => `<button class="icon" id="${id}" aria-label="${name}" data-tip="${name}">${ic(icon)}</button>`;
-  $('tab-browser').innerHTML = `<form class="webBar" id="webForm">${button('webBack', 'back', L("Geri"))}${button('webForward', 'chev', L("İleri"))}${button('webReload', 'refresh', L("Yenile"))}<input dir="ltr" type="text" id="webUrl" spellcheck="false" autocomplete="off" placeholder="${L("Adres yazın ya da arayın")}" aria-label="${L("Adres")}">${button('webOut', 'open', L("Kendi tarayıcınızda açın"))}</form><webview id="web" partition="persist:browser" src="about:blank" allowpopups></webview>`;
+  $('tab-browser').innerHTML = `<div id="webTabs" hidden></div><form class="webBar" id="webForm">${button('webBack', 'back', L("Geri"))}${button('webForward', 'chev', L("İleri"))}${button('webReload', 'refresh', L("Yenile"))}<input dir="ltr" type="text" id="webUrl" spellcheck="false" autocomplete="off" placeholder="${L("Adres yazın ya da arayın")}" aria-label="${L("Adres")}">${button('webOut', 'open', L("Kendi tarayıcınızda açın"))}</form><webview id="web" partition="persist:browser" src="about:blank" allowpopups></webview>`;
   const web = $('web'), url = $('webUrl');
+  $('webTabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.shut) shutWeb(b.dataset.shut); else showWeb(b.dataset.web || null); };
+  new ResizeObserver(() => placeAgents()).observe(web);
+  drawWebTabs();
   let ready = false;
   const moved = () => { const at = web.getURL(); if (document.activeElement !== url) url.value = at === 'about:blank' ? '' : at; $('webBack').disabled = !web.canGoBack(); $('webForward').disabled = !web.canGoForward(); };
   web.addEventListener('dom-ready', () => { ready = webReady = true; if (webNext) { web.loadURL(webNext).catch(() => { }); webNext = null; } moved(); });

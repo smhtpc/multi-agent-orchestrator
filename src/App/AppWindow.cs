@@ -28,6 +28,16 @@ sealed class AppWindow
     bool _asked;
     string? _problem;
 
+    /// <summary>What the agents' browser tabs in the window answer.</summary>
+    public Action<JsonElement>? Browser;
+    /// <summary>A message for those tabs. False while the window is not there to take it.</summary>
+    public bool ToBrowser(string message)
+    {
+        if (Closing || _window == IntPtr.Zero) return false;
+        _ = SendAsync(new { type = "cdp", data = message });
+        return true;
+    }
+
     /// <summary>The window is closed and its program is about to end.</summary>
     public bool Closing { get; private set; }
     /// <summary>The window's program has ended. True when nobody closed it and a new one may be opened.</summary>
@@ -116,6 +126,8 @@ sealed class AppWindow
                 Windows.Raise(_window);
                 break;
             case "look": ApplyColors(m); break;
+            case "cdp" when m.Obj("data") is { } data: Browser?.Invoke(data); break;
+            case "front": Front(); break;
             case "count":
                 var count = (int)(m.Num("count") ?? 0);
                 _ = SendAsync(new { type = "badge", png = count > 0 ? Convert.ToBase64String(Windows.Badge(count, SystemInformation.SmallIconSize.Width)) : null, text = count.ToString() });

@@ -6,8 +6,9 @@ using System.Text.RegularExpressions;
 
 namespace Orchestrator.Core.Tools;
 
-/// <summary>A separate Edge (or Chrome) window for the agents, with its own profile. It is driven over inherited pipes,
-/// not a network port, so that no other program, an agent's shell included, can drive it past the questions asked here.</summary>
+/// <summary>The agents' browser: tabs in the browser tab of the app's window, and while no window is open a separate Edge (or Chrome) window.
+/// Either has its own profile and is driven over pipes, not a network port, so that no other program, an agent's shell included,
+/// can drive it past the questions asked here. Both speak the same protocol.</summary>
 public sealed class WebBrowser(string profile, Action<int> raise) : IAsyncDisposable
 {
     readonly SemaphoreSlim _start = new(1);
@@ -17,22 +18,35 @@ public sealed class WebBrowser(string profile, Action<int> raise) : IAsyncDispos
     Process? _process;
     AnonymousPipeServerStream? _to, _from;
     int _next;
-    bool _open;
+    bool _open, _panel;
 
     public bool Open => _open;
+    /// <summary>Gives a message to the app's window. False while there is none.</summary>
+    public Func<string, bool>? Panel { get; set; }
+    /// <summary>What the window answers, and what happens in its tabs.</summary>
+    public void FromPanel(JsonElement message) { if (_panel) On(message); }
+    public void PanelGone() { if (_panel) Lost(); }
 
     static string? Find() => new[] { @"Microsoft\Edge\Application\msedge.exe", @"Google\Chrome\Application\chrome.exe" }
         .SelectMany(rel => new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.LocalApplicationData }.Select(r => Path.Combine(Environment.GetFolderPath(r), rel)))
         .FirstOrDefault(File.Exists);
 
-    public void Show() { if (_open && _process is { HasExited: false } p) raise(p.Id); }
+    public void Show() { if (!_open) return; if (_panel) Panel?.Invoke("{\"method\":\"Panel.show\"}"); else if (_process is { HasExited: false } p) raise(p.Id); }
 
     async Task StartAsync(CancellationToken ct)
     {
         await _start.WaitAsync(ct);
         try
         {
-            if (_open) return;
+            var window = Panel?.Invoke("{\"method\":\"Panel.hello\"}") == true;
+            if (_open)
+            {
+                // With the window back, the next tab is opened in it again.
+                if (_panel || !window || _tabs.Count > 0) return;
+                await CloseAsync();
+            }
+            if (window) { (_open, _panel) = (true, true); return; }
+            _panel = false;
             var exe = Find() ?? throw new McpException("Edge or Chrome was not found on this PC.");
             Directory.CreateDirectory(profile);
             lock (Processes.StartLock)
@@ -75,6 +89,11 @@ public sealed class WebBrowser(string profile, Action<int> raise) : IAsyncDispos
                 }
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException) { }
+        if (!_panel && pipe == _from) Lost();
+    }
+
+    void Lost()
+    {
         List<TaskCompletionSource<JsonElement>> open;
         lock (_gate) { _open = false; open = [.. _calls.Values]; _calls.Clear(); foreach (var t in _tabs) t.Closed = true; _tabs.Clear(); }
         foreach (var t in open) t.TrySetException(new McpException("The browser window was closed."));
@@ -116,7 +135,8 @@ public sealed class WebBrowser(string profile, Action<int> raise) : IAsyncDispos
             if (!_open) throw new McpException("The browser window is closed.");
             _calls[id = ++_next] = tcs;
             var text = session is null ? Json.Write(new { id, method, @params = args }) : Json.Write(new { id, method, @params = args, sessionId = session });
-            try { _to!.Write([.. Encoding.UTF8.GetBytes(text), 0]); _to.Flush(); }
+            if (_panel) { if (Panel?.Invoke(text) != true) { _calls.Remove(id); throw new McpException("The browser window was closed."); } }
+            else try { _to!.Write([.. Encoding.UTF8.GetBytes(text), 0]); _to.Flush(); }
             catch (Exception e) when (e is IOException or ObjectDisposedException) { _calls.Remove(id); throw new McpException("The browser window was closed."); }
         }
         try { return await tcs.Task.WaitAsync(TimeSpan.FromSeconds(seconds), ct); }
@@ -146,12 +166,16 @@ public sealed class WebBrowser(string profile, Action<int> raise) : IAsyncDispos
         await SendAsync(session, "Emulation.setFocusEmulationEnabled", new { enabled = true }, ct);
     }
 
-    public async ValueTask DisposeAsync()
+    public async ValueTask DisposeAsync() => await CloseAsync();
+
+    async Task CloseAsync()
     {
         if (!_open) return;
+        if (_panel) { Lost(); return; }
         // Closing properly lets the browser store the sign-ins.
         try { await SendAsync(null, "Browser.close", new { }, default, 3); } catch (McpException) { }
         if (_process is { } p) { try { await p.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(3)); } catch (TimeoutException) { Processes.Kill(p); } }
+        Lost();
         _to?.Dispose(); _from?.Dispose();
     }
 }

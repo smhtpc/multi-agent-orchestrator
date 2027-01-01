@@ -575,6 +575,8 @@ static class Program
             _ = Task.Run(async () => { await installer.UpdateAsync(); await accounts.RefreshAllAsync(); });
         }, null, TimeSpan.FromMinutes(2), TimeSpan.FromMinutes(10));
 
+        browser.Panel = message => window?.ToBrowser(message) == true;
+
         Task<string?> PickAsync(Func<AppWindow, Task<string?>> show) => window is { } w ? show(w) : Task.FromResult<string?>(null);
 
         if (headless)
@@ -602,7 +604,8 @@ static class Program
             if (window is null)
             {
                 window = new AppWindow(data, OpenUrl, origin, appId, startArguments, url => { var opened = Windows.WatchBrowser(); Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); opened(); });
-                window.Closed += lost => { window = null; if (lost || again) OpenWindow(); };
+                window.Browser = browser.FromPanel;
+                window.Closed += lost => { window = null; browser.PanelGone(); if (lost || again) OpenWindow(); };
                 again = false;
             }
             // Its program is still putting its files away. The next window opens right after that.

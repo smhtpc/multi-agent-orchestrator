@@ -81,7 +81,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
 
     static readonly (string Name, string Description, string Schema, bool Add)[] Own =
     [
-        ("browser_open", "Opens a web address in your own tab of a real browser window that the user can see, and returns the page: its text and its elements with numbers. The user's sign-ins from earlier runs are kept in this browser.",
+        ("browser_open", "Opens a web address in your own tab of a real browser that the user can see, in the side panel of this app, and returns the page: its text and its elements with numbers. The user's sign-ins from earlier runs are kept in this browser.",
             Schema("""  "url":{"type":"string"}  """, "url"), false),
         ("browser_read", "Returns the current page again: address, text, and the elements with numbers. Numbers are valid until the next reading.", Schema(""), false),
         ("browser_click", "Clicks an element by its number and returns the page after it. The user is asked first only when the click pays, deletes, or sends or publishes something.",

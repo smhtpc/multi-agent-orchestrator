@@ -184,6 +184,8 @@ body:has(.grip:active) iframe{pointer-events:none}
 }
 
 /* Files added to a message */
+#agentWebs webview{position:fixed;display:flex;background:#fff;border:0}
+#webTabs{display:flex;gap:4px;padding:4px 10px 0;overflow-x:auto;flex:none}#webTabs[hidden]{display:none}#webTabs>button,#webTabs>span{display:flex;align-items:center;gap:2px;max-width:180px;border-radius:8px;white-space:nowrap}#webTabs button{padding:3px 9px;border-radius:8px;font-size:12.5px;max-width:150px}#webTabs button[aria-pressed=true]{background:var(--hover)}#webTabs .icon{padding:2px}#webTabs .icon svg{width:12px;height:12px}
 .docs{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.docs a.att{text-decoration:none;max-width:320px}.docs a.att:hover{background:var(--hover)}
 .msg.private{border-inline-start:3px solid var(--line);padding-inline-start:12px}.askOne{flex-wrap:wrap}
 .gallery{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:flex-start}.gallery video{max-width:min(100%,560px);max-height:360px;border-radius:10px;background:#000}.gallery .shot img{display:block;max-width:100%;max-height:360px;border-radius:10px}.gallery.album .shot img{height:140px;width:180px;object-fit:cover}.gallery.album video{max-width:min(100%,360px)}.msg>.files{justify-content:flex-start;margin-top:8px}.msg>.files .att.pic img{max-height:360px;max-width:420px}
