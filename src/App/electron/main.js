@@ -76,6 +76,10 @@ async function agentCall({ id, sessionId, method, params }) {
       // and the window must not take it from what the user is typing.
       if (method === 'Input.insertText') await c.insertText(params.text);
       else if (method === 'Page.captureScreenshot') {
+        // The first picture of a page that waits behind the app can be the one from before its last change.
+        await c.capturePage(undefined, { stayHidden: true });
+        c.invalidate();
+        await new Promise(done => setTimeout(done, 300));
         const picture = await c.capturePage(undefined, { stayHidden: true });
         if (picture.isEmpty()) throw new Error('No picture could be taken.');
         result = { data: picture.toJPEG(params.quality ?? 80).toString('base64') };

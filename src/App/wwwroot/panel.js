@@ -48,7 +48,8 @@ function placeAgents() {
   const at = $('web')?.getBoundingClientRect(), seen = S.panel && S.tab === 'browser' && !S.office && at?.width > 0;
   for (const w of agentWebs.children) {
     const on = seen && w.dataset.id === webShown;
-    Object.assign(w.style, on ? { left: at.left + 'px', top: at.top + 'px', width: at.width + 'px', height: at.height + 'px', zIndex: 6 } : { left: 0, top: 0, width: '1100px', height: '800px', zIndex: -1 });
+    Object.assign(w.style, on ? { left: at.left + 'px', top: at.top + 'px', width: at.width + 'px', height: at.height + 'px', zIndex: 6, opacity: 1, pointerEvents: 'auto' }
+      : { left: 0, top: 0, width: '1100px', height: '800px', zIndex: -1, opacity: .001, pointerEvents: 'none' });
   }
   if ($('web')) $('web').style.visibility = webShown ? 'hidden' : '';
   if ($('webForm')) $('webForm').style.display = webShown ? 'none' : ''; // The address bar belongs to the user's own page.
