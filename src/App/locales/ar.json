@@ -1010,6 +1010,11 @@
     "Adres yazın ya da arayın": "اكتب عنوانًا أو ابحث",
     "Adres": "العنوان",
     "Kendi tarayıcınızda açın": "افتح في متصفحك",
-    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "استنفد {0} حصته. يستمر \"{1}\" من حيث توقف مع {2}."
+    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "استنفد {0} حصته. يستمر \"{1}\" من حيث توقف مع {2}.",
+    "Yalnızca size": "لك فقط",
+    "Ekibe iletti": "أرسلها إلى الفريق",
+    "Ekibe gönder": "أرسل إلى الفريق",
+    "Resmi kopyala": "انسخ الصورة",
+    "Farklı kaydet": "حفظ باسم"
   }
 }

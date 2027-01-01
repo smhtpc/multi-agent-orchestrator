@@ -49,6 +49,22 @@ function terminalMenu(box) {
 // ---- what is on the screen ----
 const selectionItems = text => [{ icon: 'copy', label: L("Kopyala"), act: () => copyText(text) }, { icon: 'edit', label: L("Mesaja ekle"), act: () => intoMessage(text.split('\n').map(l => '> ' + l).join('\n') + '\n\n') },
   { icon: 'search', label: L("Sohbetlerde ara"), act: () => searchDialog(text.replace(/\s+/g, ' ').trim().slice(0, 100)) }];
+/** A picture as PNG, which is what other programs take from the clipboard. */
+async function copyPicture(img) {
+  const canvas = Object.assign(document.createElement('canvas'), { width: img.naturalWidth, height: img.naturalHeight });
+  canvas.getContext('2d').drawImage(img, 0, 0);
+  const png = await new Promise(done => canvas.toBlob(done, 'image/png'));
+  await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+  toast(L("Kopyalandı."));
+}
+function saveAs(url, name) { Object.assign(document.createElement('a'), { href: url, download: name }).click(); }
+/** For a picture or a film on the screen. */
+function mediaItems(el) {
+  const img = el.matches('img') ? el : el.querySelector('img'), url = (img ?? el).src, named = el.closest('[title]')?.title || img?.alt || el.dataset.name || '';
+  const name = named.split(/[\\/]/).pop() || (img ? 'resim.png' : 'video.mp4'), path = named.includes('\\') || named.includes('/') ? named : null;
+  return [...(img ? [{ icon: 'copy', label: L("Resmi kopyala"), act: () => copyPicture(img) }] : []), { icon: 'folder', label: L("Farklı kaydet"), act: () => saveAs(url, name) },
+    ...(path ? [{ icon: 'open', label: L("Klasörde göster"), act: () => reveal(project(), path) }, { icon: 'copy', label: L("Yolu kopyala"), act: () => copyText(path) }] : [])];
+}
 const linkItems = a => [{ icon: 'open', label: L("Bağlantıyı aç"), act: () => a.click() }, { icon: 'copy', label: L("Bağlantıyı kopyala"), act: () => copyText(a.href) }];
 function messageItems(m) {
   const text = textOf(m);
@@ -95,6 +111,8 @@ document.addEventListener('contextmenu', e => {
       return remote ? remoteMenu(remote, row) : pid ? projectMenu(pid, row) : cid ? chatMenu(cid, row) : id ? accountMenu(id, row) : null;
     }
     const p = project(), show = (el, items) => { items = items.filter((x, i, a) => x !== '<hr>' || (i && i < a.length - 1 && a[i - 1] !== '<hr>')); if (items.length) openMenu(el, () => items); };
+    const media = at('.gallery img, .gallery video, .shot img, .gallery .shot, .att.pic');
+    if (media) return show(media, [...mediaItems(media), ...(media.matches('.att') ? [{ icon: 'open', label: L("Aç"), act: () => openAttachment(media) }] : [])]);
     if (at('.thread')) return chatMenu(at('.thread').dataset.id, at('.thread'));
     if (at('#title') && S.conv) return chatMenu(S.conv.id, $('title'));
     if (at('#folder') && p) return projectMenu(p.id, $('folder'));

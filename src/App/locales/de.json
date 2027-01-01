@@ -1010,6 +1010,11 @@
     "Adres yazın ya da arayın": "Adresse eingeben oder suchen",
     "Adres": "Adresse",
     "Kendi tarayıcınızda açın": "Im eigenen Browser öffnen",
-    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "{0} hat sein Limit aufgebraucht. \"{1}\" läuft mit {2} dort weiter, wo es war."
+    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "{0} hat sein Limit aufgebraucht. \"{1}\" läuft mit {2} dort weiter, wo es war.",
+    "Yalnızca size": "Nur an Sie",
+    "Ekibe iletti": "An das Team weitergeleitet",
+    "Ekibe gönder": "An das Team senden",
+    "Resmi kopyala": "Bild kopieren",
+    "Farklı kaydet": "Speichern unter"
   }
 }

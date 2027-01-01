@@ -1010,6 +1010,11 @@
     "Adres yazın ya da arayın": "输入网址或搜索",
     "Adres": "网址",
     "Kendi tarayıcınızda açın": "在你的浏览器中打开",
-    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "{0} 的额度已用完。“{1}”将由 {2} 从中断处继续。"
+    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "{0} 的额度已用完。“{1}”将由 {2} 从中断处继续。",
+    "Yalnızca size": "仅发给您",
+    "Ekibe iletti": "已转给团队",
+    "Ekibe gönder": "发给团队",
+    "Resmi kopyala": "复制图片",
+    "Farklı kaydet": "另存为"
   }
 }

@@ -1010,6 +1010,11 @@
     "Adres yazın ya da arayın": "Type an address or search",
     "Adres": "Address",
     "Kendi tarayıcınızda açın": "Open in your own browser",
-    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "{0} has used up its limit. \"{1}\" goes on where it was with {2}."
+    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "{0} has used up its limit. \"{1}\" goes on where it was with {2}.",
+    "Yalnızca size": "Only to you",
+    "Ekibe iletti": "Passed it to the team",
+    "Ekibe gönder": "Send to the team",
+    "Resmi kopyala": "Copy image",
+    "Farklı kaydet": "Save as"
   }
 }

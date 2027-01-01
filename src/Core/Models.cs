@@ -191,6 +191,8 @@ public class PlanTask
     public string PreferredProvider { get; set; } = "any";
     /// <summary>The user asked for this provider by name, so quota does not outweigh the choice.</summary>
     public bool Pinned { get; set; }
+    /// <summary>The Claude account the user named for this task. Empty means the one in use.</summary>
+    public string? Account { get; set; }
     /// <summary>The user changed agent, model or effort on the plan card.</summary>
     public bool ChosenByUser { get; set; }
     /// <summary>An exact model the user picked. Only used with PreferredProvider.</summary>

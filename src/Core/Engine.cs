@@ -184,7 +184,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             about += $"Its latest steps:\n{string.Join('\n', steps)}\n";
         if (_runs.TryGetValue(conv.Id, out var working) && working.PlanMessage?.Plan is { } current)
             about += $"The team is working right now. How far the tasks are:\n{Board.Lines(current)}\n{StepsNow(current)}\n";
-        if (about != "") about += "\n";
+        about += $"{Roster()}\nYou yourself run on the account \"{account.Label}\".\n\n";
 
         var target = agentId ?? provider;
         var question = FromUser(conv, text);
@@ -197,19 +197,24 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         {
             var r = NewRun(conv, project);
             var answer = new ChatMessage { Author = "agent", Provider = provider, Name = Name(provider), AgentId = id, Target = target, ReplyTo = question.Id };
+            var forTeam = "";
             try
             {
                 var model = task?.Provider == provider ? task.UsedModel : S.LeadModel.GetValueOrDefault(provider) ?? accounts.ModelFor(provider, new PlanTask());
                 var effort = accounts.Speed(provider, accounts.EffortFor(provider, model, "medium", chosen: false));
-                var res = await CallAsync(r, id, account, Prompts.Direct(Prompts.History(store.History(conv, before)), text, Name(provider), about), Prompts.AnswerSchema, Access.ReadOnly, model, effort, null, _ => { }, cts.Token);
+                var res = await CallAsync(r, id, account, Prompts.Direct(Prompts.History(store.History(conv, before)), text, Name(provider), about), Prompts.DirectSchema, Access.ReadOnly, model, effort, null, _ => { }, cts.Token);
                 (answer.Model, answer.Effort, answer.Account, answer.Fast) = r.Invocations[id];
-                if (res.Ok) answer.Text = res.Data?.Str("answer") ?? "";
+                if (res.Ok) (answer.Text, forTeam) = (res.Data?.Str("answer") ?? "", res.Data?.Str("forTeam")?.Trim() ?? "");
                 else (answer.Kind, answer.Text) = ("error", I18n.T("{0} yanıt veremedi: {1}", Name(provider), ActivityFeed.Trim(res.Text, 300)));
                 answer.Usage = r.Usage.Count > 0 ? r.Usage : null;
             }
             catch (Exception e) { (answer.Kind, answer.Text) = ("error", I18n.T("{0} yanıt veremedi: {1}", Name(provider), e is OperationCanceledException ? I18n.T("Süre doldu.") : e.Message)); }
             // Kept as running until the answer is saved, so that the chat is not deleted in between.
-            try { Post(conv, answer); }
+            try
+            {
+                Post(conv, answer);
+                if (forTeam != "") PassOn(conv, project, answer, forTeam);
+            }
             finally { _asks.TryRemove(id, out _); cts.Dispose(); }
         });
         return question.Id;
@@ -306,16 +311,38 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         }
     }
 
-    /// <summary>Takes a message sent while the run is going on. False when the run is already ending.</summary>
-    bool Interject(Run r, string text)
+    /// <summary>Gives the team what the user asked one agent, in private, to pass on. It goes to the running work, or starts it.</summary>
+    void PassOn(Conversation conv, Project project, ChatMessage from, string text)
+    {
+        var post = new ChatMessage { Author = "agent", Kind = "text", Provider = from.Provider, Name = from.Name, Account = from.Account, Model = from.Model, Effort = from.Effort, Text = text, Tags = [I18n.T("Ekibe iletti")] };
+        var said = $"{from.Account ?? from.Name} passes this on to the team, as the user asked it to:\n{text}";
+        try
+        {
+            if (_runs.TryGetValue(conv.Id, out var live) && Interject(live, said, post)) return;
+            var run = Begin(conv, project);
+            run.Request = said;
+            lock (conv.Gate) run.Before = conv.Messages.Count;
+            Post(conv, post);
+            run.AskedAt = DateTimeOffset.UtcNow;
+            Launch(run, () => TeamAsync(run));
+        }
+        catch (UserError e) { Post(conv, new ChatMessage { Kind = "error", Text = e.Message }); }
+    }
+
+    /// <summary>Takes a message sent while the run is going on. False when the run is already ending.
+    /// With <paramref name="passed"/> an agent passes it on: it is shown as that agent's, and never counts as the user's answer or objection.</summary>
+    bool Interject(Run r, string text, ChatMessage? passed = null)
     {
         lock (r)
         {
             if (r.Closed) return false;
-            r.Away = false;
-            if (r.Phase == "talk" && r.Asked.Count == 1) { r.Asked.Values.First().TrySetResult(text); return true; }
-            if (r.Approval is { } a && a.TrySetResult((false, text))) return true; // The planning step shows it in the chat.
-            Post(r.Conv, FromUser(r.Conv, text));
+            if (passed is null)
+            {
+                r.Away = false;
+                if (r.Phase == "talk" && r.Asked.Count == 1) { r.Asked.Values.First().TrySetResult(text); return true; }
+                if (r.Approval is { } a && a.TrySetResult((false, text))) return true; // The planning step shows it in the chat.
+            }
+            Post(r.Conv, passed ?? FromUser(r.Conv, text));
             if (r.Phase == "build")
             {
                 r.Later.Add(text);
@@ -782,7 +809,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     /// <summary>Answers an agent that looks at the team.</summary>
     string About(Conversation conv, Plan plan, string task)
     {
-        if (task.Trim() == "") lock (conv.Gate) return $"{plan.Title}\n{Board.Lines(plan)}\n{StepsNow(plan, 6)}";
+        if (task.Trim() == "") lock (conv.Gate) return $"{plan.Title}\n{Board.Lines(plan)}\n{StepsNow(plan, 6)}\n{Roster()}";
         if (Board.Find(plan, task) is not { } t) return "There is no such task. Leave \"task\" empty to see all of them.";
         var log = t.AgentId is { } id ? Board.Steps(store.ReadLog(id), 40) : "";
         lock (conv.Gate) return $"[{t.Id}] \"{Prompts.Number(plan, t)}\": {t.Title}\nState: {t.Status}{(t.Provider is null ? "" : $" ({t.Provider})")}\nFiles: {(t.Files.Count == 0 ? "unknown" : string.Join(", ", t.Files))}\nInstructions: {t.Instructions}"
@@ -1035,9 +1062,23 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     string Team()
     {
         var now = DateTimeOffset.UtcNow;
-        return string.Join('\n', accounts.ActiveReady().Select(a =>
-            $"- {a.Provider}: {(a.Quota?.Remaining(now) is { } q ? $"{q:0}% left in its tightest window" + (a.Quota.Tightest(now)?.ResetsAt is { } at ? $", resets in {(at - now).TotalHours:0.#} h" : "") : "remaining quota unknown")}"));
+        var inUse = accounts.ActiveReady();
+        return string.Join('\n', inUse.Select(a => $"- {a.Provider}: {QuotaLeft(a, now)}")) + "\n" + Roster();
     }
+    static string QuotaLeft(Account a, DateTimeOffset now) => a.Quota?.Remaining(now) is { } q ? $"{q:0}% left in its tightest window" + (a.Quota.Tightest(now)?.ResetsAt is { } at && at > now ? $", resets in {(at - now).TotalHours:0.#} h" : "") : "remaining quota unknown";
+
+    /// <summary>Every signed-in account, so that agents know of each other's accounts and can name one.</summary>
+    string Roster()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var inUse = accounts.ActiveReady();
+        return "The user's signed-in accounts:\n" + string.Join('\n', accounts.All.Where(a => a.Status == "ready" && accounts.Providers.ContainsKey(a.Provider))
+            .Select(a => $"- \"{a.Label}\" ({a.Provider}): {(inUse.Contains(a) ? "in use for new work" : "signed in, not in use")}, {QuotaLeft(a, now)}"));
+    }
+
+    /// <summary>The Claude account the user named for a task, while it has quota.</summary>
+    Account? Named(PlanTask t) => t.Account is not { Length: > 0 } name ? null : accounts.All.Find(a => a.Provider == "claude" && a.Status == "ready"
+        && a.Label.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase) && a.Quota?.Exhausted(DateTimeOffset.UtcNow) != true);
 
     string Models() => string.Join("; ", accounts.ActiveReady().Select(a =>
         $"{a.Provider}: " + string.Join(", ", new[] { "light", "standard", "strong" }.Select(tier => $"{tier} = {accounts.ModelFor(a.Provider, new PlanTask { Tier = tier }) ?? "default model"}"))));
@@ -1246,7 +1287,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var (lead, d) = await AskAnyAsync(r, "thinking",
-                _ => People.Note(accounts.ActiveReady().Select(x => x.Provider), plan) + Prompts.Interject(r.Request, plan, Models(), text, OpenQuestions(), StepsNow(plan), Recent()) + (problem is null ? "" : "\nYour previous reply was rejected for this reason: " + problem),
+                l => People.Note(accounts.ActiveReady().Select(x => x.Provider), plan) + $"{Roster()}\nYou yourself run on the account \"{l.Account.Label}\".\n\n" + Prompts.Interject(r.Request, plan, Models(), text, OpenQuestions(), StepsNow(plan), Recent()) + (problem is null ? "" : "\nYour previous reply was rejected for this reason: " + problem),
                 Prompts.InterjectSchema(accounts.ActiveReady().Select(a => a.Provider)));
             var added = d.Obj("newTasks")?.Deserialize<List<PlanTask>>(Json.Options) ?? [];
             foreach (var t in added) t.Files = [.. t.Files.Select(f => Relative(r.Project.Path, f))];
@@ -1330,7 +1371,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                     var pool = accounts.ActiveReady();
                     if (pool.Count == 0) throw new RunFailed(I18n.T("Kullanılabilir hesap kalmadı. Yeniden giriş yaptıktan sonra Devam et'e basın."));
                     // The most important task may not fit any account now while a smaller one does.
-                    var (task, account) = ready.Select(t => (t, Allocator.Pick(t, pool, _load.Values.ToList(), S.MaxPerProvider, now))).FirstOrDefault(x => x.Item2 != null);
+                    var (task, account) = ready.Select(t => (t, Allocator.Pick(t, Named(t) is { } named ? [named] : pool, _load.Values.ToList(), S.MaxPerProvider, now))).FirstOrDefault(x => x.Item2 != null);
                     if (account is null)
                     {
                         if (active.Count > 0) break;
@@ -1383,7 +1424,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     {
         var pool = accounts.ActiveReady();
         foreach (var t in plan.Tasks.Where(t => t.Status == "running"))
-            if (pool.Find(a => a.Provider == t.Provider) is { } from && Allocator.Heir(from, pool, _load.Values.ToList(), S.MaxPerProvider, now) != null
+            if ((accounts.All.Find(a => a.Provider == t.Provider && a.Label == t.AssignedTo) ?? pool.Find(a => a.Provider == t.Provider)) is { } from && Allocator.Heir(from, pool, _load.Values.ToList(), S.MaxPerProvider, now) != null
                 && r.Steer.TryGetValue(t.Id, out var steering) && r.HandedOver.TryAdd($"{t.Id}/{t.Attempts}", 0))
                 Background(r, () => TellAsync(steering, t, Prompts.HandOver));
     }

@@ -387,6 +387,37 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public async Task What_the_user_asks_one_agent_to_pass_on_reaches_the_team()
+    {
+        await AddBoth();
+        _accounts.SaveSettings(new Settings { ApprovePlan = false, Help = false });
+        _codex.Override = r => r.Schema == Prompts.DirectSchema ? Reply(new { answer = "İlettim.", forTeam = "Koşuyu videoyla kıyaslayın." }) : null;
+        _engine.Ask(_conv, _project, "Önerini ekiple paylaş", "codex", null);
+        await Until(() => _conv.Messages.Any(m => m.Plan != null));
+        await Done();
+        Assert.Contains(_conv.Messages, m => m.Author == "agent" && m.Target is null && m.Text == "Koşuyu videoyla kıyaslayın.");
+        Assert.Single(_conv.Messages, m => m.Author == "user");
+        Assert.Contains(_claude.Requests.Concat(_codex.Requests), r => r.Schema != Prompts.DirectSchema && r.Prompt.Contains("Koşuyu videoyla kıyaslayın."));
+    }
+
+    [Fact]
+    public async Task A_task_for_a_named_Claude_account_runs_on_it()
+    {
+        await AddBoth();
+        var second = _accounts.Add("claude", "ikinci", false);
+        await _accounts.RefreshAsync(second.Id);
+        _accounts.SaveSettings(new Settings { ApprovePlan = false, Help = false });
+        Assert.DoesNotContain(second, _accounts.ActiveReady());
+        var task = new PlanTask { Id = "t1", Title = "Koşu", Instructions = "Koşuyu ölç.", Files = ["a.txt"], Account = "ikinci", PreferredProvider = "claude" };
+        _claude.Override = _codex.Override = r => r.Schema.Contains("\"verification\"") ? Reply(new { title = "Plan", summary = "s", decision = "d", tasks = new[] { task }, verification = Array.Empty<string>() }) : null;
+        _engine.Send(_conv, _project, "Bunu ikinci hesap yapsın", "team");
+        await Done();
+        Assert.Equal(second.Id, _claude.Requests.Single(r => r.Schema == Prompts.WorkSchema).Account.Id);
+        Assert.Equal("ikinci", Plan.Tasks[0].AssignedTo);
+        Assert.Contains(_claude.Requests.Concat(_codex.Requests), r => r.Prompt.Contains("\"ikinci\" (claude): signed in, not in use"));
+    }
+
+    [Fact]
     public async Task A_used_up_ChatGPT_account_is_never_swapped_for_another()
     {
         await AddBoth();

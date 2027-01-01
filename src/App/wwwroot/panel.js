@@ -168,7 +168,21 @@ const runSchedule = async s => openConv(await api('POST', `/api/schedules/${s.id
 
 // ---- pinned pages ----
 async function pinView(p, path) { await api('POST', `/api/projects/${p.id}/views`, { path }); S.viewId = null; if (!S.tabs.includes('view')) setTabs([...S.tabs, 'view']); selectTab('view'); }
+function openDoc(p, path) {
+  S.doc = { project: p.id, path };
+  if (!S.tabs.includes('view')) setTabs([...S.tabs, 'view']);
+  S.tab = 'view'; shownPanel.view = null; setPanel(true);
+}
 async function drawView(p) {
+  if (S.doc?.project === p.id) {
+    const { path } = S.doc, key = [p.id, 'doc', path, S.fileStamp].join('|');
+    if (shownPanel.view === key) return;
+    shownPanel.view = key;
+    let body; try { body = await contentHtml(p, path); } catch (x) { body = `<p class="dim" style="padding:0 18px">${esc(x.message)}</p>`; }
+    if (shownPanel.view !== key) return;
+    const button = (act, icon, label) => `<button class="icon" data-act="${act}" data-tip="${label}" aria-label="${label}">${ic(icon)}</button>`;
+    return void ($('tab-view').innerHTML = `<div class="fhead"><b class="clip" dir="ltr" title="${esc(path)}">${esc(path.split('/').pop())}</b><span class="grow"></span>${button('docPin', 'star', L("Sabitle"))}${button('docShow', 'folder', L("Klasörde göster"))}${button('frefresh', 'refresh', L("Yenile"))}${button('docClose', 'x', L("Kapat"))}</div>${body}`);
+  }
   const v = p.views.find(v => v.id === S.viewId) ?? p.views[0];
   if (!v) return void put('view', empty('star', L("Burada henüz bir şey yok"), L("Bir dosyayı sabitleyin ya da ajanlardan bir pano, kontrol listesi veya rapor isteyin."), `<button class="btn" data-act="pickView">${L("Dosya sabitle")}</button><button class="btn" data-act="askView">${L("Ajanlardan iste")}</button>`));
   const key = [p.id, v.id, v.title, S.fileStamp, p.views.length].join('|');
@@ -223,6 +237,9 @@ $('panel').addEventListener('click', run(async e => {
   if (act === 'pickView') await pickView(p, b);
   if (act === 'askView') { S.wide = false; fresh(p.id); $('input').value = (L("Bu proje için özel görünümde gösterilecek bir sayfa hazırla:") + " "); $('input').dispatchEvent(new Event('input')); $('input').focus(); }
   if (act === 'views') openMenu(b, () => [...p.views.map(v => ({ icon: 'star', label: v.title, on: v.id === (S.viewId ?? p.views[0].id), act: () => { S.viewId = v.id; drawPanel(); } })), '<hr>', { icon: 'plus', label: L("Başka dosya sabitle"), act: () => pickView(p, $('tabAdd')) }]);
+  if (act === 'docClose') { S.doc = null; shownPanel.view = null; drawPanel(); }
+  if (act === 'docShow') await reveal(p, S.doc.path);
+  if (act === 'docPin') { const { path } = S.doc; S.doc = null; await pinView(p, path); }
   if (act === 'unview') { S.viewId = null; await api('DELETE', `/api/projects/${p.id}/views/${b.dataset.id}`); }
 }));
 $('panel').addEventListener('dragstart', e => { const f = e.target.closest?.('.frow'); if (f) { e.dataTransfer.setData('text/x-file', f.dataset.path); e.dataTransfer.effectAllowed = 'copy'; } });

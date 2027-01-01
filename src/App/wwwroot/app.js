@@ -77,7 +77,7 @@ const showWork = (b, text) => {
 };
 const run = fn => async e => { try { await fn(e); } catch (x) { toast(x.message); } };
 // A web address opens in the browser; a file of the project is opened by the app itself.
-const PICTURE = /\.(png|jpe?g|gif|webp)$/i, FILM = /\.(mp4|webm)$/i;
+const PICTURE = /\.(png|jpe?g|gif|webp)$/i, FILM = /\.(mp4|webm)$/i, DOCUMENT = /\.(md|html?|csv|svg)(:\d+)*$/i, SHOWN = /\.(md|html?|csv|svg|txt|json|log|ya?ml|toml|xml|ini|cs|js|ts|py|ps1|sh|css)(:\d+)*$/i;
 const unesc = s => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, c) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[c]);
 const fileLink = (path, label) => `<a href="#" data-file="${path}" title="${path}">${label}</a>`;
 const link = (all, text, angled, plain) => {
@@ -96,6 +96,16 @@ function gallery(paths) {
   const url = path => `/api/projects/${p.id}/media?conv=${S.conv?.id ?? ''}&path=${encodeURIComponent(unesc(path))}`;
   return `<div class="gallery ${paths.length > 1 ? 'album' : ''}">${paths.slice(0, 24).map(path => FILM.test(path) ? `<video controls preload="metadata" src="${url(path)}" title="${path}"></video>`
     : `<button class="shot" data-picture="${url(path)}" title="${path}"><img alt="${path}" src="${url(path)}"></button>`).join('')}</div>`;
+}
+/** A card for each document a text names; it opens beside the chat. */
+function documents(html) {
+  const paths = [...new Set([...html.matchAll(/data-file="([^"]*)"/g)].map(m => m[1]).filter(p => DOCUMENT.test(p)))];
+  return paths.length ? `<div class="docs">${paths.slice(0, 8).map(p => `<a href="#" class="att" data-file="${p}" title="${p}">${ic('file')}<span class="clip">${p.split(/[\\/]/).pop().replace(/(:\d+)+$/, '')}</span></a>`).join('')}</div>` : '';
+}
+/** The path inside the project, or null for a file elsewhere. */
+function inProject(path) {
+  const p = project(), full = path.replace(/(:\d+)+$/, '').replaceAll('\\', '/'), root = p.path.replaceAll('\\', '/').replace(/\/$/, '') + '/';
+  return full.toLowerCase().startsWith(root.toLowerCase()) ? full.slice(root.length) : /^([A-Za-z]:|\/)|(^|\/)\.\.(\/|$)/.test(full) ? null : full.replace(/^\.\//, '');
 }
 // Markdown subset. Everything is escaped first, so agent output can never become markup.
 function md(src) {
@@ -125,7 +135,7 @@ function md(src) {
     else { if (list) flush(); para.push(line); }
   }
   flush();
-  return `<div class="md">${out.join('')}${gallery([...shown])}</div>`;
+  return `<div class="md">${out.join('')}${gallery([...shown])}${documents(out.join(''))}</div>`;
 }
 
 // ---- limits ----
@@ -352,7 +362,7 @@ function messageHtml(m) {
   if (m.kind === 'notice') return `<div class="notice">${md(m.text)}</div>`;
   if (m.kind === 'error') return `<div class="error">${md(m.text)}</div>`;
   const us = Object.entries(m.usage ?? {}), sum = us.reduce((n, [, u]) => n + u.input + u.output, 0);
-  return `<div class="msg">${byLine(m, esc(m.tags.map(t => NOTE[t] ?? t).join(', ')))}${md(m.text)}${filesHtml(m)}${sum ? `<span class="usage" tabindex="0" data-tip="${esc(us.map(([p, u]) => pname(p) + ': ' + tokens(u)).join('\n'))}">${num(sum)} ${L("token kullanıldı")}</span>` : ''}</div>`;
+  return `<div class="msg ${m.target ? 'private' : ''}">${byLine(m, esc([...(m.target ? [L("Yalnızca size")] : []), ...m.tags.map(t => NOTE[t] ?? t)].join(', ')))}${md(m.text)}${filesHtml(m)}${sum ? `<span class="usage" tabindex="0" data-tip="${esc(us.map(([p, u]) => pname(p) + ': ' + tokens(u)).join('\n'))}">${num(sum)} ${L("token kullanıldı")}</span>` : ''}</div>`;
 }
 function drawLog(stick) {
   const log = $('log'), box = $('msgs');
@@ -767,14 +777,20 @@ function appendLog(entries) {
 async function logDialog(id, name) {
   const provider = memberOf(id), entries = provider ? [] : await api('GET', '/api/logs/' + encodeURIComponent(id)), to = agentInfo(id).provider;
   const steps = provider ? '' : `<div id="entries" class="scroll" tabindex="0">${entries.length ? '' : `<p class="dim">${L("Bu ajan henüz bir adım atmadı.")}</p>`}</div>`;
-  const form = onTeam().includes(to) && project() ? `<div class="in askOne"><textarea dir="auto" rows="1" id="askText" placeholder="${esc(L("{0} için sorunuzu yazın", pname(to)))}" aria-label="${esc(L("{0} için sorunuzu yazın", pname(to)))}"></textarea><button class="btn main" data-act="ask">${L("Sor")}</button></div><p class="small dim">${esc(L("Yalnızca {0} yanıtlar ve onun kotasından gider. Süren iş etkilenmez.", pname(to)))}</p>` : '';
+  const form = onTeam().includes(to) && project() ? `<div class="in askOne"><textarea dir="auto" rows="1" id="askText" placeholder="${esc(L("{0} için sorunuzu yazın", pname(to)))}" aria-label="${esc(L("{0} için sorunuzu yazın", pname(to)))}"></textarea><button class="btn main" data-act="ask">${L("Sor")}</button><button class="btn" data-act="toTeam">${L("Ekibe gönder")}</button></div><p class="small dim">${esc(L("Yalnızca {0} yanıtlar ve onun kotasından gider. Süren iş etkilenmez.", pname(to)))}</p>` : '';
   const send = async () => {
     const box = $('askText'), text = box.value.trim(); if (!text || box.disabled) return box.focus();
     box.disabled = true;
     try { await ask(to, provider ? null : id, text); box.value = ''; drawAgent(true); } finally { box.disabled = false; box.focus(); }
   };
   const task = /-(lead-\w+|review|ask)$/.test(id) || provider ? '' : name;
-  dialog(`<header>${to ? mark(to) : ''}<h2 class="clip">${esc(to ? pname(to) : name)}${to && task ? ` <span class="dim">${esc(task)}</span>` : ''}</h2>${closeBtn}</header><div id="agentInfo"></div>${steps}<div id="asked"></div>${form}`, { ask: send }, provider ? 'mid' : 'wide');
+  const toTeam = async () => {
+    const box = $('askText'), text = box.value.trim(); if (!text || box.disabled) return box.focus();
+    box.disabled = true;
+    try { if (!S.conv) await openConv(await api('POST', '/api/conversations', { projectId: project().id })); await api('POST', `/api/conversations/${S.conv.id}/messages`, { text, mode: 'team' }); box.value = ''; dlg.close(); }
+    finally { box.disabled = false; }
+  };
+  dialog(`<header>${to ? mark(to) : ''}<h2 class="clip">${esc(to ? pname(to) : name)}${to && task ? ` <span class="dim">${esc(task)}</span>` : ''}</h2>${closeBtn}</header><div id="agentInfo"></div>${steps}<div id="asked"></div>${form}`, { ask: send, toTeam }, provider ? 'mid' : 'wide');
   S.log = S.member = id;
   if (entries.length) appendLog(entries);
   drawAgent(true);
@@ -877,6 +893,9 @@ document.addEventListener('click', run(async e => {
   if (!a) return;
   e.preventDefault();
   if (PICTURE.test(a.dataset.file)) return pictureDialog(a.dataset.file.split(/[\\/]/).pop(), `/api/projects/${project().id}/media?conv=${S.conv?.id ?? ''}&path=${encodeURIComponent(a.dataset.file)}`);
+  const inside = SHOWN.test(a.dataset.file) ? inProject(a.dataset.file) : null;
+  // A document opens beside the chat; where there is no panel, in a window of its own.
+  if (inside) try { await api('GET', `/api/projects/${project().id}/text?path=${encodeURIComponent(inside)}`); return S.office || dlg.open ? fileDialog(project(), inside) : openDoc(project(), inside); } catch { }
   await api('POST', `/api/projects/${project().id}/reveal`, { path: a.dataset.file.replace(/(:\d+)+$/, ''), open: true });
 }));
 const pictureDialog = (name, url) => dialog(`<header><h2 class="clip">${esc(name)}</h2>${closeBtn}</header><div class="scroll shot"><img alt="${esc(name)}" src="${esc(url)}"></div>`, {}, 'wide');

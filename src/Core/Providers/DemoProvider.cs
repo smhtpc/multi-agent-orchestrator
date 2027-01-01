@@ -69,7 +69,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
         _used = Math.Min(97, _used + 2);
         r.OnQuota?.Invoke(Snapshot());
         object data;
-        if (r.Schema == Prompts.AnswerSchema) data = new { answer = I18n.T("Demo yanıtı: gerçek bir model çağrılmadı.") };
+        if (r.Schema == Prompts.AnswerSchema || r.Schema == Prompts.DirectSchema) data = new { answer = I18n.T("Demo yanıtı: gerçek bir model çağrılmadı.") };
         else if (r.Schema == Prompts.CommitSchema) data = new { message = I18n.T("Demo commit mesajı") + "\n\n" + I18n.T("Demo yanıtı: gerçek bir model çağrılmadı.") };
         else if (r.Schema == Prompts.ProposalSchema && _ask && first) data = new { kind = "question", answer = "", questions = new[]
         {

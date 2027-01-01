@@ -1010,6 +1010,11 @@
     "Adres yazın ya da arayın": "पता लिखें या खोजें",
     "Adres": "पता",
     "Kendi tarayıcınızda açın": "अपने ब्राउज़र में खोलें",
-    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "{0} की सीमा खत्म हो गई। \"{1}\" {2} के साथ वहीं से जारी रहेगा।"
+    "{0} kotası doldu. \"{1}\" {2} ile kaldığı yerden sürecek.": "{0} की सीमा खत्म हो गई। \"{1}\" {2} के साथ वहीं से जारी रहेगा।",
+    "Yalnızca size": "केवल आपके लिए",
+    "Ekibe iletti": "टीम को भेजा",
+    "Ekibe gönder": "टीम को भेजें",
+    "Resmi kopyala": "चित्र कॉपी करें",
+    "Farklı kaydet": "इस रूप में सहेजें"
   }
 }

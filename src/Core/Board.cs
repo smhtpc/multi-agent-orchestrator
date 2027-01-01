@@ -27,7 +27,7 @@ public static class Board
 
     static string State(PlanTask t)
     {
-        var who = t.Provider is null ? "" : $" ({t.Provider}{(t.StartedAt is null ? "" : t.Finished || t.Status == "failed" ? $", {Time(t.StartedAt)} to {Time(t.FinishedAt)}" : $", since {Time(t.StartedAt)}")})";
+        var who = t.Provider is null ? "" : $" ({t.Provider}{(t.AssignedTo is { Length: > 0 } on ? $" account \"{on}\"" : "")}{(t.StartedAt is null ? "" : t.Finished || t.Status == "failed" ? $", {Time(t.StartedAt)} to {Time(t.FinishedAt)}" : $", since {Time(t.StartedAt)}")})";
         return t.Status switch
         {
             "asking" => "waits for the user's answer" + who,
