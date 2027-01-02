@@ -1018,6 +1018,8 @@
     "Farklı kaydet": "另存为",
     "Sizin sayfanız": "你的页面",
     "Ajanın sayfası": "代理的页面",
-    "Adımlar": "步骤"
+    "Adımlar": "步骤",
+    "Listede görünmeyen {0} dosya da commit'e girer.": "列表中未显示的 {0} 个文件也会一起提交。",
+    "Listede görünmeyen {0} dosya commit'e girmez.": "列表中未显示的 {0} 个文件不会提交。"
   }
 }

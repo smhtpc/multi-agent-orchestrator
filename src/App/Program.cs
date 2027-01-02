@@ -37,7 +37,7 @@ static class Program
     record Hide(bool Hidden);
     record HandOver(string? Repo, bool AllowPublic);
     record Take(bool Force);
-    record Git(string? Url, string? Message, List<string>? Files, string? Name, string? Email, bool Secrets, string? Branch, bool Create, string? Keep = null);
+    record Git(string? Url, string? Message, List<string>? Files, string? Name, string? Email, bool Secrets, string? Branch, bool Create, string? Keep = null, List<string>? Except = null);
     record Fetch(string Path);
     record Show(string Path, bool Open);
 
@@ -425,7 +425,7 @@ static class Program
             {
                 "connect" => repo.ConnectAsync(path, b.Url ?? ""),
                 "disconnect" => repo.DisconnectAsync(path),
-                "commit" => repo.CommitAsync(path, b.Message ?? "", b.Files ?? [], b.Name, b.Email, b.Secrets),
+                "commit" => repo.CommitAsync(path, b.Message ?? "", b.Files ?? [], b.Name, b.Email, b.Secrets, b.Except),
                 "push" => repo.PushAsync(path),
                 "pull" => repo.PullAsync(path, b.Name, b.Email),
                 "sync" => repo.SyncAsync(path, b.Name, b.Email),

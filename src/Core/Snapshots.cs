@@ -19,6 +19,24 @@ public class Snapshots(string root)
     string LeftOut(Project p, string id) => Path.Combine(Dir(p), "left-out", id);
     string Dir(Project p) => Path.Combine(root, p.Id);
 
+    /// <summary>A git that was stopped in the middle, for example when the app was closed, leaves its lock, and no snapshot can be taken until it is gone.
+    /// Only this app works in these folders, one step at a time. A git that still holds the lock has to be older than the lock's last change.</summary>
+    static void Unlock(string dir)
+    {
+        var file = new FileInfo(Path.Combine(dir, "index.lock"));
+        if (!file.Exists) return;
+        var running = System.Diagnostics.Process.GetProcessesByName("git");
+        try
+        {
+            foreach (var git in running)
+                try { if (git.StartTime.ToUniversalTime() <= file.LastWriteTimeUtc) return; }
+                catch (InvalidOperationException) { } // It has just ended.
+                catch (System.ComponentModel.Win32Exception) { return; } // Someone else's, and it cannot be told since when it runs.
+            file.Delete();
+        }
+        finally { foreach (var git in running) git.Dispose(); }
+    }
+
     async Task<string> GitAsync(Project p, string? input, params string[] args)
     {
         string[] all = ["--git-dir=" + Dir(p), "--work-tree=" + p.Path, "--literal-pathspecs", .. args];
@@ -27,7 +45,7 @@ public class Snapshots(string root)
             ["GIT_AUTHOR_NAME"] = "Multi-Agent Orchestrator", ["GIT_AUTHOR_EMAIL"] = "orchestrator@localhost",
             ["GIT_COMMITTER_NAME"] = "Multi-Agent Orchestrator", ["GIT_COMMITTER_EMAIL"] = "orchestrator@localhost",
         };
-        var (code, output, err) = await Processes.CaptureAsync(Processes.Info("git", all, p.Path, env), input, TimeSpan.FromSeconds(90));
+        var (code, output, err) = await Processes.CaptureAsync(Processes.Info("git", all, p.Path, env), input, TimeSpan.FromMinutes(args[0] is "add" or "restore" ? 20 : 2));
         return code == 0 ? output : throw new IOException("git: " + ActivityFeed.Trim(err, 300));
     }
 
@@ -44,6 +62,7 @@ public class Snapshots(string root)
                 foreach (var (k, v) in new[] { ("core.autocrlf", "false"), ("core.longpaths", "true"), ("core.fsmonitor", "false"), ("core.symlinks", "false"), ("gc.auto", "0") })
                     await GitAsync(p, null, "config", k, v);
             }
+            Unlock(Dir(p));
             Directory.CreateDirectory(Path.Combine(Dir(p), "info"));
             var large = ProjectFiles.Scan(p.Path).Where(f => f.Value.Size > MaxFile).Select(f => "/" + System.Text.RegularExpressions.Regex.Replace(f.Key, @"[\\*?\[\] ]", @"\$0"));
             await File.WriteAllTextAsync(Path.Combine(Dir(p), "info", "exclude"), Exclude + string.Join('\n', large) + "\n");

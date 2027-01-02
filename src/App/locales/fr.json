@@ -1018,6 +1018,8 @@
     "Farklı kaydet": "Enregistrer sous",
     "Sizin sayfanız": "Votre page",
     "Ajanın sayfası": "Page de l’agent",
-    "Adımlar": "Étapes"
+    "Adımlar": "Étapes",
+    "Listede görünmeyen {0} dosya da commit'e girer.": "Les {0} fichiers absents de la liste sont aussi inclus dans le commit.",
+    "Listede görünmeyen {0} dosya commit'e girmez.": "Les {0} fichiers absents de la liste ne sont pas inclus dans le commit."
   }
 }

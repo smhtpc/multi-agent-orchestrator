@@ -1018,6 +1018,8 @@
     "Farklı kaydet": "Speichern unter",
     "Sizin sayfanız": "Ihre Seite",
     "Ajanın sayfası": "Seite des Agenten",
-    "Adımlar": "Schritte"
+    "Adımlar": "Schritte",
+    "Listede görünmeyen {0} dosya da commit'e girer.": "Auch die {0} Dateien, die nicht in der Liste stehen, werden committet.",
+    "Listede görünmeyen {0} dosya commit'e girmez.": "Die {0} Dateien, die nicht in der Liste stehen, werden nicht committet."
   }
 }

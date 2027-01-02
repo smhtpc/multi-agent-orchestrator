@@ -1,6 +1,6 @@
 'use strict';
 // The changes tab: the project's GitHub repository, as in an editor, and what the agents changed in this chat.
-S.gitStamp = 0; S.unpicked = new Set(); S.commitText = ''; S.commits = null; S.logCount = 30; S.openCommits = new Map(); S.openLines = new Map();
+S.gitStamp = 0; S.unpicked = new Set(); S.rest = true; /* The files beyond the list go into the commit. */ S.commitText = ''; S.commits = null; S.logCount = 30; S.openCommits = new Map(); S.openLines = new Map();
 const repoUrl = u => u?.replace(/^git@github\.com:/, 'https://github.com/').replace(/\.git$/, '');
 const gitOf = p => S.git?.project === p?.id ? S.git.state : null;
 const FILE = { A: ['add', L("yeni")], M: ['mod', L("değişti")], D: ['del', L("silindi")], C: ['del', L("çakışma")] };
@@ -10,7 +10,7 @@ async function drawChanges(p) {
   const want = [p.id, S.fileStamp, S.gitStamp].join('|');
   if (gitFor !== want) {
     gitFor = want;
-    if (S.git?.project !== p.id) { S.git = { project: p.id, state: null }; S.unpicked.clear(); S.commitText = ''; S.commits = null; S.logCount = 30; S.openCommits.clear(); S.openLines.clear(); }
+    if (S.git?.project !== p.id) { S.git = { project: p.id, state: null }; S.unpicked.clear(); S.rest = true; S.commitText = ''; S.commits = null; S.logCount = 30; S.openCommits.clear(); S.openLines.clear(); }
     showChanges(p);
     await readGit(p, false);
     // The network answers later; the list of files must not wait for it.
@@ -88,7 +88,7 @@ function repoHtml(p) {
   if (!g) return `<p class="dim small"><span class="spin" style="display:inline-block;vertical-align:-3px;margin-inline-end:8px"></span>${L("Depo okunuyor")}</p>`;
   if (g.failed) return `<p class="err">${esc(g.failed)}</p>`;
   if (!g.git) return `<div class="note repoNone"><b>GitHub</b><span>${L("Klasörü bir GitHub deposuna bağlayın. Değişiklikleri buradan commit edip gönderirsiniz, başka yerde yapılanları buraya çekersiniz.")}</span></div><div class="acts"><button class="btn main" data-act="gConnect" ${off}>${L("Depoya bağla")}</button></div>`;
-  const n = chosenFiles(g).length, files = g.files ?? [], counts = `${g.behind ? ` ↓${g.behind}` : ''}${g.ahead ? ` ↑${g.ahead}` : ''}`;
+  const files = g.files ?? [], n = chosenFiles(g).length + (S.rest ? g.hidden || 0 : 0), counts = `${g.behind ? ` ↓${g.behind}` : ''}${g.ahead ? ` ↑${g.ahead}` : ''}`;
   return `<div class="repoBar"><button class="quiet" data-act="gBranch" aria-haspopup="menu" data-tip="${L("Dal")}" ${off}>${ic('branch')}<span class="clip" dir="ltr">${esc(g.branch ?? L("dal dışında"))}</span>${ic('down')}</button><span class="grow"></span>
       ${g.url ? `<button class="quiet" data-act="gSync" data-tip="${L("Önce yenileri çeker, sonra commit'lerinizi gönderir")}" ${off}>${gitBusy ? '<span class="spin"></span>' : ic('refresh')}${L("Eşitle")}${counts}</button>` : `<button class="quiet" data-act="gConnect" ${off}>${ic('plug')}${L("Depoya bağla")}</button>`}
       <button class="icon" data-act="gMenu" aria-haspopup="menu" aria-label="${L("Depo menüsü")}">${ic('dots')}</button></div>
@@ -98,8 +98,8 @@ function repoHtml(p) {
     ${files.length ? `${left ? '' : `<div class="commitHead"><span class="small dim">${L("Commit mesajı")}</span><button class="quiet" data-act="gWrite" data-tip="${L("Seçili değişiklikleri okuyup mesajı yazar. Küçük bir model kullanır.")}" ${off || !n || writing ? 'disabled' : ''}>${writing ? '<span class="spin"></span>' : ic('gemini')}${writing ? L("Yazıyor") : L("Commit mesajı üret")}</button></div>
       <textarea dir="auto" id="commitText" class="box" rows="4" maxlength="4000" placeholder="${L("Ne değişti? (commit mesajı)")}" aria-label="${L("Commit mesajı")}"></textarea>
       <div class="acts" style="margin-top:8px"><button class="btn main" data-act="gCommit" ${off || !n ? 'disabled' : ''}>${L("Commit et")} (${n})</button>${g.url ? `<button class="btn" data-act="gCommitPush" ${off || !n ? 'disabled' : ''}>${L("Commit et ve gönder")}</button>` : ''}</div>`}
-      <div class="fhead"><label class="pickAll"><input type="checkbox" data-pickall ${n === files.length ? 'checked' : ''}> <h2>${L("Commit edilmemiş")} · ${files.length + (g.hidden || 0)}</h2></label></div>
-      <div class="gfiles" id="gFiles">${files.map((f, i) => fileRow(f, `data-act="gDiff" data-i="${i}"`, `<input type="checkbox" data-pick="${i}" ${S.unpicked.has(f.path) ? '' : 'checked'} aria-label="${esc(f.path)}">`)).join('')}</div>${g.hidden ? `<p class="dim small">${esc(L("{0} dosya daha var.", g.hidden))}</p>` : ''}`
+      <div class="fhead"><label class="pickAll"><input type="checkbox" data-pickall ${n === files.length + (g.hidden || 0) ? 'checked' : ''}> <h2>${L("Commit edilmemiş")} · ${files.length + (g.hidden || 0)}</h2></label></div>
+      <div class="gfiles" id="gFiles">${files.map((f, i) => fileRow(f, `data-act="gDiff" data-i="${i}"`, `<input type="checkbox" data-pick="${i}" ${S.unpicked.has(f.path) ? '' : 'checked'} aria-label="${esc(f.path)}">`)).join('')}</div>${g.hidden ? `<p class="dim small">${esc(S.rest ? L("Listede görünmeyen {0} dosya da commit'e girer.", g.hidden) : L("Listede görünmeyen {0} dosya commit'e girmez.", g.hidden))}</p>` : ''}`
       : `<p class="dim small">${g.ahead ? esc(L("Gönderilmeyi bekleyen {0} commit var.", g.ahead)) : L("Commit edilmemiş değişiklik yok.")}</p>`}${linesHtml(g, off)}${graphHtml(g)}`;
 }
 function showChanges(p) {
@@ -173,14 +173,14 @@ async function repoAct(act, b) {
   if (act === 'gCommit' || act === 'gCommitPush') {
     const done = async () => { S.commitText = ''; if ($('commitText')) $('commitText').value = ''; if (act === 'gCommitPush') { await git('sync'); toast(L("Commit edildi ve gönderildi.")); } else toast(L("Commit edildi.")); };
     if (!S.commitText.trim()) { $('commitText').focus(); return toast(L("Ne değiştiğini kısaca yazın.")); }
-    if (await git('commit', { message: S.commitText, files: chosenFiles(g), done })) await done();
+    if (await git('commit', { message: S.commitText, files: chosenFiles(g), except: g.hidden && S.rest ? [...S.unpicked] : null, done })) await done();
   }
 }
 $('panel').addEventListener('input', e => { if (e.target.id === 'commitText') S.commitText = e.target.value; });
 $('panel').addEventListener('change', e => {
   const g = gitOf(project()), d = e.target.dataset;
   if ('pick' in d) { const f = g.files[d.pick].path; if (e.target.checked) S.unpicked.delete(f); else S.unpicked.add(f); }
-  else if ('pickall' in d) { S.unpicked.clear(); if (!e.target.checked) for (const f of g.files) S.unpicked.add(f.path); }
+  else if ('pickall' in d) { S.rest = e.target.checked; S.unpicked.clear(); if (!e.target.checked) for (const f of g.files) S.unpicked.add(f.path); }
   else return;
   shownPanel.changes = null; showChanges(project());
 });

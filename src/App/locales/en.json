@@ -1018,6 +1018,8 @@
     "Farklı kaydet": "Save as",
     "Sizin sayfanız": "Your page",
     "Ajanın sayfası": "Agent’s page",
-    "Adımlar": "Steps"
+    "Adımlar": "Steps",
+    "Listede görünmeyen {0} dosya da commit'e girer.": "The {0} files not shown in the list are committed too.",
+    "Listede görünmeyen {0} dosya commit'e girmez.": "The {0} files not shown in the list are not committed."
   }
 }

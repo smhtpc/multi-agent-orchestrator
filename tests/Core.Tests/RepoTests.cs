@@ -26,6 +26,19 @@ public class RepoTests : IDisposable
         return dir;
     }
     static string Text(string dir, string file) => File.ReadAllText(Path.Combine(dir, file)).Replace("\r\n", "\n");
+    [Fact]
+    public async Task A_commit_of_more_files_than_are_listed_takes_them_all_but_the_unchecked()
+    {
+        var dir = Folder("many", ("a.txt", "a"));
+        Git(dir, "init", "-q", "-b", "main");
+        for (var i = 0; i < 620; i++) File.WriteAllText(Path.Combine(dir, $"f{i:000}.txt"), "x");
+        var state = await _repo.StateAsync(dir, false);
+        Assert.Equal((500, 121), (state.Files!.Count, state.Hidden));
+        await _repo.CommitAsync(dir, "all", [], "Test", "t@example.com", false, except: ["a.txt"]);
+        Assert.Equal("620", Git(dir, "ls-files").Split('\n').Length.ToString());
+        Assert.Equal("a.txt", Assert.Single((await _repo.StateAsync(dir, false)).Files!).Path);
+    }
+
     async Task Save(string dir, string message, params string[] files) => await _repo.CommitAsync(dir, message, [.. files], "Test", "t@example.com", false);
 
     [Fact]

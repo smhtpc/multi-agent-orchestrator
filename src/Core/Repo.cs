@@ -141,7 +141,7 @@ public partial class Repo
         return 0;
     });
 
-    async Task<RepoState> ReadAsync(string path)
+    async Task<RepoState> ReadAsync(string path, bool all = false)
     {
         var (branch, tracked, ahead, behind, commits) = ((string?)null, false, 0, 0, false);
         var files = new List<RepoFile>();
@@ -161,7 +161,7 @@ public partial class Repo
         // A branch that was never sent has everything to send.
         if (!tracked && commits && branch != null && int.TryParse(await TryAsync(path, "rev-list", "--count", "HEAD", "--not", "--remotes=origin"), out var n)) ahead = n;
         return new(true, await UrlAsync(path), branch, tracked, ahead, behind, commits, await TryAsync(path, "rev-parse", "-q", "--verify", "MERGE_HEAD") != null,
-            [.. files.OrderBy(f => f.Kind != "C").ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Take(Shown)], names, Hidden: Math.Max(0, files.Count - Shown));
+            [.. files.OrderBy(f => f.Kind != "C").ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Take(all ? files.Count : Shown)], names, Hidden: all ? 0 : Math.Max(0, files.Count - Shown));
     }
 
     /// <summary>The latest commits of the current branch, of its counterpart on GitHub and of the main branch there, newest first.</summary>
@@ -257,17 +257,19 @@ public partial class Repo
 
     public Task DisconnectAsync(string path) => DoAsync(path, () => GitAsync(path, ["remote", "remove", "origin"]));
 
-    public Task CommitAsync(string path, string message, List<string> files, string? name, string? email, bool secrets) => DoAsync(path, async () =>
+    /// <param name="except">Set when the list on the screen was cut short: then every changed file is committed but these, and <paramref name="files"/> does not count.</param>
+    public Task CommitAsync(string path, string message, List<string> files, string? name, string? email, bool secrets, List<string>? except = null) => DoAsync(path, async () =>
     {
         if (string.IsNullOrWhiteSpace(message)) throw new UserError(I18n.T("Ne değiştiğini kısaca yazın."));
+        var s = await ReadAsync(path, all: except != null);
+        if (except != null) files = [.. (s.Files ?? []).Select(f => f.Path).Except(except)];
         if (files.Count == 0) throw new UserError(I18n.T("Commit'e girecek en az bir dosya seçin."));
-        var s = await ReadAsync(path);
         if (s.Merging) throw new UserError(I18n.T("Projede yarım kalmış bir git işlemi var. Önce onu bitirin."));
         if (!secrets && files.Where(f => Sync.Secret().IsMatch(f)).ToList() is { Count: > 0 } risky) throw new SyncQuestion("secret", I18n.T("Şifre ya da anahtar içerebilecek dosyalar seçili: {0}", string.Join(", ", risky.Take(5))));
         await AuthorAsync(path, name, email);
         var list = string.Join('\0', files.Select(Exact)) + "\0";
-        await GitAsync(path, ["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], input: list, minutes: 10);
-        await GitAsync(path, ["commit", "-q", "-m", message.Trim(), "--pathspec-from-file=-", "--pathspec-file-nul"], input: list, minutes: 10);
+        await GitAsync(path, ["add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul"], input: list, minutes: 30);
+        await GitAsync(path, ["commit", "-q", "-m", message.Trim(), "--pathspec-from-file=-", "--pathspec-file-nul"], input: list, minutes: 30);
         return 0;
     });
 

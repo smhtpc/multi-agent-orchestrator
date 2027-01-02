@@ -1018,6 +1018,8 @@
     "Farklı kaydet": "Guardar como",
     "Sizin sayfanız": "Su página",
     "Ajanın sayfası": "Página del agente",
-    "Adımlar": "Pasos"
+    "Adımlar": "Pasos",
+    "Listede görünmeyen {0} dosya da commit'e girer.": "Los {0} archivos que no aparecen en la lista también se incluyen en el commit.",
+    "Listede görünmeyen {0} dosya commit'e girmez.": "Los {0} archivos que no aparecen en la lista no se incluyen en el commit."
   }
 }

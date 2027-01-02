@@ -1018,6 +1018,8 @@
     "Farklı kaydet": "इस रूप में सहेजें",
     "Sizin sayfanız": "आपका पेज",
     "Ajanın sayfası": "एजेंट का पेज",
-    "Adımlar": "चरण"
+    "Adımlar": "चरण",
+    "Listede görünmeyen {0} dosya da commit'e girer.": "सूची में न दिखने वाली {0} फ़ाइलें भी कमिट में जाएँगी।",
+    "Listede görünmeyen {0} dosya commit'e girmez.": "सूची में न दिखने वाली {0} फ़ाइलें कमिट में नहीं जाएँगी।"
   }
 }

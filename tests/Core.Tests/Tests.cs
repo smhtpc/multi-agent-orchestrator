@@ -453,6 +453,29 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public async Task A_lock_that_a_stopped_git_left_behind_does_not_end_the_snapshots()
+    {
+        var project = new Project { Id = "locked", Path = Path.Combine(_dir, "locked") };
+        Directory.CreateDirectory(project.Path);
+        File.WriteAllText(Path.Combine(project.Path, "a.txt"), "a");
+        var snapshots = new Snapshots(Path.Combine(_dir, "snaps"));
+        await snapshots.TakeAsync(project);
+        var lockFile = Path.Combine(_dir, "snaps", "locked", "index.lock");
+        File.WriteAllText(Path.Combine(project.Path, "a.txt"), "b");
+        // A git that runs since before the lock may be the one that holds it. This one waits for input.
+        using (var git = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", "hash-object --stdin") { RedirectStandardInput = true, RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true })!)
+        {
+            await Task.Delay(500);
+            File.WriteAllText(lockFile, "");
+            try { await Assert.ThrowsAsync<IOException>(() => snapshots.TakeAsync(project)); }
+            finally { git.Kill(true); await git.WaitForExitAsync(); }
+        }
+        File.SetLastWriteTimeUtc(lockFile, DateTime.UtcNow.AddDays(-2));
+        await snapshots.TakeAsync(project);
+        Assert.False(File.Exists(lockFile));
+    }
+
+    [Fact]
     public async Task A_used_up_ChatGPT_account_is_never_swapped_for_another()
     {
         await AddBoth();

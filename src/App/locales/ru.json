@@ -1018,6 +1018,8 @@
     "Farklı kaydet": "Сохранить как",
     "Sizin sayfanız": "Ваша страница",
     "Ajanın sayfası": "Страница агента",
-    "Adımlar": "Шаги"
+    "Adımlar": "Шаги",
+    "Listede görünmeyen {0} dosya da commit'e girer.": "{0} файлов, не показанных в списке, тоже войдут в коммит.",
+    "Listede görünmeyen {0} dosya commit'e girmez.": "{0} файлов, не показанных в списке, не войдут в коммит."
   }
 }

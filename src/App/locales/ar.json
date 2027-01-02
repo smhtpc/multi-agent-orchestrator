@@ -1018,6 +1018,8 @@
     "Farklı kaydet": "حفظ باسم",
     "Sizin sayfanız": "صفحتك",
     "Ajanın sayfası": "صفحة الوكيل",
-    "Adımlar": "الخطوات"
+    "Adımlar": "الخطوات",
+    "Listede görünmeyen {0} dosya da commit'e girer.": "الملفات غير الظاهرة في القائمة ({0}) تدخل في الـ commit أيضًا.",
+    "Listede görünmeyen {0} dosya commit'e girmez.": "الملفات غير الظاهرة في القائمة ({0}) لا تدخل في الـ commit."
   }
 }
