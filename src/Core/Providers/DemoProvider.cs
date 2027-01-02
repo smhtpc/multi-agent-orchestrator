@@ -49,6 +49,7 @@ public class DemoProvider(string id, string name, TimeSpan pace) : IProvider
         if (r.Schema == Prompts.ProposalSchema && first)
             (_ask, Secret, Permission) = (r.Prompt.Contains("soru sor", StringComparison.OrdinalIgnoreCase), r.Prompt.Contains("parola iste", StringComparison.OrdinalIgnoreCase), r.Prompt.Contains("izin iste", StringComparison.OrdinalIgnoreCase));
         var work = r.Schema == Prompts.WorkSchema;
+        if (work) r.OnActivity?.Invoke(new("steps", "") { Steps = [new(I18n.T("Proje dosyalarını okuyor"), "done"), new(I18n.T("Örnek kayıtları incele"), "doing"), new("npm test", "todo")] });
         foreach (var (kind, act, on) in work
             ? new[] { ("tool", "read", "README.md"), ("text", "say", I18n.T("Proje dosyalarını okuyor")), ("tool", "run", "npm test") }
             : id == "claude" ? [("tool", "find", "src/**"), ("text", "say", I18n.T("Seçenekleri tartıyor")), ("now", "think", "")] : [("tool", "web", "offline first storage"), ("tool", "page", "https://sqlite.org/whentouse.html"), ("now", "think", "")])

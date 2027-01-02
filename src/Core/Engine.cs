@@ -630,7 +630,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
     static AgentState Now(AgentState a, Activity? now) => now is null ? a with { Act = "think" } : a with { Act = Doing.Act(now), On = now.On != "" || now.Act != "" ? now.On : now.Text, Text = now.Text };
 
     async Task<AgentResult> CallAsync(Run r, string agentId, Account a, string prompt, string schema, Access access, string? model, string? effort, string? resume,
-        Action<Activity> onActivity, CancellationToken ct, Steering? steering = null, string? taskTitle = null, Func<Func<Task<string>>, Task<string>>? pause = null, bool? fast = null)
+        Action<Activity> onActivity, CancellationToken ct, Steering? steering = null, string? taskTitle = null, Func<Func<Task<string>>, Task<string>>? pause = null, bool? fast = null, Action<List<TaskStep>>? steps = null)
     {
         if (resume is null) prompt = Prompts.Project(r.Project, a.Provider) + (taskTitle is null ? People.Note(accounts.ActiveReady().Select(x => x.Provider)) : "") + prompt;
         prompt += Prompts.Clock(DateTimeOffset.Now);
@@ -662,6 +662,7 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
             ReadOnly = access != Access.Write, By = a.Provider, Unattended = r.Auto, Files = store.Attachments.Folder(r.Conv.Id),
             Ask = (text, choices) => AskAsync(text, choices, StepWait), AskLong = (text, choices) => AskAsync(text, choices, null), AskUntil = (text, choices, other) => AskAsync(text, choices, StepWait, other), Skipped = r.Skipped.Enqueue,
             Log = (kind, text) => { Log(agentId, kind, text); if (kind != "output") onActivity(new(kind, text)); },
+            Steps = steps,
             Team = Current(r.Conv) is null ? null : task => About(r.Conv, Current(r.Conv)!.Plan!, task),
             Tell = taskTitle != null && r.PlanMessage is { } common ? (task, text) => MessageAsync(r, common, agentId, task, text) : null,
             Remember = change =>
@@ -726,6 +727,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log(agentId, "text", e.Message); }
                         return;
                     }
+                    // A helper's own list is about its part only.
+                    if (x.Kind == "steps") { if (x.Helper is null && x.Steps is { } list) steps?.Invoke(list); return; }
                     if (x.Helper is { } key) { Helper(key, x); return; }
                     if (x.Kind == "model")
                     {
@@ -1573,7 +1576,8 @@ public class Engine(Store store, AccountService accounts, ActivityFeed feed, Hub
                         : Prompts.Answered(t.Notes.Skip(told), r.News.Skip(heard));
                     told = t.Notes.Count;
                 }
-                res = await CallAsync(r, agentId, account, prompt, Prompts.WorkSchema, Access.Write, model, effort, session, OnActivity, ct, r.Steer[t.Id], t.Title, Pause, t.UsedFast);
+                res = await CallAsync(r, agentId, account, prompt, Prompts.WorkSchema, Access.Write, model, effort, session, OnActivity, ct, r.Steer[t.Id], t.Title, Pause, t.UsedFast,
+                    list => { lock (r.Conv.Gate) t.Steps = list; Post(r.Conv, msg); });
                 lock (r.Conv.Gate) if (res.Usage is { } u) t.Usage += u;
                 if (!res.Ok || res.Data?.Str("status") != "needs_input" || Asked.From(res.Data, res.Data?.Str("question")) is not { Count: > 0 } questions || res.SessionId is null || t.Questions >= 3) break;
 

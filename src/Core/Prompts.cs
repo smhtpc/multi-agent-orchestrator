@@ -33,6 +33,7 @@ public static class Prompts
     public static readonly string SplitSchema = Object(("possible", Bool), ("title", Str), ("instructions", Str), ("files", List), ("tier", Enum("light", "standard", "strong")), ("effort", Enum("low", "medium", "high", "xhigh")));
 
     const string Helpers = "You may call helpers of your own (the Agent tool, or spawn_agent) when your task has several large, independent parts that they can do at the same time, for example studying many files or writing separate modules. This paragraph is the user's permission for it. Each helper uses up the same quota, so do small or connected work yourself, and use a cheaper model for simple parts. Give every helper complete instructions and the files that are its own, within your list; your rules hold for helpers too. Wait for all of them and check their work before you reply.";
+    const string Steps = "The user follows your task step by step, and it may take hours. If you have the tool task_steps of the server \"team\" (mcp__team__task_steps), call it first with the steps you are going to take, and again whenever a step begins or ends, also for a small task. Before a long command, training or test, let the step in progress say in plain words what it does, on what, and about how long it takes; when you learn how far it is, update that step. Write the short description of each command in the user's language too.";
     const string Language = "Write every text field in the language the user writes in. Be concrete and brief. To show the user a picture or a video, write its full path in that text: the chat shows it, and several pictures make an album.";
 
     /// <summary>What a task is called on the screen: by its place in the plan. Ids can differ from that, because tasks are added later.</summary>
@@ -303,6 +304,7 @@ public static class Prompts
         {Screen}
         {NoWindows}
         {Helpers}
+        {Steps}
         Do the task completely, with no placeholders. Do not touch files outside your list, do not run git commands that change the repository unless the task asks for exactly that, and stop every server that you start before you finish. Nobody watches while you work: when a step is refused, go on without it and say in "notes" what was left undone.
         Check your own result as far as you can. In "summary" say what you did and what the next agents need to know. Report "blocked" with the reason in "notes" if it cannot be done; never report "done" for unfinished work, and mention in "notes" any check you could not run.
         "report" is shown to the user in the chat when your task ends and above your questions when you ask something, because they do not read "summary". Tell them in a few plain sentences what is done now, what the result means for them and what is still open, with the important numbers. Start with the outcome, leave out file names and inner workings they do not need, and use a small Markdown table only for comparisons. With "needs_input" say what is done so far, and give the full path of every file the user should open or take along. Leave it empty for "handover".

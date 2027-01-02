@@ -341,7 +341,8 @@ public partial class ClaudeProvider(string scratchDir) : IProvider
                 }
                 var path = input.Str("file_path") ?? input.Str("notebook_path");
                 var edit = tool is "Edit" or "Write" or "MultiEdit" or "NotebookEdit";
-                var on = path != null ? Path.GetFileName(path) : input.Str("command") ?? input.Str("pattern") ?? input.Str("query") ?? input.Str("url") ?? input.Str("skill") ?? "";
+                // A command is told by what it is for, where the agent said so.
+                var on = path != null ? Path.GetFileName(path) : (tool is "Bash" or "PowerShell" && input.Str("description") is { Length: > 0 } about ? about : input.Str("command")) ?? input.Str("pattern") ?? input.Str("query") ?? input.Str("url") ?? input.Str("skill") ?? "";
                 var act = edit ? "edit" : tool switch
                 {
                     "Read" => "read", "Glob" or "Grep" or "LSP" => "find", "WebSearch" => "web", "WebFetch" => "page", "Bash" or "PowerShell" => "run", "Skill" => "skill",

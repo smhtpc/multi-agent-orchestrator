@@ -438,6 +438,21 @@ public sealed class EngineTests : IDisposable
     }
 
     [Fact]
+    public async Task The_steps_an_agent_reports_are_kept_with_its_task()
+    {
+        AddBoth();
+        _claude.OnWork = _codex.OnWork = r =>
+        {
+            if (r.Prompt.Contains("(t1)")) r.OnActivity!(new("steps", "") { Steps = TeamTools.StepList(System.Text.Json.JsonDocument.Parse("""{"plan":[{"step":"Oku","status":"completed"},{"step":"Eğit","status":"inProgress"},{"step":"Dene","status":"pending"}]}""").RootElement, "plan", "step") });
+            return Task.CompletedTask;
+        };
+        _engine.Send(_conv, _project, "Uygulama yap", "team");
+        await Done();
+        var task = Plan.Tasks.Single(t => t.Id == "t1");
+        Assert.Equal([("Oku", "done"), ("Eğit", "doing"), ("Dene", "todo")], task.Steps!.Select(s => (s.Text, s.Status)));
+    }
+
+    [Fact]
     public async Task A_used_up_ChatGPT_account_is_never_swapped_for_another()
     {
         await AddBoth();

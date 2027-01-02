@@ -10,6 +10,8 @@ public enum Failure { None, Quota, Auth, Offline, Other }
 public record Activity(string Kind, string Text, string? Path = null, string Act = "", string On = "", string? Helper = null)
 {
     public List<Asked>? Questions { get; init; }
+    /// <summary>With the kind "steps": the agent's own plan for its task.</summary>
+    public List<TaskStep>? Steps { get; init; }
 }
 
 /// <param name="Efforts">Empty when the model takes no effort setting.</param>

@@ -31,6 +31,8 @@ public sealed class ToolSession
     public required Action<ProjectView> Pin { get; init; }
     /// <summary>Changes the notes of the project that later chats start with. Null where there is nothing to remember.</summary>
     public Action<Func<List<MemoryNote>, List<MemoryNote>>>? Remember { get; init; }
+    /// <summary>Takes the step list of the agent's task. Null for an agent that has no task.</summary>
+    public Action<List<TaskStep>>? Steps { get; init; }
     /// <summary>What the team is doing, or what is known of one task. Null where there is no plan.</summary>
     public Func<string, string>? Team { get; init; }
     /// <summary>Gives the agent of another task a message. Returns what became of it.</summary>
@@ -118,6 +120,12 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
     static readonly (string Name, string Description, string Schema)
         TeamStatus = ("team_status", "Shows the tasks of the team's plan as they are now: who works on what, since when, the last steps of the running agents, and results. With a \"task\" (its number or id), shows everything about that one: instructions, complete result and latest steps. Leave \"task\" empty for the whole team.", Schema($""" "task":{Text} """, "task")),
         TeamMessage = ("team_message", "Gives a message to the agent of another task. A running agent gets it at its next step, one that has not started reads it when it starts. The user sees the message in the chat, so write it in the user's language. Use it only for what the other agent has to know.", Schema($""" "task":{Text},"message":{Text} """, "task", "message"));
+    static readonly (string Name, string Description, string Schema) TaskSteps =
+        ("task_steps", "Shows the user what your task consists of and where you are. Send the whole list every time, each step with \"status\" todo, doing or done. Steps are short sentences in the user's language that say what is being done, such as what is trained or tested and on what. Send the list before you start, then whenever a step begins or ends, and before a command that takes long say in the step what it does and about how long.",
+            """{"type":"object","properties":{"steps":{"type":"array","items":{"type":"object","properties":{"text":{"type":"string"},"status":{"type":"string","enum":["todo","doing","done"]}},"required":["text","status"],"additionalProperties":false}}},"required":["steps"],"additionalProperties":false}""");
+    /// <summary>The list as it is kept and shown: at most 30 short steps.</summary>
+    public static List<TaskStep> StepList(JsonElement a, string list = "steps", string text = "text") => a.Obj(list) is { ValueKind: JsonValueKind.Array } all
+        ? [.. all.EnumerateArray().Where(x => x.Str(text) is { Length: > 0 }).Take(30).Select(x => new TaskStep(ActivityFeed.Trim(x.Str(text), 160), x.Str("status") switch { "done" or "completed" => "done", "doing" or "inProgress" or "in_progress" => "doing", _ => "todo" }))] : [];
     public const int MaxNotes = 80, MaxNote = 600;
     static JsonObject Remember(ToolSession s, string name, JsonElement a)
     {
@@ -188,6 +196,7 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
         JsonObject[] ask = [Tool(FolderAsk.Name, FolderAsk.Description, JsonNode.Parse(FolderAsk.Schema)!)];
         var memory = (s.Remember is null ? [] : MemoryTools).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!));
         memory = [.. memory, .. s.Team is null ? [] : new[] { TeamStatus }.Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)), .. s.Tell is null ? [] : new[] { TeamMessage }.Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!))];
+        memory = [.. memory, .. s.Steps is null ? [] : new[] { TaskSteps }.Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!))];
         if (s.ReadOnly)
             return [.. memory, .. Archives.All.Where(t => !t.Writes).Select(t => Tool(t.Name, t.Description, JsonNode.Parse(t.Schema)!)),
                 .. offered.Where(o => o.Tool.ReadOnly).Select(o => Tool(o.Name, $"[{o.Connection.Name}] {o.Tool.Description}", JsonNode.Parse(o.Tool.Schema.GetRawText())!))];
@@ -234,6 +243,11 @@ public sealed class TeamTools(Connections connections, WebBrowser browser, IDesk
         if (name == FolderAsk.Name)
             return Content(await s.Folders.AllowAsync(s, [Arg(a, "path")], why: a.Str("why")) ? "You may use this folder." : "The user did not allow this folder. Go on without it and say in your result what is missing.");
         if (MemoryTools.Any(t => t.Name == name)) return Remember(s, name, a);
+        if (name == TaskSteps.Name)
+        {
+            (s.Steps ?? throw new McpException("This tool is not available to you."))(StepList(a));
+            return Content("The user sees it.");
+        }
         if (name == TeamStatus.Name) return Content((s.Team ?? throw new McpException("This tool is not available to you."))(a.Str("task") ?? ""));
         if (name == TeamMessage.Name)
         {

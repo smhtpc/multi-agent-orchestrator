@@ -243,6 +243,7 @@ public class CodexProvider(string scratchDir) : IProvider
                     // Without a connection the CLI can go on trying for hours, and says so only here.
                     case "error" when p.Bool("willRetry"): r.OnActivity?.Invoke(new("now", "", Act: "retry", Helper: helper)); break;
                     case "model/rerouted" when p.Str("toModel") is { } other: r.OnActivity?.Invoke(new("model", other, Helper: helper)); break;
+                    case "turn/plan/updated": r.OnActivity?.Invoke(new("steps", "", Helper: helper) { Steps = Tools.TeamTools.StepList(p, "plan", "step") }); break;
                     case "turn/completed" when helper != null: End(helper); break;
                     case "turn/completed" when p.Obj("turn") is { } tn: done.TrySetResult(tn.Clone()); break;
                 }

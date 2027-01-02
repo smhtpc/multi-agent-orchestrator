@@ -171,8 +171,13 @@ public class Settings
     }
 }
 
+/// <summary>One step of the list an agent keeps for its task. Status: todo, doing or done.</summary>
+public record TaskStep(string Text, string Status);
+
 public class PlanTask
 {
+    /// <summary>What the task consists of, as its agent last told it.</summary>
+    public List<TaskStep>? Steps { get; set; }
     public string Id { get; set; } = "";
     public string Title { get; set; } = "";
     public string Instructions { get; set; } = "";
